@@ -2,8 +2,8 @@ import type { IEventBusMap, Plugin } from "siyuan";
 
 const BLOCK_ID = /^\d{14}-[a-z0-9]{7}$/i;
 
-export function documentId(uri: string): string | undefined {
-    return uri.trim().match(/^siyuan:\/\/blocks\/(\d{14}-[a-z0-9]{7})(?:[?#][^\s]*)?$/i)?.[1];
+export async function copyNodeUri(id: string): Promise<void> {
+    await navigator.clipboard.writeText(`siyuan://blocks/${id}`);
 }
 
 export function registerDocumentMenu(plugin: Pick<Plugin, "eventBus">, reportError: () => void) {
