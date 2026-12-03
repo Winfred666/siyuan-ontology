@@ -1,4 +1,5 @@
 import type { VaultEdge, VaultNode } from "../../contracts/vault-graph";
+import { readNodeType } from "./node-type";
 
 interface DocumentRow { id: string; content: string; box: string; path: string }
 interface ReferenceRow { source: string; target: string }
@@ -48,13 +49,13 @@ export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: Vau
         const id = `${kind}:${source}:${target}`;
         edges.set(id, { id, source, target });
     };
-    const nodes = documents.map((doc): VaultNode => {
+    const nodes = await Promise.all(documents.map(async (doc): Promise<VaultNode> => {
         const parentPath = doc.path.slice(0, doc.path.lastIndexOf("/")) + ".sy";
         const parentId = paths.get(doc.box + parentPath);
         add("hierarchy", parentId, doc.id);
-        return { id: doc.id, label: doc.content, parentId,
+        return { id: doc.id, label: doc.content, parentId, nodeType: await readNodeType(doc.id),
             prefab: payloads.has(doc.id) ? { type: "a2ui", payload: payloads.get(doc.id)! } : undefined };
-    });
+    }));
     for (const ref of references) add("reference", ref.source, ref.target);
     return { nodes, edges: [...edges.values()] };
 }

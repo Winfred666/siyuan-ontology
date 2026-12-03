@@ -1,12 +1,40 @@
+import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, showMessage, type Plugin, type Tab } from "siyuan";
 import type { VaultGraphPort } from "../../contracts/vault-graph";
 import { CardTab } from "../../front/fgeneral/card-tab";
 import { WebPortal } from "./web-portal";
+import { canOpenPrefabView } from "../../front/fcomponent/prefab-registry";
+import { usePrefabBindings, type PrefabSettings } from "./settings";
 
 const TAB_TYPE = "okf_card";
 
-export function registerCardTab(plugin: Plugin, graph: VaultGraphPort) {
+function NativeCardTab({ nodeId, graph, settings, close }: {
+    nodeId: string; graph: VaultGraphPort; settings: PrefabSettings; close: () => void;
+}) {
+    const prefabBindings = usePrefabBindings(settings);
+    const [ready, setReady] = useState(false);
+    useEffect(() => {
+        let active = true;
+        let request = 0;
+        const check = async () => {
+            const latest = ++request;
+            try {
+                await settings.loaded;
+                const node = (await graph.readGraph()).nodes.find(node => node.id === nodeId);
+                if (!active || latest !== request) return;
+                if (!node || !canOpenPrefabView(node, settings.list())) close();
+                else setReady(true);
+            } catch { if (active && latest === request) close(); }
+        };
+        const unsubscribe = graph.subscribe(() => { void check(); });
+        void check();
+        return () => { active = false; unsubscribe(); };
+    }, [nodeId, graph, settings, prefabBindings, close]);
+    return ready ? <CardTab nodeId={nodeId} graph={graph} WebPortal={WebPortal} prefabBindings={prefabBindings} /> : null;
+}
+
+export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, settings: PrefabSettings) {
     let active = true;
     const views = new Map<Element, { nodeId: string; tab: Tab; root: Root; container: HTMLElement }>();
     const pending = new Set<string>();
@@ -42,7 +70,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort) {
             const root = createRoot(container);
             views.set(this.element, { nodeId: data.nodeId, tab: this.tab, root, container });
             this.data = { nodeId: data.nodeId };
-            root.render(<CardTab nodeId={data.nodeId} graph={graph} WebPortal={WebPortal} />);
+            root.render(<NativeCardTab nodeId={data.nodeId} graph={graph} settings={settings} close={() => this.tab.close()} />);
         },
         destroy() {
             destroy(this.element);
@@ -52,15 +80,24 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort) {
     return {
         openInTab(nodeId: string): void {
             if (!active) return;
-            const existing = find(nodeId);
-            if (existing) { focus(existing.tab); return; }
             if (pending.has(nodeId)) return;
             pending.add(nodeId);
-            void openTab({
-                app: plugin.app,
-                custom: { id: plugin.name + TAB_TYPE, icon: "iconFile", title: "OKF Card", data: { nodeId } },
-                openNewTab: true,
-            }).catch(() => {
+            void (async () => {
+                await settings.loaded;
+                const node = (await graph.readGraph()).nodes.find(node => node.id === nodeId);
+                if (!active) return;
+                if (!node) throw new Error("Node is no longer available.");
+                if (!canOpenPrefabView(node, settings.list())) {
+                    if (node.hasDocument !== false) graph.openNode(nodeId);
+                    return;
+                }
+                const existing = find(nodeId);
+                if (existing) { focus(existing.tab); return; }
+                await openTab({ app: plugin.app,
+                    custom: { id: plugin.name + TAB_TYPE, icon: "iconFile", title: node.label, data: { nodeId } },
+                    openNewTab: true,
+                });
+            })().catch(() => {
                 if (active) showMessage("Could not open card tab.", 5000, "error");
             }).finally(() => pending.delete(nodeId));
         },

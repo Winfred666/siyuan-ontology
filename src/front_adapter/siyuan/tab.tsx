@@ -1,19 +1,25 @@
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
-import { Canvas } from "../../front/fgeneral/canvas";
+import { Canvas, type CanvasProps } from "../../front/fgeneral/canvas";
 
 import { createVaultGraph } from "./vault-graph";
 import { WebPortal } from "./web-portal";
 import { registerCardTab } from "./card-tab";
+import { usePrefabBindings, type PrefabSettings } from "./settings";
 
 const TAB_TYPE = "okf_canvas";
 const GRAPH_ID = "graph_base";
 
-export function registerCanvasTab(plugin: Plugin) {
+function NativeCanvas({ settings, ...props }: CanvasProps & { settings: PrefabSettings }) {
+    const prefabBindings = usePrefabBindings(settings);
+    return <Canvas {...props} prefabBindings={prefabBindings} />;
+}
+
+export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings) {
     let active = true;
     const roots = new Map<Element, Root>();
     const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
-    const cards = registerCardTab(plugin, graph);
+    const cards = registerCardTab(plugin, graph, settings);
     const subscribeFocus = (listener: (id: string) => void) => {
         const activated = ({ detail }: CustomEvent<IEventBusMap["switch-protyle"]>) => {
             // TODO: Expose the extracted document ID through the future shared focus contract.
@@ -44,7 +50,7 @@ export function registerCanvasTab(plugin: Plugin) {
             const root = createRoot(container);
             roots.set(this.element, root);
             this.data = { id: GRAPH_ID };
-            root.render(<Canvas graph={graph} WebPortal={WebPortal} subscribeFocus={subscribeFocus} />);
+            root.render(<NativeCanvas settings={settings} graph={graph} WebPortal={WebPortal} subscribeFocus={subscribeFocus} />);
         },
         destroy() {
             destroy(this.element);
