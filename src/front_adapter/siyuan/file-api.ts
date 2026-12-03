@@ -1,5 +1,5 @@
-import { parseCanvas, type CanvasDocument } from "../shared/document";
-import { CanvasFileMissing, type CanvasStore } from "../shared/canvas-store";
+import { parseCanvas, type CanvasDocument } from "../../contracts/document";
+import { CanvasFileMissing, type CanvasStore } from "../../contracts/canvas-store";
 import { canvasPath } from "./canvas-path";
 
 export { CanvasFileMissing };

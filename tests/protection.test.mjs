@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ESLint } from 'eslint';
 
 const eslint = new ESLint();
-const lint = async code => (await eslint.lintText(code, { filePath: 'src/frontend/flow.ts' }))[0].messages;
+const lint = async code => (await eslint.lintText(code, { filePath: 'src/front/flow.ts' }))[0].messages;
 
 test('OKF protections reject comments, suppression, unsafe types and native glue', async () => {
   const messages = await lint(`// explanation
@@ -23,4 +23,9 @@ test('file limit cannot be disabled inline; TODO follow-ups remain allowed', asy
   assert.ok(messages.some(message => message.ruleId === 'local/max-lines'));
   assert.ok(messages.some(message => message.message.includes('noInlineConfig')));
   assert.deepEqual(await lint('// TODO: implement the next requested feature\nexport const n = 1;'), []);
+});
+
+test('semantic consumers cannot import the nested SiYuan adapters', async () => {
+  const messages = await lint("import { canvasStore } from '../front_adapter/siyuan/file-api'; void canvasStore;");
+  assert.ok(messages.some(message => message.ruleId === 'no-restricted-imports'));
 });

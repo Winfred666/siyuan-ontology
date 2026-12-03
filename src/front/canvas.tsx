@@ -4,8 +4,8 @@ import {
     ReactFlow, ReactFlowProvider, SelectionMode, useNodesState,
     useNodesInitialized, useReactFlow, type NodeProps, type ReactFlowInstance,
 } from "@xyflow/react";
-import { type CanvasDocument, type CanvasNode } from "../shared/document";
-import { CanvasFileMissing, type CanvasStore } from "../shared/canvas-store";
+import { type CanvasDocument, type CanvasNode } from "../contracts/document";
+import { CanvasFileMissing, type CanvasStore } from "../contracts/canvas-store";
 import { canvasColor, projectCanvas, snapshotCanvas, type CanvasFlowNode } from "./flow";
 import { CanvasMiniMap } from "./canvas-minimap";
 import { FloatingEdge } from "./floating-edge";

@@ -4,13 +4,13 @@ Use the native SDK rather than a second host or custom transport. Frontend and k
 
 | Platform hook | Owner | Consumer contract |
 | --- | --- | --- |
-| `Plugin.onload`, `onunload`, `addTab`, tab `init` / `destroy` | `src/front_siyuan/`, `src/index.ts` | Mount UI and dispose its React root |
-| `openTab`, `eventBus`, native menu hooks | `src/front_siyuan/` | Semantic document actions, not DOM/event payloads |
-| `/api/file/getFile`, `/api/file/putFile` | `src/front_siyuan/file-api.ts` | `CanvasStore` in `src/shared/canvas-store.ts` |
-| `plugin.lifecycle.onload` / `onunload` | `src/back_siyuan/lifecycle.ts`, `src/kernel.ts` | Start and release the capture service |
-| `storage`, `server.private.http.handler`, `client.fetch`, `rpc.broadcast` | `src/back_siyuan/capture-service.ts` | Capture requests/results defined in `src/kernel/contracts.ts` |
+| `Plugin.onload`, `onunload`, `addTab`, tab `init` / `destroy` | `src/front_adapter/siyuan/`, `src/front_adapter/siyuan/index.ts` | Mount UI and dispose its React root |
+| `openTab`, `eventBus`, native menu hooks | `src/front_adapter/siyuan/` | Semantic document actions, not DOM/event payloads |
+| `/api/file/getFile`, `/api/file/putFile` | `src/front_adapter/siyuan/file-api.ts` | `CanvasStore` in `src/contracts/canvas-store.ts` |
+| `plugin.lifecycle.onload` / `onunload` | `src/back_adapter/siyuan/lifecycle.ts`, `src/back_adapter/siyuan/index.ts` | Start and release the capture service |
+| `storage`, `server.private.http.handler`, `client.fetch`, `rpc.broadcast` | `src/back_adapter/siyuan/capture-service.ts` | Capture requests/results defined in `src/contracts/capture.ts` |
 
-`src/kernel/capture.ts` parses capture input/config and formats Markdown without SiYuan imports. `src/frontend/` renders the canvas without native SDK imports or HTTP. Shared models and ports have no host dependency. Adapter directions own platform decoding and lifecycle cleanup; consumers receive independent, meaningful operations.
+`src/back/capture.ts` parses capture input/config and formats Markdown without SiYuan imports. `src/front/` renders the canvas without native SDK imports or HTTP. Shared models and ports have no host dependency. Adapter directions own platform decoding and lifecycle cleanup; consumers receive independent, meaningful operations.
 
 ## Capture service
 

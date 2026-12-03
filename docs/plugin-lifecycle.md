@@ -44,7 +44,7 @@ steps, so `onunload` and `uninstall` may start with state that is only half init
 
 ## What this template does
 
-In `src/index.ts`:
+In `src/front_adapter/siyuan/index.ts`:
 
 - `onload` and `onunload` await the kernel RPC `bind` and `unbind` calls.
 - `onLayoutReady` awaits the settings load, so the settings panel never reads a

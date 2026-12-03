@@ -1,4 +1,4 @@
-import type { CaptureRequest, CaptureServiceConfig } from "./contracts";
+import type { CaptureRequest, CaptureServiceConfig } from "../contracts/capture";
 
 const MAX_CAPTURE_TEXT_LENGTH = 100_000;
 

@@ -1,6 +1,6 @@
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, type Plugin } from "siyuan";
-import { Canvas } from "../frontend/canvas";
+import { Canvas } from "../../front/canvas";
 
 import { canvasStore } from "./file-api";
 

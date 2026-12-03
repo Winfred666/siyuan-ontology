@@ -38,8 +38,7 @@
         ],
         // "baseUrl": "./src",
         "paths": {
-            "@/*": ["./src/*"],
-            "@/libs/*": ["./src/libs/*"],
+            "@/*": ["./src/*"]
         }
     },
     "include": [

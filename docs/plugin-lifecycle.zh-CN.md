@@ -38,7 +38,7 @@
 
 ## 本模板的做法
 
-`src/index.ts` 中：
+`src/front_adapter/siyuan/index.ts` 中：
 
 - `onload` 与 `onunload` 都等待内核 RPC 的 `bind` 与 `unbind` 调用。
 - `onLayoutReady` 等待设置加载完成，设置面板不会读到只加载了一半的配置。

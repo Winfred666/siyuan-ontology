@@ -5,9 +5,9 @@ import type {
     CaptureResult,
     CaptureServiceConfig,
     CaptureServiceSnapshot,
-} from "../kernel/contracts";
+} from "../../contracts/capture";
 
-import { parseCaptureConfig, parseCaptureRequest, formatCaptureMarkdown } from "../kernel/capture";
+import { parseCaptureConfig, parseCaptureRequest, formatCaptureMarkdown } from "../../back/capture";
 
 interface KernelApiResponse<T> { code: number; msg: string; data: T }
 interface AppendBlockResult { doOperations?: Array<{ id?: string }> }

@@ -81,9 +81,9 @@ export default [{
     }],
   },
 }, {
-  files: ['src/frontend/**/*.{ts,tsx,svelte}', 'src/kernel/**/*.ts', 'src/shared/**/*.ts'],
+  files: ['src/front/**/*.{ts,tsx,svelte}', 'src/back/**/*.ts', 'src/contracts/**/*.ts'],
   rules: {
-    'no-restricted-imports': ['error', { patterns: ['siyuan', 'siyuan/*', '**/front_siyuan/*', '**/back_siyuan/*'] }],
+    'no-restricted-imports': ['error', { patterns: ['siyuan', 'siyuan/*', '**/front_adapter/**', '**/back_adapter/**'] }],
     'no-restricted-globals': ['error', { name: 'fetch', message: 'Consume an injected semantic port.' }],
     'no-restricted-properties': ['error', { object: 'window', property: 'siyuan', message: 'Keep host access in the SiYuan adapters.' }],
   },
