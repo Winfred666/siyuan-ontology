@@ -21,6 +21,7 @@ export function createCanvasSession(store: CanvasStore,
         try {
             if (!await confirmDiscard() || disposed) return;
             path = path.trim();
+            if (!state.document) update({ path });
             let document: CanvasDocument;
             let created = false;
             try { document = await store.readCanvas(path); }

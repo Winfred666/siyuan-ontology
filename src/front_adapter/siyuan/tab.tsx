@@ -3,6 +3,7 @@ import { openTab, showMessage, type Plugin } from "siyuan";
 import { Canvas } from "../../front/fgeneral/canvas";
 
 import { createCanvasLinks } from "./canvas-links";
+import { createCanvasSession } from "./canvas-session";
 import { canvasStore } from "./file-api";
 
 const TAB_TYPE = "okf_canvas";
@@ -10,31 +11,45 @@ const DEFAULT_PATH = "/data/storage/okf-brain.canvas";
 
 export function registerCanvasTab(plugin: Plugin) {
     let active = true;
-    const roots = new Map<Element, Root>();
+    const tabs = new Map<Element, {
+        root: Root;
+        session: ReturnType<typeof createCanvasSession>;
+        unsubscribe: () => void;
+    }>();
     const links = createCanvasLinks(id => {
         if (!active) return;
         void openTab({ app: plugin.app, doc: { id } })
             .catch(() => { if (active) showMessage("Could not open document.", 5000, "error"); });
     });
     const destroy = (element: Element) => {
-        roots.get(element)?.unmount();
-        roots.delete(element);
+        const tab = tabs.get(element);
+        if (tab) {
+            tab.root.unmount();
+            tab.unsubscribe();
+            tab.session.dispose();
+            tabs.delete(element);
+        }
         element.replaceChildren();
     };
     plugin.addTab({
         type: TAB_TYPE,
         init() {
             if (!active) return;
-            if (roots.has(this.element)) destroy(this.element);
+            if (tabs.has(this.element)) destroy(this.element);
             const container = this.element.ownerDocument.createElement("div");
             container.className = "okf-root okf-canvas-tab";
             this.element.append(container);
             const root = createRoot(container);
-            roots.set(this.element, root);
             const data = (this.data as Record<string, unknown> | undefined) ?? {};
             this.data = data;
-            root.render(<Canvas store={canvasStore} links={links} initialPath={typeof data.path === "string" ? data.path : DEFAULT_PATH}
-                onPathChange={path => { data.path = path; }} />);
+            const session = createCanvasSession(canvasStore);
+            const unsubscribe = session.subscribe(() => {
+                const { path } = session.getSnapshot();
+                if (path) data.path = path;
+            });
+            tabs.set(this.element, { root, session, unsubscribe });
+            root.render(<Canvas session={session} links={links} />);
+            void session.open(typeof data.path === "string" ? data.path : DEFAULT_PATH);
         },
         destroy() {
             destroy(this.element);
@@ -51,6 +66,6 @@ export function registerCanvasTab(plugin: Plugin) {
     return { open, dispose() {
         active = false;
         topBar.remove();
-        for (const element of roots.keys()) destroy(element);
+        for (const element of tabs.keys()) destroy(element);
     } };
 }

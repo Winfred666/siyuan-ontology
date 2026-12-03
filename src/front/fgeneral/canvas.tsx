@@ -1,16 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
     Background, BackgroundVariant, Controls,
     ReactFlow, ReactFlowProvider, SelectionMode, useNodesState,
     useNodesInitialized, useReactFlow, type ReactFlowInstance,
 } from "@xyflow/react";
 import { type CanvasDocument, type CanvasNode } from "../../contracts/document";
-import { CanvasFileMissing, type CanvasStore } from "../../contracts/canvas-store";
 import { projectCanvas, snapshotCanvas, type CanvasFlowNode } from "./flow";
 import { CanvasMiniMap } from "../fcomponent/canvas-minimap";
 import { FloatingEdge } from "../fcomponent/floating-edge";
 import { CanvasCard, EditNode, LinkActions } from "../fcomponent/canvas-card";
-import type { CanvasLinkActions } from "../../contracts/canvas-session";
+import type { CanvasLinkActions, CanvasSession } from "../../contracts/canvas-session";
 import "../design_token/canvas.scss";
 
 const nodeTypes = { canvas: CanvasCard };
@@ -18,9 +17,7 @@ const edgeTypes = { floating: FloatingEdge };
 const CELL = 20;
 
 export interface CanvasProps {
-    initialPath: string;
-    store: CanvasStore;
-    onPathChange?: (path: string) => void;
+    session: CanvasSession;
     links: CanvasLinkActions;
 }
 
@@ -28,15 +25,17 @@ export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSurface {...props} /></ReactFlowProvider>;
 }
 
-function CanvasSurface({ initialPath, onPathChange, store, links }: CanvasProps) {
-    const [path, setPath] = useState(initialPath);
-    const [loadedPath, setLoadedPath] = useState("");
-    const [document, setDocument] = useState<CanvasDocument | null>(null);
+function CanvasSurface({ session, links }: CanvasProps) {
+    const { path: loadedPath, document, dirty, busy, error } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+    const [path, setPath] = useState(loadedPath);
     const [nodes, setNodes, onNodesChange] = useNodesState<CanvasFlowNode>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectCanvas>["edges"]>([]);
-    const [dirty, setDirty] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
+    useLayoutEffect(() => {
+        const projection = document ? projectCanvas(document) : { nodes: [], edges: [] };
+        setPath(loadedPath);
+        setNodes(projection.nodes);
+        setEdges(projection.edges);
+    }, [document, loadedPath, session, setNodes, setEdges]);
     const canvasRef = useRef<HTMLDivElement>(null);
     const flow = useRef<ReactFlowInstance<CanvasFlowNode>>(null);
     const initialized = useNodesInitialized();
@@ -49,50 +48,13 @@ function CanvasSurface({ initialPath, onPathChange, store, links }: CanvasProps)
         }
     }, [initialized, document, fitView]);
 
-    const load = useCallback(async (requested: string, create = false) => {
-        setBusy(true);
-        setError("");
-        try {
-            const nextPath = requested.trim();
-            let next: CanvasDocument;
-            try { next = await store.readCanvas(nextPath); }
-            catch (error) {
-                if (!(create && error instanceof CanvasFileMissing)) throw error;
-                next = { nodes: [], edges: [] };
-            }
-            const projection = projectCanvas(next);
-            setDocument(next);
-            setNodes(projection.nodes);
-            setEdges(projection.edges);
-            setLoadedPath(nextPath);
-            setPath(nextPath);
-            setDirty(create && !projection.nodes.length && !projection.edges.length);
-            onPathChange?.(nextPath);
-        } catch (error) { setError(String(error instanceof Error ? error.message : error)); }
-        finally { setBusy(false); }
-    }, [setNodes, setEdges, onPathChange, store]);
-
-    useEffect(() => { void load(initialPath); }, [initialPath, load]);
-
-    async function open(create = false) {
-        if (dirty && !window.confirm("Discard unsaved canvas changes?")) return;
-        await load(path, create);
-    }
-    async function save() {
-        if (!document || busy) return;
-        setBusy(true);
-        setError("");
-        try {
-            const snapshot = snapshotCanvas(document, nodes);
-            await store.writeCanvas(loadedPath, snapshot);
-            setDirty(false);
-        } catch (error) { setError(String(error instanceof Error ? error.message : error)); }
-        finally { setBusy(false); }
+    function save() {
+        if (document) void session.save(snapshotCanvas(document, nodes));
     }
     const edit = useCallback((id: string, patch: Partial<CanvasNode>) => {
         setNodes(current => current.map(node => node.id === id ? { ...node, data: { record: { ...node.data.record, ...patch } } } : node));
-        setDirty(true);
-    }, [setNodes]);
+        session.markDirty();
+    }, [setNodes, session]);
     function addText() {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -102,15 +64,15 @@ function CanvasSurface({ initialPath, onPathChange, store, links }: CanvasProps)
         }) ?? { x: 0, y: 0 };
         const record: CanvasNode = { id: crypto.randomUUID(), type: "text", text: "", x: Math.round(position.x), y: Math.round(position.y), width: 280, height: 160 };
         setNodes(current => [...current, ...projectCanvas({ nodes: [record], edges: [] }).nodes]);
-        setDirty(true);
+        session.markDirty();
     }
 
     return <div className="okf-canvas">
         <div className="okf-canvas-toolbar">
             <input className="b3-text-field" aria-label="Canvas file path" value={path} disabled={busy} onChange={event => setPath(event.target.value)} />
-            <button className="b3-button" disabled={busy} onClick={() => void open()}>Open</button>
-            <button className="b3-button" disabled={busy} title="Create a missing .canvas file; existing files are opened" onClick={() => void open(true)}>New</button>
-            <button className="b3-button" disabled={busy || !document || !dirty} onClick={() => void save()}>Save</button>
+            <button className="b3-button" disabled={busy} onClick={() => void session.open(path)}>Open</button>
+            <button className="b3-button" disabled={busy} title="Create a missing .canvas file; existing files are opened" onClick={() => void session.newDocument(path)}>New</button>
+            <button className="b3-button" disabled={busy || !document || !dirty} onClick={save}>Save</button>
             <button className="b3-button" disabled={busy || !document} onClick={addText}>Add text</button>
             <span role="status">{busy ? "Working…" : dirty ? "Unsaved changes: save before closing" : document ? loadedPath : "Open a .canvas file"}</span>
         </div>
@@ -125,7 +87,7 @@ function CanvasSurface({ initialPath, onPathChange, store, links }: CanvasProps)
                     selectNodesOnDrag={false} deleteKeyCode={null} panOnDrag={[1, 2]} panActivationKeyCode="Space"
                     snapToGrid snapGrid={[CELL, CELL]}
                     onNodesChange={changes => {
-                        if (changes.toArray().some(change => change.type === "position" && change.dragging || change.type === "dimensions" && change.resizing)) setDirty(true);
+                        if (changes.toArray().some(change => change.type === "position" && change.dragging || change.type === "dimensions" && change.resizing)) session.markDirty();
                         onNodesChange(changes);
                     }}>
                     <Background variant={BackgroundVariant.Dots} gap={CELL} />
