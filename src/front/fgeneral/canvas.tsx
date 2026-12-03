@@ -5,6 +5,7 @@ import {
 } from "@xyflow/react";
 import type { VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
 import { nodeGeometry, projectGraph } from "./flow";
+import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
 import { CanvasMiniMap } from "../fcomponent/canvas-minimap";
 import { FloatingEdge } from "../fcomponent/floating-edge";
 import { CanvasCard, type CanvasCardNode } from "../fcomponent/canvas-card";
@@ -23,13 +24,14 @@ export interface CanvasProps {
     subscribeFocus?: (listener: (id: string) => void) => () => void;
     /** Hidden notifications are ignored, not replayed on becoming visible. */
     visible?: boolean;
+    resolveNodeIdFromText?: ResolveNodeIdFromText;
 }
 
 export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSurface {...props} /></ReactFlowProvider>;
 }
 
-function CanvasSurface({ graph, WebPortal, prefabBindings, subscribeFocus, visible = true }: CanvasProps) {
+function CanvasSurface({ graph, WebPortal, prefabBindings, subscribeFocus, visible = true, resolveNodeIdFromText }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const [error, setError] = useState("");
@@ -38,12 +40,12 @@ function CanvasSurface({ graph, WebPortal, prefabBindings, subscribeFocus, visib
     const writes = useRef(Promise.resolve());
     const flow = useReactFlow<CanvasCardNode>();
     const lastFocusedId = useRef<string | undefined>(undefined);
-    const focusNode = useEffectEvent((id: string) => {
+    const focusNode = useEffectEvent((id: string, explicit = false) => {
         const surface = canvasRef.current;
         if (!visible || !flow.viewportInitialized || !surface?.checkVisibility({ visibilityProperty: true }) ||
             !surface.clientWidth || !surface.clientHeight) return;
         const node = flow.getInternalNode(id);
-        if (!node || node.hidden || lastFocusedId.current === id) return;
+        if (!node || node.hidden || (!explicit && lastFocusedId.current === id)) return;
         lastFocusedId.current = id;
         const next = currentNodes.current.map(item => ({ ...item, selected: item.id === id }));
         currentNodes.current = next;
@@ -54,6 +56,14 @@ function CanvasSurface({ graph, WebPortal, prefabBindings, subscribeFocus, visib
     });
 
     useEffect(() => subscribeFocus?.(focusNode), [subscribeFocus]);
+
+    useEffect(() => {
+        const surface = canvasRef.current;
+        if (!visible || !resolveNodeIdFromText || !surface) return;
+        return listenForCanvasPaste(surface.ownerDocument, () =>
+            surface.checkVisibility({ visibilityProperty: true }) && !!surface.clientWidth && !!surface.clientHeight,
+        resolveNodeIdFromText, id => focusNode(id, true));
+    }, [visible, resolveNodeIdFromText]);
 
     const saveGeometry = useCallback((updates: VaultGeometry) => {
         writes.current = writes.current.then(() => graph.saveGeometry(updates))

@@ -6,6 +6,7 @@ import { createVaultGraph } from "./vault-graph";
 import { WebPortal } from "./web-portal";
 import { registerCardTab } from "./card-tab";
 import { usePrefabBindings, type PrefabSettings } from "./settings";
+import { resolveNodeIdFromText } from "./resolve-node-id";
 
 const TAB_TYPE = "okf_canvas";
 const GRAPH_ID = "graph_base";
@@ -17,7 +18,7 @@ function NativeCanvas({ settings, ...props }: CanvasProps & { settings: PrefabSe
 
 export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings) {
     let active = true;
-    const roots = new Map<Element, Root>();
+    const roots = new Map<Element, { root: Root; observer: MutationObserver }>();
     const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
     const cards = registerCardTab(plugin, graph, settings);
     const subscribeFocus = (listener: (id: string) => void) => {
@@ -34,7 +35,9 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings) {
         };
     };
     const destroy = (element: Element) => {
-        roots.get(element)?.unmount();
+        const mounted = roots.get(element);
+        mounted?.observer.disconnect();
+        mounted?.root.unmount();
         roots.delete(element);
         element.replaceChildren();
     };
@@ -48,9 +51,14 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings) {
             container.className = "okf-root okf-canvas-tab";
             this.element.append(container);
             const root = createRoot(container);
-            roots.set(this.element, root);
+            const render = () => root.render(<NativeCanvas settings={settings} graph={graph} WebPortal={WebPortal} subscribeFocus={subscribeFocus}
+                visible={this.tab.headElement.classList.contains("item--focus")}
+                resolveNodeIdFromText={resolveNodeIdFromText} />);
+            const observer = new MutationObserver(render);
+            observer.observe(this.tab.headElement, { attributes: true, attributeFilter: ["class"] });
+            roots.set(this.element, { root, observer });
             this.data = { id: GRAPH_ID };
-            root.render(<NativeCanvas settings={settings} graph={graph} WebPortal={WebPortal} subscribeFocus={subscribeFocus} />);
+            render();
         },
         destroy() {
             destroy(this.element);
