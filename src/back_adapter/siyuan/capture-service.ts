@@ -20,17 +20,43 @@ export class CaptureService {
     private readonly startedAt = new Date().toISOString();
     private config: CaptureServiceConfig = { notebookId: "", notebookName: "" };
     private recentCaptures: CaptureRecord[] = [];
+    private stopped = false;
+    private readonly boundMethods: string[] = [];
 
     constructor(private readonly api: kernel.ISiyuan) {}
 
     async start(): Promise<void> {
+        this.stopped = false;
         this.config = await this.readJson(CONFIG_FILE, this.config);
         this.recentCaptures = await this.readJson(HISTORY_FILE, []);
-        this.api.server.private.http.handler = (request) => this.handleHttpRequest(request);
+        if (this.stopped) return;
+
+        try {
+            const methods = {
+                "capture-status": () => this.snapshot(),
+                "capture-config": (input: unknown) => this.updateConfig(input),
+                capture: (input: unknown) => this.capture(input),
+            };
+            for (const [name, handler] of Object.entries(methods)) {
+                await this.api.rpc.bind(name, handler);
+                this.boundMethods.push(name);
+                if (this.stopped) {
+                    await this.stop();
+                    return;
+                }
+            }
+            this.api.server.private.http.handler = (request) => this.handleHttpRequest(request);
+        } catch (error) {
+            await this.stop();
+            throw error;
+        }
     }
 
     async stop(): Promise<void> {
+        this.stopped = true;
         this.api.server.private.http.handler = null;
+        await Promise.all(this.boundMethods.map((name) => this.api.rpc.unbind(name)));
+        this.boundMethods.length = 0;
     }
 
     private async handleHttpRequest(request: kernel.IServerRequest): Promise<kernel.IHttpResponse> {
