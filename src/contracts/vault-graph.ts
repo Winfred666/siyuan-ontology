@@ -1,9 +1,25 @@
 import type { A2UIPrefabDescriptor } from "./a2ui";
 
+/** Required prefabs cannot be disabled or uninstalled. */
+export type BuiltinPrefabMetadata = {
+    id: "document";
+    label: string;
+    required: true;
+    enabled: true;
+} | {
+    id: "git_cms" | "fleet_stats" | "file_explorer";
+    label: string;
+    required: false;
+    enabled: boolean;
+};
+
 /** Node IDs are opaque; native URI handling belongs to the adapter. */
 export interface VaultNode {
     id: string;
     label: string;
+    nodeType?: string;
+    /** False for view-only nodes; omitted means document-backed. Gates document open/copy, not view tabs. */
+    hasDocument?: boolean;
     parentId?: string;
     prefab?: A2UIPrefabDescriptor;
 }
