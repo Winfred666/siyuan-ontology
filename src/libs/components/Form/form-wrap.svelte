@@ -23,7 +23,7 @@
 </script>
 
 {#if direction === "row"}
-    <div class="item-wrap b3-label">
+    <div class="okf-root item-wrap b3-label">
         <div class="fn__block">
             <span class="title">{title}</span>
             <div class="b3-label__text">{@html description}</div>
@@ -34,7 +34,7 @@
         </div>
     </div>
 {:else}
-    <div class="item-wrap fn__flex b3-label config__item">
+    <div class="okf-root item-wrap fn__flex b3-label config__item">
         <div class="fn__flex-1">
             <span class="title">{title}</span>
             <div class="b3-label__text">
@@ -47,21 +47,21 @@
 {/if}
 
 <style>
-    span.title {
+    .okf-root span.title {
         font-weight: bold;
         color: var(--b3-theme-primary)
     }
-    .item-wrap.b3-label {
+    .okf-root.item-wrap.b3-label {
         box-shadow: none !important;
         padding-bottom: 16px;
         margin-bottom: 16px;
     }
 
-    .item-wrap.b3-label:not(:last-child) {
+    .okf-root.item-wrap.b3-label:not(:last-child) {
         border-bottom: 1px solid var(--b3-border-color);
     }
 
-    .item-wrap__content {
+    .okf-root .item-wrap__content {
         display: flex;
         flex-direction: column;
         gap: 5px;

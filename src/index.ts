@@ -73,7 +73,7 @@ export default class PluginSample extends Plugin {
         const count = Number.isSafeInteger(parsed) ? parsed : 0;
 
         const button = document.createElement("button");
-        button.className = "b3-button b3-button--outline";
+        button.className = "okf-root b3-button b3-button--outline";
         button.textContent = String(count);
         button.title = String(this.i18n.counterHint);
         button.addEventListener("click", () => {
@@ -127,6 +127,7 @@ export default class PluginSample extends Plugin {
 </symbol>`);
 
         let tabDiv = document.createElement("div");
+        tabDiv.classList.add("okf-root");
         let app = null;
         this.addTab({
             type: TAB_TYPE,
@@ -188,6 +189,7 @@ export default class PluginSample extends Plugin {
                 console.log(DOCK_TYPE + " update");
             },
             init() {
+                this.element.classList.add("okf-root");
                 if (isMobile) {
                     this.element.innerHTML = `<div class="toolbar toolbar--border toolbar--dark">
                     <svg class="toolbar__icon"><use xlink:href="#iconEmoji"></use></svg>

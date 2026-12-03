@@ -16,10 +16,10 @@ export const inputDialog = (args: {
 }) => {
     const dialog = new Dialog({
         title: args.title,
-        content: `<div class="b3-dialog__content">
+        content: `<div class="okf-root b3-dialog__content">
     <div class="ft__breakword"><textarea class="b3-text-field fn__block" style="height: 100%;" placeholder=${args?.placeholder ?? ''}>${args?.defaultText ?? ''}</textarea></div>
 </div>
-<div class="b3-dialog__action">
+<div class="okf-root b3-dialog__action">
     <button class="b3-button b3-button--cancel">${window.siyuan.languages.cancel}</button><div class="fn__space"></div>
     <button class="b3-button b3-button--text" id="confirmDialogConfirmBtn">${window.siyuan.languages.confirm}</button>
 </div>`,
@@ -73,11 +73,11 @@ export const confirmDialog = (args: IConfirmDialogArgs) => {
 
     const dialog = new Dialog({
         title,
-        content: `<div class="b3-dialog__content">
+        content: `<div class="okf-root b3-dialog__content">
     <div class="ft__breakword">
     </div>
 </div>
-<div class="b3-dialog__action">
+<div class="okf-root b3-dialog__action">
     <button class="b3-button b3-button--cancel">${window.siyuan.languages.cancel}</button><div class="fn__space"></div>
     <button class="b3-button b3-button--text" id="confirmDialogConfirmBtn">${window.siyuan.languages.confirm}</button>
 </div>`,
@@ -129,7 +129,7 @@ export const simpleDialog = (args: {
 }) => {
     const dialog = new Dialog({
         title: args.title,
-        content: `<div class="dialog-content" style="display: flex; height: 100%;"/>`,
+        content: `<div class="okf-root dialog-content" style="display: flex; height: 100%;"/>`,
         width: args.width,
         height: args.height,
         destroyCallback: args.callback

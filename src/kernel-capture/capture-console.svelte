@@ -113,7 +113,7 @@
     }
 </script>
 
-<div class="capture-console b3-dialog__content">
+<div class="okf-root capture-console b3-dialog__content">
     <section class="intro">
         <div>
             <h2>{labels.title}</h2>
@@ -227,45 +227,45 @@
 </div>
 
 <style>
-    .capture-console { display: grid; gap: 16px; overflow: auto; max-height: 78vh; }
-    .intro { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
-    h2, h3, p { margin: 0; }
-    h2 { margin-bottom: 6px; }
-    h3 { margin-bottom: 8px; font-size: 15px; }
-    .service-status { flex: none; padding: 4px 10px; border-radius: 999px; background: var(--b3-theme-surface-lighter); }
-    .service-status.running { color: var(--b3-card-success-color); background: var(--b3-card-success-background); }
-    .flow { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; border-radius: var(--b3-border-radius); background: var(--b3-theme-surface); }
-    .flow span { padding: 6px 10px; border: 1px solid var(--b3-border-color); border-radius: var(--b3-border-radius); }
-    .card { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--b3-border-color); border-radius: var(--b3-border-radius); }
-    .row, .actions, .runtime-details { display: flex; align-items: center; gap: 8px; }
-    .lifetime { grid-template-columns: minmax(0, 1fr) auto; }
-    dl { display: grid; gap: 6px; margin: 0; }
-    dl div { display: grid; grid-template-columns: auto auto; gap: 10px; }
-    dt { color: var(--b3-theme-on-surface-light); }
-    dd { margin: 0; }
-    .separation-demo ol { display: grid; gap: 6px; margin: 0; padding-left: 22px; }
-    .runtime-details { flex-wrap: wrap; justify-content: space-between; }
-    .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-    label { display: grid; gap: 5px; color: var(--b3-theme-on-surface); }
-    label.wide { grid-column: 1 / -1; }
-    textarea { min-height: 110px; resize: vertical; }
-    .actions { justify-content: flex-end; }
-    .error { padding: 10px 12px; color: var(--b3-card-error-color); background: var(--b3-card-error-background); border-radius: var(--b3-border-radius); }
-    pre { margin: 0; padding: 12px; overflow: auto; white-space: pre-wrap; background: var(--b3-theme-surface); border-radius: var(--b3-border-radius); }
-    code { overflow-wrap: anywhere; }
-    .code-block { position: relative; }
-    .warning { color: var(--b3-theme-error); }
-    .history { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-    .history li { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: baseline; }
-    .history time { color: var(--b3-theme-on-surface-light); font-size: 12px; }
-    .history span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    footer { padding-bottom: 8px; color: var(--b3-theme-on-surface-light); }
-    footer a { margin-left: 4px; }
+    .okf-root.capture-console { display: grid; gap: 16px; overflow: auto; max-height: 78vh; }
+    .okf-root .intro { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
+    .okf-root h2, .okf-root h3, .okf-root p { margin: 0; }
+    .okf-root h2 { margin-bottom: 6px; }
+    .okf-root h3 { margin-bottom: 8px; font-size: 15px; }
+    .okf-root .service-status { flex: none; padding: 4px 10px; border-radius: 999px; background: var(--b3-theme-surface-lighter); }
+    .okf-root .service-status.running { color: var(--b3-card-success-color); background: var(--b3-card-success-background); }
+    .okf-root .flow { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; border-radius: var(--b3-border-radius); background: var(--b3-theme-surface); }
+    .okf-root .flow span { padding: 6px 10px; border: 1px solid var(--b3-border-color); border-radius: var(--b3-border-radius); }
+    .okf-root .card { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--b3-border-color); border-radius: var(--b3-border-radius); }
+    .okf-root .row, .okf-root .actions, .okf-root .runtime-details { display: flex; align-items: center; gap: 8px; }
+    .okf-root .lifetime { grid-template-columns: minmax(0, 1fr) auto; }
+    .okf-root dl { display: grid; gap: 6px; margin: 0; }
+    .okf-root dl div { display: grid; grid-template-columns: auto auto; gap: 10px; }
+    .okf-root dt { color: var(--b3-theme-on-surface-light); }
+    .okf-root dd { margin: 0; }
+    .okf-root .separation-demo ol { display: grid; gap: 6px; margin: 0; padding-left: 22px; }
+    .okf-root .runtime-details { flex-wrap: wrap; justify-content: space-between; }
+    .okf-root .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .okf-root label { display: grid; gap: 5px; color: var(--b3-theme-on-surface); }
+    .okf-root label.wide { grid-column: 1 / -1; }
+    .okf-root textarea { min-height: 110px; resize: vertical; }
+    .okf-root .actions { justify-content: flex-end; }
+    .okf-root .error { padding: 10px 12px; color: var(--b3-card-error-color); background: var(--b3-card-error-background); border-radius: var(--b3-border-radius); }
+    .okf-root pre { margin: 0; padding: 12px; overflow: auto; white-space: pre-wrap; background: var(--b3-theme-surface); border-radius: var(--b3-border-radius); }
+    .okf-root code { overflow-wrap: anywhere; }
+    .okf-root .code-block { position: relative; }
+    .okf-root .warning { color: var(--b3-theme-error); }
+    .okf-root .history { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .okf-root .history li { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: baseline; }
+    .okf-root .history time { color: var(--b3-theme-on-surface-light); font-size: 12px; }
+    .okf-root .history span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .okf-root footer { padding-bottom: 8px; color: var(--b3-theme-on-surface-light); }
+    .okf-root footer a { margin-left: 4px; }
     @media (max-width: 700px) {
-        .intro, .row, .flow, .runtime-details { align-items: stretch; flex-direction: column; }
-        .lifetime { grid-template-columns: 1fr; }
-        .flow b { display: none; }
-        .fields { grid-template-columns: 1fr; }
-        .history li { grid-template-columns: 1fr; gap: 2px; }
+        .okf-root .intro, .okf-root .row, .okf-root .flow, .okf-root .runtime-details { align-items: stretch; flex-direction: column; }
+        .okf-root .lifetime { grid-template-columns: 1fr; }
+        .okf-root .flow b { display: none; }
+        .okf-root .fields { grid-template-columns: 1fr; }
+        .okf-root .history li { grid-template-columns: 1fr; gap: 2px; }
     }
 </style>

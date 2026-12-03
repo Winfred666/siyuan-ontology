@@ -45,7 +45,7 @@
     }
 </script>
 
-<div class="fn__flex-1 fn__flex sidebar-tabs-layout">
+<div class="okf-root fn__flex-1 fn__flex sidebar-tabs-layout">
     <ul class="b3-tab-bar b3-list b3-list--background" role="tablist">
         {#each tabs as tab (tab.key)}
             <li
@@ -77,12 +77,12 @@
 </div>
 
 <style lang="scss">
-    .sidebar-tabs-layout {
+    .okf-root.sidebar-tabs-layout {
         min-width: 0;
         min-height: 0;
     }
 
-    .sidebar-tabs-layout > .b3-tab-bar {
+    .okf-root.sidebar-tabs-layout > .b3-tab-bar {
         width: 150px;
         flex: 0 0 150px;
         min-width: 60px;
@@ -90,18 +90,18 @@
         box-sizing: border-box;
     }
 
-    .sidebar-tabs-layout > .b3-tab-bar > li {
+    .okf-root.sidebar-tabs-layout > .b3-tab-bar > li {
         padding-left: 1rem;
     }
 
-    .sidebar-tabs-layout__content {
+    .okf-root .sidebar-tabs-layout__content {
         flex: 1 1 auto;
         min-width: 0;
         min-height: 0;
         overflow: hidden;
     }
 
-    .sidebar-tabs-layout__panel {
+    .okf-root .sidebar-tabs-layout__panel {
         height: 100%;
         min-width: 0;
         min-height: 0;
@@ -109,12 +109,12 @@
     }
 
     @media screen and (max-width: 768px) {
-        .sidebar-tabs-layout > .b3-tab-bar {
+        .okf-root.sidebar-tabs-layout > .b3-tab-bar {
             width: 100px;
             flex-basis: 100px;
         }
 
-        .sidebar-tabs-layout .b3-list-item__text {
+        .okf-root.sidebar-tabs-layout .b3-list-item__text {
             font-size: 14px;
             overflow: visible !important;
             text-overflow: clip !important;
@@ -123,7 +123,7 @@
             display: block !important;
         }
 
-        .sidebar-tabs-layout .b3-list-item {
+        .okf-root.sidebar-tabs-layout .b3-list-item {
             min-height: 40px;
             line-height: 40px;
             padding: 0 0.5rem !important;
