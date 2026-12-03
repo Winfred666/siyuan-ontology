@@ -1,18 +1,19 @@
 import type * as kernel from "siyuan/kernel";
 import type {
-    AppendBlockResult,
     CaptureBroadcast,
     CaptureRecord,
-    CaptureRequest,
     CaptureResult,
     CaptureServiceConfig,
     CaptureServiceSnapshot,
-    KernelApiResponse,
-} from "./contracts";
+} from "../kernel/contracts";
+
+import { parseCaptureConfig, parseCaptureRequest, formatCaptureMarkdown } from "../kernel/capture";
+
+interface KernelApiResponse<T> { code: number; msg: string; data: T }
+interface AppendBlockResult { doOperations?: Array<{ id?: string }> }
 
 const CONFIG_FILE = "capture-service/config.json";
 const HISTORY_FILE = "capture-service/history.json";
-const MAX_CAPTURE_TEXT_LENGTH = 100_000;
 const MAX_HISTORY_LENGTH = 20;
 
 export class CaptureService {
@@ -69,13 +70,7 @@ export class CaptureService {
     }
 
     private async updateConfig(input: unknown): Promise<CaptureServiceConfig> {
-        if (!isRecord(input)) {
-            throw new Error("Configuration must be a JSON object");
-        }
-
-        const notebookId = readOptionalString(input.notebookId);
-        const notebookName = readOptionalString(input.notebookName);
-        this.config = { notebookId, notebookName };
+        this.config = parseCaptureConfig(input);
         await this.api.storage.put(CONFIG_FILE, JSON.stringify(this.config, null, 2));
         return this.config;
     }
@@ -93,7 +88,7 @@ export class CaptureService {
 
         if (request.commit) {
             if (!this.config.notebookId) {
-                throw new Error("Choose a target notebook in the Capture Service GUI before writing");
+                throw new Error("Configure a target notebook before writing");
             }
 
             const dailyNote = await this.callKernelApi<{ id: string }>("/api/filetree/createDailyNote", {
@@ -159,42 +154,6 @@ export class CaptureService {
     }
 }
 
-function parseCaptureRequest(input: unknown): CaptureRequest {
-    if (!isRecord(input)) {
-        throw new Error("Capture request must be a JSON object");
-    }
-
-    const text = readOptionalString(input.text).trim();
-    if (!text) {
-        throw new Error("Capture text is required");
-    }
-    if (text.length > MAX_CAPTURE_TEXT_LENGTH) {
-        throw new Error(`Capture text exceeds ${MAX_CAPTURE_TEXT_LENGTH} characters`);
-    }
-
-    return {
-        text,
-        source: readOptionalString(input.source).trim(),
-        title: readOptionalString(input.title).trim(),
-        url: readOptionalString(input.url).trim(),
-        commit: input.commit === true,
-        openUi: input.openUi === true,
-    };
-}
-
-function formatCaptureMarkdown(request: CaptureRequest): string {
-    const quote = request.text
-        .split(/\r?\n/)
-        .map((line) => `> ${line}`)
-        .join("\n");
-    const attribution = [
-        request.title && request.url ? `[${request.title}](${request.url})` : request.title,
-        request.source,
-    ].filter(Boolean).join(" · ");
-
-    return attribution ? `${quote}\n\n— ${attribution}` : quote;
-}
-
 async function readJsonBody(request: kernel.IServerRequest): Promise<unknown> {
     const data = request.request.body.data;
     if (!data) {
@@ -215,16 +174,3 @@ function jsonResponse(statusCode: number, data: unknown): kernel.IHttpResponse {
     };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readOptionalString(value: unknown): string {
-    if (value === undefined || value === null) {
-        return "";
-    }
-    if (typeof value !== "string") {
-        throw new Error("Capture fields must be strings");
-    }
-    return value;
-}

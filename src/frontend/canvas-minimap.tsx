@@ -1,4 +1,3 @@
-// Adapted from Winfred666/OKF-brain, src/components/tab/canvas-minimap.tsx (5675a09).
 import { useEffect, useState, type RefObject } from 'react';
 import { MiniMap, useReactFlow, type Rect } from '@xyflow/react';
 import type { CanvasFlowNode } from './flow';

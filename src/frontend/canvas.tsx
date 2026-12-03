@@ -4,8 +4,8 @@ import {
     ReactFlow, ReactFlowProvider, SelectionMode, useNodesState,
     useNodesInitialized, useReactFlow, type NodeProps, type ReactFlowInstance,
 } from "@xyflow/react";
-import { canvasPath, type CanvasDocument, type CanvasNode } from "./document";
-import { CanvasFileMissing, readCanvas, writeCanvas } from "./file-api";
+import { type CanvasDocument, type CanvasNode } from "../shared/document";
+import { CanvasFileMissing, type CanvasStore } from "../shared/canvas-store";
 import { canvasColor, projectCanvas, snapshotCanvas, type CanvasFlowNode } from "./flow";
 import { CanvasMiniMap } from "./canvas-minimap";
 import { FloatingEdge } from "./floating-edge";
@@ -29,7 +29,7 @@ function CanvasCard({ id, data: { record }, selected }: NodeProps<CanvasFlowNode
             value={record.text} onChange={event => edit(id, { text: event.target.value })} />
             : <div className="okf-canvas-reference">
                 <strong>{record.type === "group" ? record.label || "Group" : record.type}</strong>
-                {record.type === "link" && (/^(https?:\/\/|siyuan:\/\/blocks\/)/i.test(record.url)
+                {record.type === "link" && (/^(https?:\/\/|siyuan:\/\/blocks\/)/i.test(record.url ?? "")
                     ? <a className="nodrag nopan" href={record.url} target="_blank" rel="noreferrer">{record.url}</a>
                     : <span>{record.url}</span>)}
                 {record.type === "file" && <span>{record.file}{String(record.subpath ?? "")}</span>}
@@ -39,6 +39,7 @@ function CanvasCard({ id, data: { record }, selected }: NodeProps<CanvasFlowNode
 
 export interface CanvasProps {
     initialPath: string;
+    store: CanvasStore;
     onPathChange?: (path: string) => void;
     openBlock?: (id: string) => void;
 }
@@ -47,7 +48,7 @@ export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSurface {...props} /></ReactFlowProvider>;
 }
 
-function CanvasSurface({ initialPath, onPathChange }: CanvasProps) {
+function CanvasSurface({ initialPath, onPathChange, store }: CanvasProps) {
     const [path, setPath] = useState(initialPath);
     const [loadedPath, setLoadedPath] = useState("");
     const [document, setDocument] = useState<CanvasDocument | null>(null);
@@ -72,9 +73,9 @@ function CanvasSurface({ initialPath, onPathChange }: CanvasProps) {
         setBusy(true);
         setError("");
         try {
-            const nextPath = canvasPath(requested);
+            const nextPath = requested.trim();
             let next: CanvasDocument;
-            try { next = await readCanvas(nextPath); }
+            try { next = await store.readCanvas(nextPath); }
             catch (error) {
                 if (!(create && error instanceof CanvasFileMissing)) throw error;
                 next = { nodes: [], edges: [] };
@@ -89,7 +90,7 @@ function CanvasSurface({ initialPath, onPathChange }: CanvasProps) {
             onPathChange?.(nextPath);
         } catch (error) { setError(String(error instanceof Error ? error.message : error)); }
         finally { setBusy(false); }
-    }, [setNodes, onPathChange]);
+    }, [setNodes, setEdges, onPathChange, store]);
 
     useEffect(() => { void load(initialPath); }, [initialPath, load]);
 
@@ -103,7 +104,7 @@ function CanvasSurface({ initialPath, onPathChange }: CanvasProps) {
         setError("");
         try {
             const snapshot = snapshotCanvas(document, nodes);
-            await writeCanvas(loadedPath, snapshot);
+            await store.writeCanvas(loadedPath, snapshot);
             setDirty(false);
         } catch (error) { setError(String(error instanceof Error ? error.message : error)); }
         finally { setBusy(false); }
@@ -113,9 +114,11 @@ function CanvasSurface({ initialPath, onPathChange }: CanvasProps) {
         setDirty(true);
     }, [setNodes]);
     function addText() {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
         const position = flow.current?.screenToFlowPosition({
-            x: canvasRef.current.getBoundingClientRect().left + canvasRef.current.clientWidth / 2,
-            y: canvasRef.current.getBoundingClientRect().top + canvasRef.current.clientHeight / 2,
+            x: canvas.getBoundingClientRect().left + canvas.clientWidth / 2,
+            y: canvas.getBoundingClientRect().top + canvas.clientHeight / 2,
         }) ?? { x: 0, y: 0 };
         const record: CanvasNode = { id: crypto.randomUUID(), type: "text", text: "", x: Math.round(position.x), y: Math.round(position.y), width: 280, height: 160 };
         setNodes(current => [...current, ...projectCanvas({ nodes: [record], edges: [] }).nodes]);

@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { createServer } from "vite";
 
 const server = await createServer({ configFile: false, envDir: false, server: { middlewareMode: true, watch: null, ws: false } });
-const { parseCanvas, canvasPath } = await server.ssrLoadModule("/src/canvas/document.ts");
-const { projectCanvas, snapshotCanvas } = await server.ssrLoadModule("/src/canvas/flow.ts");
-const { readCanvas, writeCanvas, CanvasFileMissing } = await server.ssrLoadModule("/src/canvas/file-api.ts");
+const { parseCanvas } = await server.ssrLoadModule("/src/shared/document.ts");
+const { canvasPath } = await server.ssrLoadModule("/src/front_siyuan/canvas-path.ts");
+const { projectCanvas, snapshotCanvas } = await server.ssrLoadModule("/src/frontend/flow.ts");
+const { readCanvas, writeCanvas, CanvasFileMissing } = await server.ssrLoadModule("/src/front_siyuan/file-api.ts");
 const fixture = {
     custom: { keep: true },
     nodes: [

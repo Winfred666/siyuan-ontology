@@ -1,4 +1,3 @@
-// Adapted from Winfred666/OKF-brain, src/components/tab/floating-edge.tsx (5675a09).
 import { BaseEdge, getBezierPath, useInternalNode, type EdgeProps } from '@xyflow/react';
 import { floatingEdgeParams } from './floating-edge-geometry';
 

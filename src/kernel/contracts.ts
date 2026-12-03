@@ -47,12 +47,3 @@ export interface CaptureBroadcast {
     result: CaptureResult;
 }
 
-export interface KernelApiResponse<T> {
-    code: number;
-    msg: string;
-    data: T;
-}
-
-export interface AppendBlockResult {
-    doOperations?: Array<{ id?: string }>;
-}

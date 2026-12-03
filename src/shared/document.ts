@@ -32,7 +32,11 @@ const record = (value: unknown): value is Record<string, unknown> =>
 
 export function parseCanvas(value: unknown): CanvasDocument {
     if (!record(value)) throw new Error("Expected a JSON Canvas object.");
-    const nodes = value.nodes === undefined ? [] : value.nodes, edges = value.edges === undefined ? [] : value.edges;
+    const nodeInput: unknown = value.nodes === undefined ? [] : value.nodes;
+    const edgeInput: unknown = value.edges === undefined ? [] : value.edges;
+    if (!Array.isArray(nodeInput) || !Array.isArray(edgeInput)) throw new Error("Canvas nodes and edges must be arrays.");
+    const nodes: unknown[] = nodeInput;
+    const edges: unknown[] = edgeInput;
     if (!Array.isArray(nodes) || !Array.isArray(edges)) throw new Error("Canvas nodes and edges must be arrays.");
     const ids = new Set<string>();
     for (const node of nodes) {
@@ -50,14 +54,6 @@ export function parseCanvas(value: unknown): CanvasDocument {
             !ids.has(String(edge.fromNode)) || !ids.has(String(edge.toNode))) throw new Error("Invalid or duplicate canvas edge.");
         edgeIds.add(edge.id);
     }
-    return { ...value, nodes, edges } as CanvasDocument;
+    return { ...value, nodes: nodes as CanvasNode[], edges: edges as CanvasEdge[] };
 }
 
-export function canvasPath(path: string): string {
-    path = path.trim();
-    if (!/^\/data\/(?:[^/\\]+\/)*[^/\\]+\.canvas$/.test(path) ||
-        path.slice(1).split("/").some(part => part === "." || part === "..")) {
-        throw new Error("Use a workspace path such as /data/storage/okf-brain.canvas.");
-    }
-    return path;
-}

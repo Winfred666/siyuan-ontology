@@ -33,4 +33,4 @@ imported. React, React DOM and React Flow use the same versions as that source.
 React Flow's CSS is nested under `.okf-root`; no Tailwind or global reset is added.
 
 Run `pnpm run test:canvas` for file-API and JSON round-trip tests, then
-`pnpm install --frozen-lockfile && pnpm run check && pnpm run build && git diff --check`.
+`pnpm install --frozen-lockfile && pnpm test && pnpm run build && git diff --check`.

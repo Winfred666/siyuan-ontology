@@ -53,7 +53,7 @@ jobs:
           echo "Release version validated: $tag_version"
 
       - name: Check source
-        run: pnpm check
+        run: pnpm test
 
       - name: Build production package
         run: |
