@@ -1,10 +1,11 @@
+import type { A2UIPrefabDescriptor } from "./a2ui";
+
 /** Node IDs are opaque; native URI handling belongs to the adapter. */
 export interface VaultNode {
     id: string;
     label: string;
     parentId?: string;
-    prefab?: string;
-    props?: Record<string, unknown>;
+    prefab?: A2UIPrefabDescriptor;
 }
 
 export interface VaultEdge {

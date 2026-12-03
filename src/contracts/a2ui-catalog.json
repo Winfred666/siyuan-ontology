@@ -1,0 +1,22 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:okf:canvas:catalog:1",
+    "protocolVersion": "1.0",
+    "catalogId": "urn:okf:canvas:catalog:1",
+    "components": {
+        "WebView": {
+            "type": "object",
+            "properties": {
+                "component": { "const": "WebView" },
+                "url": {
+                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+                }
+            },
+            "required": ["component", "url"]
+        }
+    },
+    "$defs": {
+        "anyComponent": { "$ref": "#/components/WebView" },
+        "anyFunction": { "not": {} }
+    }
+}
