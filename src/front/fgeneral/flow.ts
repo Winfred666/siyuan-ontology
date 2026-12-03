@@ -1,34 +1,30 @@
 import { MarkerType, type Edge, type Node } from "@xyflow/react";
-import type { CanvasDocument, CanvasNode } from "../../contracts/document";
+import type { VaultGeometry, VaultGraph, VaultGraphPort, VaultNode } from "../../contracts/vault-graph";
 
-export type CanvasFlowNode = Node<{ record: CanvasNode }, "canvas">;
-const colors = ["#e05252", "#dc8a35", "#bfa52f", "#50a568", "#44a5b5", "#9c6bc4"];
-export const canvasColor = (color?: string) => colors[Number(color) - 1] ?? (/^#[\da-f]{6}$/i.test(color ?? "") ? color : undefined);
+export type CanvasFlowNode = Node<{ record: VaultNode; copyNodeUri: VaultGraphPort["copyNodeUri"] }, "canvas">;
 
-export function projectCanvas(document: CanvasDocument): { nodes: CanvasFlowNode[]; edges: Edge[] } {
+export function projectGraph(graph: VaultGraph, copyNodeUri: VaultGraphPort["copyNodeUri"]): { nodes: CanvasFlowNode[]; edges: Edge[] } {
+    const columns = Math.max(1, Math.ceil(Math.sqrt(graph.nodes.length)));
     return {
-        nodes: document.nodes.map((record, zIndex) => ({
-            id: record.id, type: "canvas", data: { record }, zIndex,
-            position: { x: record.x, y: record.y }, width: record.width, height: record.height,
-        })),
-        edges: document.edges.map(edge => {
-            const color = canvasColor(edge.color) ?? "var(--canvas-on-surface)";
+        nodes: graph.nodes.map((record, index) => {
+            const geometry = graph.geometry[record.id] ?? {
+                x: (index % columns) * 320, y: Math.floor(index / columns) * 220, width: 280, height: 160,
+            };
             return {
-                id: edge.id, source: edge.fromNode, target: edge.toNode,
-                type: edge.fromSide || edge.toSide ? "default" : "floating",
-                sourceHandle: edge.fromSide ? `source-${edge.fromSide}` : undefined,
-                targetHandle: edge.toSide ? `target-${edge.toSide}` : undefined,
-                label: edge.label, style: { stroke: color },
-                markerStart: edge.fromEnd === "arrow" ? { type: MarkerType.ArrowClosed, color } : undefined,
-                markerEnd: edge.toEnd === "none" ? undefined : { type: MarkerType.ArrowClosed, color },
+                id: record.id, type: "canvas", data: { record, copyNodeUri },
+                position: { x: geometry.x, y: geometry.y }, width: geometry.width, height: geometry.height,
             };
         }),
+        edges: graph.edges.map(edge => ({
+            ...edge, type: "floating", markerEnd: { type: MarkerType.ArrowClosed },
+        })),
     };
 }
 
-export function snapshotCanvas(document: CanvasDocument, nodes: CanvasFlowNode[]): CanvasDocument {
-    return { ...document, nodes: nodes.map(node => ({
-        ...node.data.record, x: Math.round(node.position.x), y: Math.round(node.position.y),
-        width: Math.round(node.width ?? node.data.record.width), height: Math.round(node.height ?? node.data.record.height),
-    })) };
+export function nodeGeometry(nodes: CanvasFlowNode[], ids: Set<string>): VaultGeometry {
+    return Object.fromEntries(nodes.filter(node => ids.has(node.id)).map(node => [node.id, {
+        x: Math.round(node.position.x), y: Math.round(node.position.y),
+        width: Math.round(node.width ?? node.measured?.width ?? 280),
+        height: Math.round(node.height ?? node.measured?.height ?? 160),
+    }]));
 }
