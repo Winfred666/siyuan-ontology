@@ -2,6 +2,9 @@
 export interface VaultNode {
     id: string;
     label: string;
+    parentId?: string;
+    prefab?: string;
+    props?: Record<string, unknown>;
 }
 
 export interface VaultEdge {
@@ -26,6 +29,13 @@ export interface VaultGraph {
     geometry: VaultGeometry;
 }
 
+export type PrefabRenderMode = "card" | "tab";
+
+export interface WebViewProps {
+    url: string;
+    interactive?: boolean;
+}
+
 export interface VaultGraphPort {
     readGraph(): Promise<VaultGraph>;
     /** Merge geometry updates by node ID without changing vault content. */
@@ -33,6 +43,7 @@ export interface VaultGraphPort {
     /** Notify when vault data changes; return listener cleanup. */
     subscribe(listener: () => void): () => void;
     openNode(id: string): void;
+    openInTab(id: string): void;
     /** Copy the native URI without exposing it to the consumer. */
     copyNodeUri(id: string): Promise<void>;
 }
