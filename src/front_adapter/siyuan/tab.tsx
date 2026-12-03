@@ -4,6 +4,7 @@ import { Canvas } from "../../front/fgeneral/canvas";
 
 import { createVaultGraph } from "./vault-graph";
 import { WebPortal } from "./web-portal";
+import { registerCardTab } from "./card-tab";
 
 const TAB_TYPE = "okf_canvas";
 const GRAPH_ID = "graph_base";
@@ -11,7 +12,8 @@ const GRAPH_ID = "graph_base";
 export function registerCanvasTab(plugin: Plugin) {
     let active = true;
     const roots = new Map<Element, Root>();
-    const graph = createVaultGraph(plugin, () => active);
+    const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
+    const cards = registerCardTab(plugin, graph);
     const destroy = (element: Element) => {
         roots.get(element)?.unmount();
         roots.delete(element);
@@ -45,6 +47,7 @@ export function registerCanvasTab(plugin: Plugin) {
     const topBar = plugin.addTopBar({ icon: "iconGraph", title: "Open OKF Canvas", position: "right", callback: () => { void open(); } });
     return { open, dispose() {
         active = false;
+        cards.dispose();
         topBar.remove();
         for (const element of roots.keys()) destroy(element);
     } };

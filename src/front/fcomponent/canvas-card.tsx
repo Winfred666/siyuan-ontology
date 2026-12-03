@@ -28,7 +28,7 @@ export function CanvasCard({ data: { record, actions, WebPortal, resize }, selec
             onResizeStart={startResize} onResizeEnd={endResize} />
         <CardHandles />
         {type === "frame"
-            ? <header className="okf-frame-header"><strong>{record.label}</strong><CardActions node={record} actions={actions} /></header>
+            ? <header className="okf-frame-header"><strong>{record.label}</strong><CardActions node={record} mode="card" actions={actions} /></header>
             : <Prefab node={record} mode="card" actions={actions} WebPortal={WebPortal} interactive={selected && !dragging && !resizing} />}
     </div>;
 }

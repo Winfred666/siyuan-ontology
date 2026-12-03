@@ -15,7 +15,7 @@ const edgeTypes = { floating: FloatingEdge };
 const CELL = 20;
 
 export interface CanvasProps {
-    graph: Omit<VaultGraphPort, "openInTab">;
+    graph: VaultGraphPort;
     WebPortal: ComponentType<WebViewProps>;
 }
 

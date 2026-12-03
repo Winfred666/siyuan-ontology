@@ -17,7 +17,7 @@ function geometryOnly(value: unknown): VaultGeometry {
     }));
 }
 
-export function createVaultGraph(plugin: Plugin, isActive = () => true): Omit<VaultGraphPort, "openInTab"> {
+export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["openInTab"], isActive = () => true): VaultGraphPort {
     const loaded = plugin.loadData(GEOMETRY_KEY).then((value: unknown) => geometryOnly(value));
     return {
         async readGraph() {
@@ -56,6 +56,7 @@ export function createVaultGraph(plugin: Plugin, isActive = () => true): Omit<Va
             void openTab({ app: plugin.app, doc: { id } })
                 .catch(() => { if (isActive()) showMessage("Could not open document.", 5000, "error"); });
         },
+        openInTab,
         copyNodeUri,
     };
 }
