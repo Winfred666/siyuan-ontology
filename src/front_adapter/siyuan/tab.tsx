@@ -3,6 +3,7 @@ import { openTab, showMessage, type Plugin } from "siyuan";
 import { Canvas } from "../../front/fgeneral/canvas";
 
 import { createVaultGraph } from "./vault-graph";
+import { WebPortal } from "./web-portal";
 
 const TAB_TYPE = "okf_canvas";
 const GRAPH_ID = "graph_base";
@@ -28,7 +29,7 @@ export function registerCanvasTab(plugin: Plugin) {
             const root = createRoot(container);
             roots.set(this.element, root);
             this.data = { id: GRAPH_ID };
-            root.render(<Canvas graph={graph} />);
+            root.render(<Canvas graph={graph} WebPortal={WebPortal} />);
         },
         destroy() {
             destroy(this.element);

@@ -17,7 +17,7 @@ function geometryOnly(value: unknown): VaultGeometry {
     }));
 }
 
-export function createVaultGraph(plugin: Plugin, isActive = () => true): VaultGraphPort {
+export function createVaultGraph(plugin: Plugin, isActive = () => true): Omit<VaultGraphPort, "openInTab"> {
     const loaded = plugin.loadData(GEOMETRY_KEY).then((value: unknown) => geometryOnly(value));
     return {
         async readGraph() {
