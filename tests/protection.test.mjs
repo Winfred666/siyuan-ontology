@@ -8,7 +8,7 @@ const lint = async code => (await eslint.lintText(code, { filePath: 'src/front/f
 test('OKF protections reject comments, suppression, unsafe types and native glue', async () => {
   const messages = await lint(`// explanation
 // @ts-ignore
-export const value: any = fetch('/api/file/getFile');
+export const value: any = fetch('/capture');
 import { Plugin } from 'siyuan';
 void Plugin;
 `);
@@ -26,6 +26,6 @@ test('file limit cannot be disabled inline; TODO follow-ups remain allowed', asy
 });
 
 test('semantic consumers cannot import the nested SiYuan adapters', async () => {
-  const messages = await lint("import { canvasStore } from '../front_adapter/siyuan/file-api'; void canvasStore;");
+  const messages = await lint("import { CaptureService } from '../../back_adapter/siyuan/capture-service'; void CaptureService;");
   assert.ok(messages.some(message => message.ruleId === 'no-restricted-imports'));
 });

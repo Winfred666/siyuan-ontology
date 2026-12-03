@@ -6,7 +6,6 @@ Use the native SDK rather than a second host or custom transport. Frontend and k
 | --- | --- | --- |
 | `Plugin.onload`, `onunload`, `addTab`, tab `init` / `destroy` | `src/front_adapter/siyuan/`, `src/front_adapter/siyuan/index.ts` | Mount UI and dispose its React root |
 | `openTab`, `eventBus`, native menu hooks | `src/front_adapter/siyuan/` | Semantic document actions, not DOM/event payloads |
-| `/api/file/getFile`, `/api/file/putFile` | `src/front_adapter/siyuan/file-api.ts` | `CanvasStore` in `src/contracts/canvas-store.ts` |
 | `plugin.lifecycle.onload` / `onunload` | `src/back_adapter/siyuan/lifecycle.ts`, `src/back_adapter/siyuan/index.ts` | Start and release the capture service |
 | `storage`, `server.private.http.handler`, `client.fetch`, `rpc.broadcast` | `src/back_adapter/siyuan/capture-service.ts` | Capture requests/results defined in `src/contracts/capture.ts` |
 

@@ -2,7 +2,6 @@
 
 A SiYuan plugin with an embedded React Flow canvas. Uses SiYuan's native tab and kernel plugin SDKs, built with Vite. Svelte 5 remains available for plugin UI.
 
-- [Canvas usage and source reuse](docs/okf-canvas.md)
 - [Native kernel plugin SDK](docs/kernel-plugin.md)
 - [Plugin lifecycle](docs/plugin-lifecycle.md)
 
@@ -16,7 +15,7 @@ Use Node 24+ and the pinned pnpm version. Run `pnpm install --frozen-lockfile`, 
 | --- | --- | --- |
 | front | `src/front/` | Canvas UI using injected semantic ports |
 | back | `src/back/` | Platform-independent capture behavior |
-| front_siyuan | `src/front_adapter/siyuan/` | Native tabs, events, menus, file adapter |
+| front_siyuan | `src/front_adapter/siyuan/` | Native tabs, events, menus |
 | back_siyuan | `src/back_adapter/siyuan/` | Native kernel lifecycle, storage, HTTP and RPC adapters |
 | contracts | `src/contracts/` | Shared semantic ports, models and types |
 | tooling | configs, tests, scripts | Lint, builds, manifest and lockfile |
