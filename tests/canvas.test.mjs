@@ -5,8 +5,9 @@ import { createServer } from "vite";
 const server = await createServer({ configFile: false, envDir: false, server: { middlewareMode: true, watch: null, ws: false } });
 const { parseCanvas } = await server.ssrLoadModule("/src/contracts/document.ts");
 const { canvasPath } = await server.ssrLoadModule("/src/front_adapter/siyuan/canvas-path.ts");
-const { projectCanvas, snapshotCanvas } = await server.ssrLoadModule("/src/front/flow.ts");
+const { projectCanvas, snapshotCanvas } = await server.ssrLoadModule("/src/front/fgeneral/flow.ts");
 const { readCanvas, writeCanvas, CanvasFileMissing } = await server.ssrLoadModule("/src/front_adapter/siyuan/file-api.ts");
+const { canvasLinks } = await server.ssrLoadModule("/src/front_adapter/siyuan/canvas-links.ts");
 const fixture = {
     custom: { keep: true },
     nodes: [
@@ -80,5 +81,22 @@ try {
             globalThis.fetch = async () => new Response("invalid JSON");
             await assert.rejects(readCanvas("/data/storage/test.canvas"));
         } finally { globalThis.fetch = originalFetch; globalThis.window = originalWindow; }
+    });
+    await test("link presentation and opening stay inside the native adapter", () => {
+        const originalWindow = globalThis.window;
+        const opened = [];
+        globalThis.window = { open: (...args) => { opened.push(args); } };
+        try {
+            for (const url of ["https://example.org", "siyuan://blocks/20261203120000-example"]) {
+                const node = { ...fixture.nodes[3], url };
+                assert.deepEqual(canvasLinks.presentLink(node), { label: url, canOpen: true });
+                canvasLinks.openLink(node);
+                assert.deepEqual(opened.at(-1), [url, "_blank", "noopener,noreferrer"]);
+            }
+            const blocked = { ...fixture.nodes[3], url: "javascript:alert(1)" };
+            assert.equal(canvasLinks.presentLink(blocked).canOpen, false);
+            canvasLinks.openLink(blocked);
+            assert.equal(opened.length, 2);
+        } finally { globalThis.window = originalWindow; }
     });
 } finally { await server.close(); }

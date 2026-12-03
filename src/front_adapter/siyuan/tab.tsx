@@ -1,7 +1,8 @@
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, type Plugin } from "siyuan";
-import { Canvas } from "../../front/canvas";
+import { Canvas } from "../../front/fgeneral/canvas";
 
+import { canvasLinks } from "./canvas-links";
 import { canvasStore } from "./file-api";
 
 const TAB_TYPE = "okf_canvas";
@@ -20,9 +21,8 @@ export function registerCanvasTab(plugin: Plugin) {
             roots.set(this.element, root);
             const data = (this.data as Record<string, unknown> | undefined) ?? {};
             this.data = data;
-            root.render(<Canvas store={canvasStore} initialPath={typeof data.path === "string" ? data.path : DEFAULT_PATH}
-                onPathChange={path => { data.path = path; }}
-                openBlock={id => { void openTab({ app: plugin.app, doc: { id } }); }} />);
+            root.render(<Canvas store={canvasStore} links={canvasLinks} initialPath={typeof data.path === "string" ? data.path : DEFAULT_PATH}
+                onPathChange={path => { data.path = path; }} />);
         },
         destroy() {
             roots.get(this.element)?.unmount();

@@ -1,5 +1,5 @@
 import { MarkerType, type Edge, type Node } from "@xyflow/react";
-import type { CanvasDocument, CanvasNode } from "../contracts/document";
+import type { CanvasDocument, CanvasNode } from "../../contracts/document";
 
 export type CanvasFlowNode = Node<{ record: CanvasNode }, "canvas">;
 const colors = ["#e05252", "#dc8a35", "#bfa52f", "#50a568", "#44a5b5", "#9c6bc4"];
@@ -12,7 +12,7 @@ export function projectCanvas(document: CanvasDocument): { nodes: CanvasFlowNode
             position: { x: record.x, y: record.y }, width: record.width, height: record.height,
         })),
         edges: document.edges.map(edge => {
-            const color = canvasColor(edge.color) ?? "var(--b3-theme-on-surface)";
+            const color = canvasColor(edge.color) ?? "var(--canvas-on-surface)";
             return {
                 id: edge.id, source: edge.fromNode, target: edge.toNode,
                 type: edge.fromSide || edge.toSide ? "default" : "floating",

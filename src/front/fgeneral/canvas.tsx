@@ -1,54 +1,34 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-    Background, BackgroundVariant, Controls, Handle, NodeResizer, Position,
+    Background, BackgroundVariant, Controls,
     ReactFlow, ReactFlowProvider, SelectionMode, useNodesState,
-    useNodesInitialized, useReactFlow, type NodeProps, type ReactFlowInstance,
+    useNodesInitialized, useReactFlow, type ReactFlowInstance,
 } from "@xyflow/react";
-import { type CanvasDocument, type CanvasNode } from "../contracts/document";
-import { CanvasFileMissing, type CanvasStore } from "../contracts/canvas-store";
-import { canvasColor, projectCanvas, snapshotCanvas, type CanvasFlowNode } from "./flow";
-import { CanvasMiniMap } from "./canvas-minimap";
-import { FloatingEdge } from "./floating-edge";
-import "./canvas.scss";
+import { type CanvasDocument, type CanvasNode } from "../../contracts/document";
+import { CanvasFileMissing, type CanvasStore } from "../../contracts/canvas-store";
+import { projectCanvas, snapshotCanvas, type CanvasFlowNode } from "./flow";
+import { CanvasMiniMap } from "../fcomponent/canvas-minimap";
+import { FloatingEdge } from "../fcomponent/floating-edge";
+import { CanvasCard, EditNode, LinkActions } from "../fcomponent/canvas-card";
+import type { CanvasLinkActions } from "../../contracts/canvas-session";
+import "../design_token/canvas.scss";
 
-const EditNode = createContext<(id: string, patch: Partial<CanvasNode>) => void>(() => {});
 const nodeTypes = { canvas: CanvasCard };
 const edgeTypes = { floating: FloatingEdge };
 const CELL = 20;
-
-function CanvasCard({ id, data: { record }, selected }: NodeProps<CanvasFlowNode>) {
-    const edit = useContext(EditNode);
-    const color = canvasColor(record.color);
-    return <div className={`okf-canvas-card${record.type === "group" ? " okf-canvas-group" : ""}`} style={{ borderColor: color }}>
-        <NodeResizer minWidth={80} minHeight={60} isVisible={selected} />
-        {/* The same four-sided handle shell as OKF-brain's WidgetNode. */}
-        {Object.values(Position).flatMap(position => (["source", "target"] as const).map(type =>
-            <Handle key={`${type}-${position}`} id={`${type}-${position}`} type={type} position={position}
-                isConnectable={false} style={{ visibility: "hidden" }} />))}
-        {record.type === "text" ? <textarea className="nodrag nopan nowheel" aria-label="Canvas text"
-            value={record.text} onChange={event => edit(id, { text: event.target.value })} />
-            : <div className="okf-canvas-reference">
-                <strong>{record.type === "group" ? record.label || "Group" : record.type}</strong>
-                {record.type === "link" && (/^(https?:\/\/|siyuan:\/\/blocks\/)/i.test(record.url ?? "")
-                    ? <a className="nodrag nopan" href={record.url} target="_blank" rel="noreferrer">{record.url}</a>
-                    : <span>{record.url}</span>)}
-                {record.type === "file" && <span>{record.file}{String(record.subpath ?? "")}</span>}
-            </div>}
-    </div>;
-}
 
 export interface CanvasProps {
     initialPath: string;
     store: CanvasStore;
     onPathChange?: (path: string) => void;
-    openBlock?: (id: string) => void;
+    links: CanvasLinkActions;
 }
 
 export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSurface {...props} /></ReactFlowProvider>;
 }
 
-function CanvasSurface({ initialPath, onPathChange, store }: CanvasProps) {
+function CanvasSurface({ initialPath, onPathChange, store, links }: CanvasProps) {
     const [path, setPath] = useState(initialPath);
     const [loadedPath, setLoadedPath] = useState("");
     const [document, setDocument] = useState<CanvasDocument | null>(null);
@@ -135,9 +115,9 @@ function CanvasSurface({ initialPath, onPathChange, store }: CanvasProps) {
             <span role="status">{busy ? "Working…" : dirty ? "Unsaved changes: save before closing" : document ? loadedPath : "Open a .canvas file"}</span>
         </div>
         {error && <div className="okf-canvas-error" role="alert">{error}</div>}
-        {/* Canvas composition ported from OKF-brain src/app.tsx (5675a09), without its host. */}
         <div className="okf-canvas-surface" ref={canvasRef} inert={busy || !document}>
             <EditNode.Provider value={edit}>
+                <LinkActions.Provider value={links}>
                 <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
                     onInit={instance => { flow.current = instance; }} fitView minZoom={0.01}
                     nodesConnectable={false} edgesFocusable={false}
@@ -152,6 +132,7 @@ function CanvasSurface({ initialPath, onPathChange, store }: CanvasProps) {
                     <Controls position="bottom-right" showInteractive={false} />
                     <CanvasMiniMap canvasRef={canvasRef} />
                 </ReactFlow>
+                </LinkActions.Provider>
             </EditNode.Provider>
         </div>
     </div>;

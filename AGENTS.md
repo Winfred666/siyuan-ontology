@@ -2,12 +2,17 @@
 
 Develop the plugin, not the SiYuan host. Use supplied SDK hooks and native APIs.
 
-- `src/front/`: canvas UI; consume semantic ports, not SiYuan globals or HTTP.
+- `src/front/fcomponent/`: reusable UI components.
+- `src/front/fgeneral/`: canvas composition and shared frontend logic.
+- `src/front/design_token/`: scoped platform-neutral styling; reuse host theme values through adapter bindings.
 - `src/back/`: platform-independent service behavior.
 - `src/front_adapter/siyuan/`: frontend SDK, tab, event and persistence adapters, including its entrypoint.
 - `src/back_adapter/siyuan/`: kernel SDK and lifecycle adapters, including its entrypoint.
 - `src/contracts/`: platform-independent shared models, ports and capture types; one contracts owner.
-- Tooling owns configuration, `scripts/`, tests and CI.
+- General owns dependency/build configuration, `scripts/`, tests and CI; manifest/lockfile have one owner.
+- No separate docs workstream: only remove stale documentation unless explicitly requested.
+
+Domain lint bans the case-insensitive text `siyuan` anywhere in `src/front/**`, `src/back/**` and any future `src/backend/**`, including comments and styles. Keep host names, link schemes and theme bindings in adapters.
 
 Run `pnpm test` and `pnpm build` before integration. Use focused checks while editing.
 ESLint limits executable lines to 300 per TS file, 400 per TSX file and 500 per test/MJS file.

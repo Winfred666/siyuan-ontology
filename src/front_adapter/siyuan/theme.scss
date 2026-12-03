@@ -1,0 +1,10 @@
+.okf-root {
+    --canvas-foreground: var(--b3-theme-on-background);
+    --canvas-background: var(--b3-theme-background);
+    --canvas-border: var(--b3-border-color);
+    --canvas-error: var(--b3-theme-error);
+    --canvas-radius: var(--b3-border-radius);
+    --canvas-surface: var(--b3-theme-surface);
+    --canvas-on-surface: var(--b3-theme-on-surface);
+    --canvas-primary: var(--b3-theme-primary);
+}

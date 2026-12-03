@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { MiniMap, useReactFlow, type Rect } from '@xyflow/react';
-import type { CanvasFlowNode } from './flow';
+import type { CanvasFlowNode } from '../fgeneral/flow';
 
 export function minimapPlacement(canvas: Rect) {
   const right = 56, bottom = 15;

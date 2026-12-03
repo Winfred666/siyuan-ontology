@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ESLint } from 'eslint';
 
 const eslint = new ESLint();
-const lint = async code => (await eslint.lintText(code, { filePath: 'src/front/flow.ts' }))[0].messages;
+const lint = async code => (await eslint.lintText(code, { filePath: 'src/front/fgeneral/flow.ts' }))[0].messages;
 
 test('OKF protections reject comments, suppression, unsafe types and native glue', async () => {
   const messages = await lint(`// explanation

@@ -12,3 +12,5 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.canvas?.dispose();
     }
 }
+
+import "./theme.scss";
