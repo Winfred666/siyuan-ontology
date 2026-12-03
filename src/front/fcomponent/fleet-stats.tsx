@@ -1,0 +1,43 @@
+import { useState } from "react";
+import type { PrefabRenderMode } from "../../contracts/vault-graph";
+import type { FleetPanel, FleetStatsIO } from "./prefab-io";
+import { usePrefabRead } from "./use-prefab-read";
+
+function FleetMetric({ panel, history }: { panel: FleetPanel; history: boolean }) {
+    const points = panel.values?.map((value, index) => value === null || !Number.isFinite(value) ? undefined : {
+        x: panel.values!.length === 1 ? 50 : index * 100 / (panel.values!.length - 1),
+        y: 100 - Math.min(100, Math.max(0, value)),
+        label: `${panel.labels?.[index] ?? index}: ${value}%`,
+    });
+    return <section className="okf-fleet-metric" aria-label={panel.title}>
+        <div className="okf-prefab-summary"><strong>{panel.title}</strong><span>{panel.value}</span></div>
+        {history && <>
+            {panel.detail && <p>{panel.detail}</p>}
+            {points?.some(Boolean) ? <svg viewBox="-2 -3 104 106" preserveAspectRatio="none" role="img" aria-label={`${panel.title} history`}>
+                <polyline points={points.filter(point => point !== undefined).map(point => `${point.x},${point.y}`).join(" ")}
+                    fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />
+                {points.map((point, index) => point && <circle key={index} cx={point.x} cy={point.y} r="1.5" fill="currentColor"><title>{point.label}</title></circle>)}
+            </svg> : <p>History unavailable.</p>}
+        </>}
+    </section>;
+}
+
+export function FleetStatsCard({ nodeId, mode, io }: { nodeId: string; mode: PrefabRenderMode; io?: FleetStatsIO }) {
+    const { data, error, loading, refresh } = usePrefabRead(nodeId, io?.read);
+    const [history, setHistory] = useState(true);
+    if (!io) return <p>Fleet data unavailable. Host not connected.</p>;
+    return <section className={`okf-fleet-stats${mode === "card" ? " okf-fleet-compact" : ""}`} aria-label="Fleet statistics" aria-busy={loading}>
+        {mode === "tab" && <div className="okf-prefab-toolbar">
+            <button type="button" disabled={loading} onClick={refresh}>Refresh fleet</button>
+            <label><input type="checkbox" checked={history} onChange={event => setHistory(event.target.checked)} />Show history</label>
+        </div>}
+        {loading && <p role="status">Loading fleet statistics...</p>}
+        {error && <p role="alert">{error}</p>}
+        {data && <>
+            <p className="okf-prefab-summary"><strong>{data.machine}</strong><span role="status">{data.status}</span></p>
+            {mode === "tab" && data.detail && <p>{data.detail}</p>}
+            <div className="okf-fleet-panels">{data.panels.map(panel => <FleetMetric key={panel.title} panel={panel} history={mode === "tab" && history} />)}</div>
+            {!data.panels.length && <p>No metrics available.</p>}
+        </>}
+    </section>;
+}

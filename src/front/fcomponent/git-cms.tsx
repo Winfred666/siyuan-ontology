@@ -1,0 +1,81 @@
+import { useEffect, useRef, useState } from "react";
+import type { PrefabRenderMode } from "../../contracts/vault-graph";
+import type { GitCmsIO, GitFile } from "./prefab-io";
+import { usePrefabRead } from "./use-prefab-read";
+
+export function GitCmsCard({ nodeId, mode, io }: { nodeId: string; mode: PrefabRenderMode; io?: GitCmsIO }) {
+    const { data, error: readError, loading, refresh } = usePrefabRead(nodeId, io?.read);
+    const [selected, setSelected] = useState<GitFile>();
+    const [patch, setPatch] = useState("");
+    const [diffError, setDiffError] = useState("");
+    const [message, setMessage] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const pending = useRef(false);
+    useEffect(() => {
+        const controller = new AbortController();
+        setPatch("");
+        setDiffError("");
+        if (selected && io?.diff) {
+            void Promise.resolve().then(() => io.diff!(nodeId, selected, controller.signal)).then(value => {
+                if (!controller.signal.aborted) setPatch(value || "No textual diff.");
+            }, reason => { if (!controller.signal.aborted) setDiffError(reason instanceof Error ? reason.message : String(reason)); });
+        }
+        return () => controller.abort();
+    }, [nodeId, selected, io]);
+    const mutate = async (action: () => Promise<void>, committed = false) => {
+        if (pending.current) return;
+        pending.current = true;
+        setBusy(true);
+        setError("");
+        try {
+            await action();
+            if (committed) setMessage("");
+            setSelected(undefined);
+            refresh();
+        } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+        finally { pending.current = false; setBusy(false); }
+    };
+    if (!io) return <p>Git data unavailable. Host not connected.</p>;
+    return <section className="okf-git-cms" aria-label="Git workspace" aria-busy={loading || busy}>
+        {loading && <p role="status">Loading Git workspace...</p>}
+        {(readError || error) && <p role="alert">{readError || error}</p>}
+        {data && <>
+            <p className="okf-prefab-summary"><strong>{data.branch}</strong><span>{data.files.length} changes</span></p>
+            {mode === "tab" && <>
+                <div className="okf-prefab-toolbar">
+                    <button type="button" disabled={busy || loading} onClick={() => { setSelected(undefined); refresh(); }}>Refresh Git</button>
+                    {io.pull && <button type="button" disabled={busy} onClick={() => { void mutate(() => io.pull!(nodeId)); }}>Pull</button>}
+                    {io.push && <button type="button" disabled={busy} onClick={() => { void mutate(() => io.push!(nodeId)); }}>Push</button>}
+                </div>
+                {io.commit && <form className="okf-prefab-toolbar" onSubmit={event => {
+                    event.preventDefault();
+                    if (message.trim() && data.files.some(file => file.staged)) void mutate(() => io.commit!(nodeId, message), true);
+                }}>
+                    <input aria-label="Commit message" placeholder="Commit message" value={message} disabled={busy}
+                        onChange={event => setMessage(event.target.value)} />
+                    <button type="submit" disabled={busy || !message.trim() || !data.files.some(file => file.staged)}>Commit staged changes</button>
+                </form>}
+                {data.files.length ? <ul className="okf-git-files">{data.files.map(file => <li key={`${file.staged}:${file.path}`}>
+                    <button type="button" disabled={busy || !io.diff} aria-pressed={selected === file}
+                        onClick={() => setSelected(file)} title={file.path}>
+                        <code>{file.status}</code> {file.path} <small>{file.staged ? "Staged" : "Unstaged"}</small>
+                    </button>
+                    {(file.staged ? io.unstage : io.stage) && <button type="button" disabled={busy}
+                        aria-label={`${file.staged ? "Unstage" : "Stage"} ${file.path}`}
+                        onClick={() => { void mutate(() => file.staged ? io.unstage!(nodeId, file) : io.stage!(nodeId, file)); }}>
+                        {file.staged ? "Unstage" : "Stage"}
+                    </button>}
+                </li>)}</ul> : <p>Working tree clean.</p>}
+                {selected && <section className="okf-git-diff" aria-label="File diff">
+                    <h4>{selected.path} · {selected.staged ? "Staged" : "Unstaged"}</h4>
+                    {diffError ? <p role="alert">{diffError}</p> : patch ? <pre>{patch}</pre> : <p role="status">Loading diff...</p>}
+                </section>}
+                {!!data.commits?.length && <section aria-label="Commit history"><h4>History</h4><ul>
+                    {data.commits.map(entry => <li key={entry.hash}><code title={entry.hash}>{entry.hash.slice(0, 8)}</code> {entry.message}</li>)}
+                </ul></section>}
+            </>}
+        </>}
+        {mode === "tab" && !data && !loading && <button type="button" onClick={refresh}>Retry Git</button>}
+    </section>;
+}

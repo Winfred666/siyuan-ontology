@@ -8,6 +8,7 @@ import { nodeGeometry, projectGraph } from "./flow";
 import { CanvasMiniMap } from "../fcomponent/canvas-minimap";
 import { FloatingEdge } from "../fcomponent/floating-edge";
 import { CanvasCard, type CanvasCardNode } from "../fcomponent/canvas-card";
+import type { PrefabBindings } from "../fcomponent/prefab-io";
 import "../design_token/canvas.scss";
 
 const nodeTypes = { canvas: CanvasCard, frame: CanvasCard };
@@ -16,6 +17,7 @@ const CELL = 20;
 
 export interface CanvasProps {
     graph: VaultGraphPort;
+    prefabBindings?: PrefabBindings;
     WebPortal: ComponentType<WebViewProps>;
     // TODO: Promote this injected subscription signature to contracts with its owner.
     subscribeFocus?: (listener: (id: string) => void) => () => void;
@@ -27,7 +29,7 @@ export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSurface {...props} /></ReactFlowProvider>;
 }
 
-function CanvasSurface({ graph, WebPortal, subscribeFocus, visible = true }: CanvasProps) {
+function CanvasSurface({ graph, WebPortal, prefabBindings, subscribeFocus, visible = true }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const [error, setError] = useState("");
@@ -65,7 +67,7 @@ function CanvasSurface({ graph, WebPortal, subscribeFocus, visible = true }: Can
             const latest = ++request;
             try {
                 const projection = projectGraph(await graph.readGraph(), {
-                    actions: graph, WebPortal, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
+                    actions: graph, WebPortal, bindings: prefabBindings, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
                 });
                 if (!active || latest !== request) return;
                 const selected = new Set(currentNodes.current.filter(node => node.selected).map(node => node.id));
@@ -81,7 +83,7 @@ function CanvasSurface({ graph, WebPortal, subscribeFocus, visible = true }: Can
         const unsubscribe = graph.subscribe(() => { void refresh(); });
         void refresh();
         return () => { active = false; unsubscribe(); };
-    }, [graph, WebPortal, saveGeometry]);
+    }, [graph, WebPortal, prefabBindings, saveGeometry]);
 
     const onNodesChange: OnNodesChange<CanvasCardNode> = changes => {
         const next = changes.applyTo(currentNodes.current);
