@@ -1,6 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { MiniMap, useReactFlow, type Rect } from '@xyflow/react';
-import type { CanvasFlowNode } from '../fgeneral/flow';
 
 export function minimapPlacement(canvas: Rect) {
   const right = 56, bottom = 15;
@@ -12,7 +11,7 @@ export function minimapPlacement(canvas: Rect) {
 export function CanvasMiniMap({ canvasRef, onPanStart, onPanEnd }: {
   canvasRef: RefObject<HTMLDivElement | null>; onPanStart?: () => void; onPanEnd?: () => void;
 }) {
-  const flow = useReactFlow<CanvasFlowNode>();
+  const flow = useReactFlow();
   const [placement, setPlacement] = useState({ right: 56, bottom: 15, width: 180, height: 120 });
   useEffect(() => {
     let active = false;
@@ -42,10 +41,10 @@ export function CanvasMiniMap({ canvasRef, onPanStart, onPanEnd }: {
     update();
     return () => { observer.disconnect(); };
   }, [canvasRef]);
-  return placement.width > 0 && placement.height > 0 ? <MiniMap<CanvasFlowNode> className="canvas-minimap" position="bottom-right" style={placement}
+  return placement.width > 0 && placement.height > 0 ? <MiniMap className="canvas-minimap" position="bottom-right" style={placement}
       ariaLabel="Canvas navigation minimap" pannable
       onClick={(_event, point) => { void flow.setCenter(point.x, point.y, { zoom: flow.getZoom() }); }}
-      nodeColor={node => node.data.record.type === 'group' ? 'transparent' : 'var(--b3-theme-on-surface)'}
+      nodeColor="var(--b3-theme-on-surface)"
       nodeStrokeColor="var(--b3-border-color)" nodeStrokeWidth={1} nodeBorderRadius={2}
       bgColor="var(--b3-theme-surface)"
       maskColor="color-mix(in srgb, var(--b3-theme-background) 65%, transparent)"
