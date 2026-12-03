@@ -1,7 +1,8 @@
 import { useCallback, useState, type ComponentType } from "react";
 import { Handle, NodeResizer, Position, type Node, type NodeProps, type OnResizeEnd } from "@xyflow/react";
 import type { VaultNode, VaultNodeGeometry, WebViewProps } from "../../contracts/vault-graph";
-import { CardActions, Prefab, type PrefabActions } from "./prefab-registry";
+import { Prefab, type PrefabActions } from "./prefab-registry";
+import { CardHeader } from "./card-header";
 
 export type CanvasCardNode = Node<{
     record: VaultNode;
@@ -28,7 +29,7 @@ export function CanvasCard({ data: { record, actions, WebPortal, resize }, selec
             onResizeStart={startResize} onResizeEnd={endResize} />
         <CardHandles />
         {type === "frame"
-            ? <header className="okf-frame-header"><strong>{record.label}</strong><CardActions node={record} mode="card" actions={actions} /></header>
+            ? <CardHeader node={record} mode="card" actions={actions} />
             : <Prefab node={record} mode="card" actions={actions} WebPortal={WebPortal} interactive={selected && !dragging && !resizing} />}
     </div>;
 }

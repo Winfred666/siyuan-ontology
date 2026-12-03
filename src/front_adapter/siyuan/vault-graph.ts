@@ -39,7 +39,7 @@ export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["open
                 timer = setTimeout(listener, 100);
             };
             const changed = ({ detail }: CustomEvent<IEventBusMap["ws-main"]>) => {
-                if (/transaction|doc|notebook|sync/i.test(detail.cmd ?? "")) refresh();
+                if (/transaction|doc|notebook|sync|databaseIndexCommit/i.test(detail.cmd ?? "")) refresh();
             };
             plugin.eventBus.on("ws-main", changed);
             plugin.eventBus.on("sync-end", refresh);

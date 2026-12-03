@@ -2,13 +2,22 @@ import type { VaultEdge, VaultNode } from "../../contracts/vault-graph";
 
 interface DocumentRow { id: string; content: string; box: string; path: string }
 interface ReferenceRow { source: string; target: string }
-interface AttributeRow { block_id: string; name: string; value: string }
+interface CodeRow { id: string; root_id: string; content: string; markdown: string }
 
-function prefabProps(value = "{}"): Record<string, unknown> {
-    try {
-        const data: unknown = JSON.parse(value);
-        return data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : {};
-    } catch { return {}; }
+async function firstPayload(blocks: CodeRow[]): Promise<string> {
+    const candidates = blocks.filter(block => /^(`{3,}|~{3,})jsonl?\s*\r?\n/i.test(block.markdown));
+    if (candidates.length < 2) return candidates[0]?.content ?? "";
+    const ordered = await Promise.all(candidates.map(async block => {
+        const response = await fetch("/api/block/getBlockIndex", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: block.id }),
+        });
+        if (!response.ok) throw new Error(`Could not read code block order (HTTP ${response.status}).`);
+        const result = await response.json() as { code: number; data?: number; msg?: string };
+        if (result.code !== 0 || typeof result.data !== "number") throw new Error(result.msg || "Could not read code block order.");
+        return { block, index: result.data };
+    }));
+    ordered.sort((a, b) => a.index - b.index);
+    return ordered[0].block.content;
 }
 
 async function query<T>(stmt: string): Promise<T[]> {
@@ -24,19 +33,15 @@ async function query<T>(stmt: string): Promise<T[]> {
 }
 
 export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: VaultEdge[] }> {
-    const [documents, references, attributes] = await Promise.all([
+    const [documents, references, codes] = await Promise.all([
         query<DocumentRow>("SELECT id, content, box, path FROM blocks WHERE type = 'd' ORDER BY box, path LIMIT -1"),
         query<ReferenceRow>("SELECT DISTINCT root_id AS source, def_block_root_id AS target FROM refs LIMIT -1"),
-        query<AttributeRow>("SELECT a.block_id, a.name, a.value FROM attributes a JOIN blocks b ON b.id = a.block_id WHERE b.type = 'd' AND a.name IN ('custom-prefab', 'custom-url', 'custom-prefab-data') LIMIT -1"),
+        query<CodeRow>("SELECT c.id, c.root_id, c.content, c.markdown FROM blocks c JOIN blocks d ON d.id = c.root_id WHERE c.type = 'c' AND d.type = 'd' AND d.content LIKE '%.a2ui' LIMIT -1"),
     ]);
     const ids = new Set(documents.map(doc => doc.id));
     const paths = new Map(documents.map(doc => [doc.box + doc.path, doc.id]));
-    const attrs = new Map<string, Record<string, string>>();
-    for (const attr of attributes) {
-        const values = attrs.get(attr.block_id) ?? {};
-        values[attr.name] = attr.value;
-        attrs.set(attr.block_id, values);
-    }
+    const payloads = new Map(await Promise.all(documents.filter(doc => doc.content.endsWith(".a2ui"))
+        .map(async doc => [doc.id, await firstPayload(codes.filter(block => block.root_id === doc.id))] as const)));
     const edges = new Map<string, VaultEdge>();
     const add = (kind: string, source: string | undefined, target: string) => {
         if (!source || !ids.has(source) || !ids.has(target)) return;
@@ -47,10 +52,8 @@ export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: Vau
         const parentPath = doc.path.slice(0, doc.path.lastIndexOf("/")) + ".sy";
         const parentId = paths.get(doc.box + parentPath);
         add("hierarchy", parentId, doc.id);
-        const values = attrs.get(doc.id) ?? {};
-        const props = prefabProps(values["custom-prefab-data"]);
-        if (values["custom-url"]) props.url = values["custom-url"];
-        return { id: doc.id, label: doc.content, parentId, prefab: values["custom-prefab"] || undefined, props };
+        return { id: doc.id, label: doc.content, parentId,
+            prefab: payloads.has(doc.id) ? { type: "a2ui", payload: payloads.get(doc.id)! } : undefined };
     });
     for (const ref of references) add("reference", ref.source, ref.target);
     return { nodes, edges: [...edges.values()] };

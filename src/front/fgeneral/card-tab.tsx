@@ -30,5 +30,5 @@ export function CardTab({ nodeId, graph, WebPortal }: {
 
     if (error) return <div role="alert">{error}</div>;
     if (!node) return <div role="status">Loading card...</div>;
-    return <Prefab node={node} mode="tab" actions={graph} WebPortal={WebPortal} interactive />;
+    return <div className="okf-card-view"><Prefab node={node} mode="tab" actions={graph} WebPortal={WebPortal} interactive /></div>;
 }
