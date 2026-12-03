@@ -36,10 +36,9 @@ import type { CaptureBroadcast, CaptureResult } from "@/kernel-capture/contracts
 
 import { SettingUtils } from "./libs/setting-utils";
 import { svelteDialog } from "./libs/dialog";
-import { mount, unmount } from "svelte";
+import { registerCanvasTab } from "./canvas/tab";
 
 const STORAGE_NAME = "menu-config";
-const TAB_TYPE = "custom_tab";
 const DOCK_TYPE = "dock_tab";
 const COUNTER_BLOCK_TYPE = "counter";
 
@@ -53,6 +52,7 @@ export default class PluginSample extends Plugin {
     private blockIconEventBindThis = this.blockIconEvent.bind(this);
     private settingUtils: SettingUtils;
     private captureDialog?: ReturnType<typeof svelteDialog>;
+    private canvasTab: ReturnType<typeof registerCanvasTab>;
 
     /**
      * A custom block stores a raw text payload in the document and renders it with a
@@ -126,32 +126,7 @@ export default class PluginSample extends Plugin {
 <path d="M20 13.333c0-0.733 0.6-1.333 1.333-1.333s1.333 0.6 1.333 1.333c0 0.733-0.6 1.333-1.333 1.333s-1.333-0.6-1.333-1.333zM10.667 12h6.667v-2.667h-6.667v2.667zM29.333 10v9.293l-3.76 1.253-2.24 7.453h-7.333v-2.667h-2.667v2.667h-7.333c0 0-3.333-11.28-3.333-15.333s3.28-7.333 7.333-7.333h6.667c1.213-1.613 3.147-2.667 5.333-2.667 1.107 0 2 0.893 2 2 0 0.28-0.053 0.533-0.16 0.773-0.187 0.453-0.347 0.973-0.427 1.533l3.027 3.027h2.893zM26.667 12.667h-1.333l-4.667-4.667c0-0.867 0.12-1.72 0.347-2.547-1.293 0.333-2.347 1.293-2.787 2.547h-8.227c-2.573 0-4.667 2.093-4.667 4.667 0 2.507 1.627 8.867 2.68 12.667h2.653v-2.667h8v2.667h2.68l2.067-6.867 3.253-1.093v-4.707z"></path>
 </symbol>`);
 
-        let tabDiv = document.createElement("div");
-        tabDiv.classList.add("okf-root");
-        let app = null;
-        this.addTab({
-            type: TAB_TYPE,
-            init() {
-                app = mount(HelloExample, {
-                    renderer: undefined, // Required with strictNullChecks disabled; see #51.
-                    target: tabDiv,
-                    props: {
-                        app: this.app,
-                        blockID: this.data.blockID
-                    }
-                });
-                this.element.appendChild(tabDiv);
-                console.log(this.element);
-            },
-            beforeDestroy() {
-                console.log("before destroy tab:", TAB_TYPE);
-            },
-            destroy() {
-                // app?.$destroy();
-                app && unmount(app);
-                console.log("destroy tab:", TAB_TYPE);
-            }
-        });
+        this.canvasTab = registerCanvasTab(this);
 
         this.addCommand({
             langKey: "showDialog",
@@ -458,6 +433,7 @@ export default class PluginSample extends Plugin {
     }
 
     async onunload() {
+        this.canvasTab?.dispose();
         console.log(this.i18n.byePlugin);
         this.captureDialog?.close();
         this.captureDialog = undefined;
@@ -673,22 +649,8 @@ export default class PluginSample extends Plugin {
         if (!this.isMobile) {
             menu.addItem({
                 icon: "iconFace",
-                label: "Open Custom Tab(open doc first)",
-                click: () => {
-                    const tab = openTab({
-                        app: this.app,
-                        custom: {
-                            icon: "iconFace",
-                            title: "Custom Tab",
-                            data: {
-                                // text: platformUtils.isHuawei() ? "Hello, Huawei!" : "This is my custom tab",
-                                blockID: this.getEditor().protyle.block.rootID,
-                            },
-                            id: this.name + TAB_TYPE
-                        },
-                    });
-                    console.log(tab);
-                }
+                label: "Open OKF Canvas",
+                click: () => { void this.canvasTab.open(); },
             });
             menu.addItem({
                 icon: "iconImage",

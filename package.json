@@ -25,7 +25,8 @@
     "make-link": "node --no-warnings ./scripts/make_dev_link.js",
     "make-link-win": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/elevate.ps1 -scriptPath ./scripts/make_dev_link.js",
     "update-version": "node --no-warnings ./scripts/update_version.js",
-    "make-install": "pnpm run build && node --no-warnings ./scripts/make_install.js"
+    "make-install": "pnpm run build && node --no-warnings ./scripts/make_install.js",
+    "test:canvas": "node --test tests/canvas.test.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
@@ -33,6 +34,8 @@
     "@types/livereload": "^0.9.5",
     "@types/minimist": "^1.2.5",
     "@types/node": "^26.4.0",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
     "cross-env": "^10.1.0",
     "fast-glob": "^3.3.3",
     "js-yaml": "^5.4.1",
@@ -48,5 +51,10 @@
     "vite": "^8.2.4",
     "vite-plugin-static-copy": "^4.1.1",
     "vite-plugin-zip-pack": "^1.2.4"
+  },
+  "dependencies": {
+    "@xyflow/react": "13.0.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }
