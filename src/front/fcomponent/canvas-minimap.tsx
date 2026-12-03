@@ -44,9 +44,9 @@ export function CanvasMiniMap({ canvasRef, onPanStart, onPanEnd }: {
   return placement.width > 0 && placement.height > 0 ? <MiniMap className="canvas-minimap" position="bottom-right" style={placement}
       ariaLabel="Canvas navigation minimap" pannable
       onClick={(_event, point) => { void flow.setCenter(point.x, point.y, { zoom: flow.getZoom() }); }}
-      nodeColor="var(--b3-theme-on-surface)"
-      nodeStrokeColor="var(--b3-border-color)" nodeStrokeWidth={1} nodeBorderRadius={2}
-      bgColor="var(--b3-theme-surface)"
-      maskColor="color-mix(in srgb, var(--b3-theme-background) 65%, transparent)"
-      maskStrokeColor="var(--b3-theme-primary)" maskStrokeWidth={1.5} /> : null;
+      nodeColor="var(--canvas-on-surface)"
+      nodeStrokeColor="var(--canvas-border)" nodeStrokeWidth={1} nodeBorderRadius={2}
+      bgColor="var(--canvas-surface)"
+      maskColor="color-mix(in srgb, var(--canvas-background) 65%, transparent)"
+      maskStrokeColor="var(--canvas-primary)" maskStrokeWidth={1.5} /> : null;
 }

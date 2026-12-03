@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ComponentType } from "react";
 import {
     Background, BackgroundVariant, Controls,
-    ReactFlow, ReactFlowProvider, SelectionMode, type OnNodesChange,
+    ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, type OnNodesChange,
 } from "@xyflow/react";
 import type { VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
 import { nodeGeometry, projectGraph } from "./flow";
@@ -17,19 +17,42 @@ const CELL = 20;
 export interface CanvasProps {
     graph: VaultGraphPort;
     WebPortal: ComponentType<WebViewProps>;
+    // TODO: Promote this injected subscription signature to contracts with its owner.
+    subscribeFocus?: (listener: (id: string) => void) => () => void;
+    /** Hidden notifications are ignored, not replayed on becoming visible. */
+    visible?: boolean;
 }
 
 export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSurface {...props} /></ReactFlowProvider>;
 }
 
-function CanvasSurface({ graph, WebPortal }: CanvasProps) {
+function CanvasSurface({ graph, WebPortal, subscribeFocus, visible = true }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const [error, setError] = useState("");
     const canvasRef = useRef<HTMLDivElement>(null);
     const currentNodes = useRef(nodes);
     const writes = useRef(Promise.resolve());
+    const flow = useReactFlow<CanvasCardNode>();
+    const lastFocusedId = useRef<string | undefined>(undefined);
+    const focusNode = useEffectEvent((id: string) => {
+        const surface = canvasRef.current;
+        if (!visible || !flow.viewportInitialized || !surface?.checkVisibility({ visibilityProperty: true }) ||
+            !surface.clientWidth || !surface.clientHeight) return;
+        const node = flow.getInternalNode(id);
+        if (!node || node.hidden || lastFocusedId.current === id) return;
+        lastFocusedId.current = id;
+        const next = currentNodes.current.map(item => ({ ...item, selected: item.id === id }));
+        currentNodes.current = next;
+        setNodes(next);
+        const bounds = flow.getNodesBounds([id]);
+        void flow.setCenter(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2,
+            { zoom: flow.getZoom(), duration: 300 });
+    });
+
+    useEffect(() => subscribeFocus?.(focusNode), [subscribeFocus]);
+
     const saveGeometry = useCallback((updates: VaultGeometry) => {
         writes.current = writes.current.then(() => graph.saveGeometry(updates))
             .then(() => { setError(""); }, error => { setError(String(error instanceof Error ? error.message : error)); });
@@ -45,6 +68,8 @@ function CanvasSurface({ graph, WebPortal }: CanvasProps) {
                     actions: graph, WebPortal, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
                 });
                 if (!active || latest !== request) return;
+                const selected = new Set(currentNodes.current.filter(node => node.selected).map(node => node.id));
+                for (const node of projection.nodes) node.selected = selected.has(node.id);
                 currentNodes.current = projection.nodes;
                 setNodes(projection.nodes);
                 setEdges(projection.edges);

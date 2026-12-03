@@ -1,5 +1,5 @@
 import { createRoot, type Root } from "react-dom/client";
-import { openTab, showMessage, type Plugin } from "siyuan";
+import { openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 import { Canvas } from "../../front/fgeneral/canvas";
 
 import { createVaultGraph } from "./vault-graph";
@@ -14,6 +14,19 @@ export function registerCanvasTab(plugin: Plugin) {
     const roots = new Map<Element, Root>();
     const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
     const cards = registerCardTab(plugin, graph);
+    const subscribeFocus = (listener: (id: string) => void) => {
+        const activated = ({ detail }: CustomEvent<IEventBusMap["switch-protyle"]>) => {
+            // TODO: Expose the extracted document ID through the future shared focus contract.
+            const id = detail.protyle.block.rootID;
+            if (active && id && detail.protyle.element.checkVisibility({ visibilityProperty: true })) listener(id);
+        };
+        plugin.eventBus.on("switch-protyle", activated);
+        plugin.eventBus.on("loaded-protyle-static", activated);
+        return () => {
+            plugin.eventBus.off("switch-protyle", activated);
+            plugin.eventBus.off("loaded-protyle-static", activated);
+        };
+    };
     const destroy = (element: Element) => {
         roots.get(element)?.unmount();
         roots.delete(element);
@@ -31,7 +44,7 @@ export function registerCanvasTab(plugin: Plugin) {
             const root = createRoot(container);
             roots.set(this.element, root);
             this.data = { id: GRAPH_ID };
-            root.render(<Canvas graph={graph} WebPortal={WebPortal} />);
+            root.render(<Canvas graph={graph} WebPortal={WebPortal} subscribeFocus={subscribeFocus} />);
         },
         destroy() {
             destroy(this.element);
