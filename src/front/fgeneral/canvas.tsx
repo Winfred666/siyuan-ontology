@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentType } from "react";
 import {
     Background, BackgroundVariant,
     ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, type OnNodesChange,
@@ -6,6 +6,7 @@ import {
 import type { BuiltinPrefabMetadata, VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
 import { CELL, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
+import { useCanvasVisibility } from "./use-canvas-visibility";
 import { CanvasControls } from "../fcomponent/canvas-controls";
 import { CanvasSearchProvider, useCanvasSearch } from "../fcomponent/canvas-search-text";
 import { CanvasSearch } from "../fcomponent/canvas-search";
@@ -42,6 +43,12 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscr
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const camera = useCanvasCamera(graph, visible);
     const { search } = useCanvasSearch();
+    const [frameDetailScale, setFrameDetailScale] = useState(() => {
+        const saved = Number(localStorage.getItem("okf-canvas-frame-detail"));
+        return [.75, 1, 1.5].includes(saved) ? saved : 1;
+    });
+    const highlighted = useMemo(() => nodes.map(node => ({ ...node, className: node.id === search.activeId ? "okf-canvas-match" : undefined })), [nodes, search.activeId]);
+    const display = useCanvasVisibility(highlighted, edges, frameDetailScale);
     const [error, setError] = useState("");
     const canvasRef = useRef<HTMLDivElement>(null);
     const currentNodes = useRef(nodes);
@@ -127,7 +134,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscr
                     canvasRef.current?.focus({ preventScroll: true });
             }}>
             <CanvasSearch surfaceRef={canvasRef} nodes={nodes} visible={visible} select={selectSearchMatch} />
-            {camera.loaded && <ReactFlow nodes={nodes.map(node => ({ ...node, className: node.id === search.activeId ? "okf-canvas-match" : undefined }))} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+            {camera.loaded && <ReactFlow nodes={display.nodes} edges={display.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
                 defaultViewport={camera.camera} minZoom={0.01} maxZoom={2} onMoveEnd={camera.onMoveEnd}
                 onNodeClick={(event, node) => {
                     if (!visible || node.data.record.hasDocument === false ||
@@ -143,7 +150,10 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscr
                 selectNodesOnDrag={false} deleteKeyCode={null} panOnDrag={[1, 2]} panActivationKeyCode="Space"
                 snapToGrid snapGrid={[CELL, CELL]} onNodesChange={onNodesChange}>
                 <Background variant={BackgroundVariant.Dots} gap={CELL} />
-                <CanvasControls minZoom={0.01} maxZoom={2} />
+                <CanvasControls minZoom={0.01} maxZoom={2} frameDetailScale={frameDetailScale} onFrameDetailChange={value => {
+                    localStorage.setItem("okf-canvas-frame-detail", String(value));
+                    setFrameDetailScale(value);
+                }} />
                 <CanvasMiniMap canvasRef={canvasRef} onPanStart={camera.onMinimapStart} onPanEnd={camera.onMinimapEnd} />
             </ReactFlow>}
         </div>

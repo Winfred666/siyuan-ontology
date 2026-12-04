@@ -9,7 +9,11 @@ const moduleUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toS
 const hookUrl = moduleUrl(`export let data; export function setData(value) { data = value; }
 export function usePrefabRead() { return { data, loading: false, error: '', refresh() {} }; }`);
 const flowUrl = moduleUrl(`export const Position = { Top: 'top', Right: 'right', Bottom: 'bottom', Left: 'left' };
-export const Handle = () => null; export const NodeResizer = () => null;`);
+export const Handle = () => null; export const NodeResizer = () => null;
+export const useInternalNode = () => ({ internals: { positionAbsolute: { x: 0, y: 0 } }, width: 160, height: 100 });
+export const useOptionsStore = select => select({ panZoom: {}, fitViewQueued: false });
+export const useViewportStore = select => select({ width: 1000, height: 600, transform: [0, 0, 1] });
+export const useNodesStore = select => select({ parentLookup: new Map() });`);
 const cache = new Map();
 function frontendModule(path) {
   if (cache.has(path)) return cache.get(path);
@@ -77,7 +81,7 @@ const renderCard = (nodeType, options = {}) => renderToStaticMarkup(createElemen
     WebPortal: () => null, DocumentEditor: () => null, resize() {} }, ...options,
 }));
 
-test('small Fleet stays visible in a single prefab; frames and other compact cards keep their behavior', () => {
+test('small Fleet stays visible; collapsed frames and compact document cards keep bodies hidden', () => {
   setData(populated);
   const markup = renderCard('fleet_stats');
   assert.equal(labels(markup).length, 4);
@@ -85,7 +89,7 @@ test('small Fleet stays visible in a single prefab; frames and other compact car
   assert.doesNotMatch(markup, /hidden=""|okf-icon-card/);
   assert.match(markup, /aria-label="Open in tab"/);
   const frame = renderCard('fleet_stats', { type: 'frame' });
-  assert.match(frame, /okf-icon-card/);
+  assert.match(frame, /okf-frame-summary/);
   assert.doesNotMatch(frame, /okf-card-content|Fleet statistics/);
   const document = renderCard('document');
   assert.match(document, /okf-icon-card/);
