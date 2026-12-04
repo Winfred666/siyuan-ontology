@@ -22,10 +22,10 @@ def resolve(data):
     validate(data)
     routes = runtime_routes(os.environ.get('OKF_RUNTIME_ROUTES'))
 
-    runtime = data['runtime']
-    if runtime not in routes:
+    runtime = data.get('runtime', '')
+    if runtime and runtime not in routes:
         raise ValueError(f'unknown runtime: {runtime}')
-    target, cwd, argv = routes[runtime], data['cwd'], data['argv']
+    target, cwd, argv = routes[runtime] if runtime else 'local', data.get('cwd'), data['argv']
     if target == 'local':
         return cwd, argv, None
     transport, host = target.split(':', 1)
@@ -38,13 +38,14 @@ def resolve(data):
     if not binary:
         raise TransportUnavailable(f'{transport} transport unavailable: {executable} is not installed')
     if transport == 'ssh':
-        command = 'cd ' + shlex.quote(cwd) + ' && exec ' + shlex.join(argv)
+        command = ('cd ' + shlex.quote(cwd) + ' && ' if cwd is not None else '') + 'exec ' + shlex.join(argv)
         return None, [binary, '-T', '-oBatchMode=yes', '--', host, command], None
     # Quote stdin for Salt's YAML argument parser, including its special '#' handling.
     return None, [binary, '--out=json', '--static', '--no-color', '--no-parse=cwd',
                   *(['--timeout=60'] if transport == 'salt-master' else []), '-L', host, 'cmd.run_all',
                   'cmd=' + json.dumps(argv, ensure_ascii=False),
-                  'cwd=' + cwd, 'stdin=' + json.dumps(data.get('stdin', ''), ensure_ascii=False).replace('#', r'\u0023'),
+                  *(['cwd=' + cwd] if cwd is not None else []),
+                  'stdin=' + json.dumps(data.get('stdin', ''), ensure_ascii=False).replace('#', r'\u0023'),
                   'stdin_raw_newlines=True',
                   'python_shell=False', 'rstrip=False', 'runas=winfred', 'timeout=60'], host
 
@@ -63,15 +64,16 @@ def salt_result(result, host):
 
 
 def validate(data):
-    if not isinstance(data.get('runtime'), str) or not data['runtime']:
-        raise ValueError('expected runtime')
-    if (set(data) - {'runtime', 'cwd', 'argv', 'stdin', 'stream'} or not isinstance(data.get('cwd'), str)
-            or '\0' in data['cwd'] or not os.path.isabs(data['cwd'])
+    if not isinstance(data.get('runtime', ''), str):
+        raise TypeError('expected runtime')
+    if (set(data) - {'runtime', 'cwd', 'argv', 'stdin', 'stream'}
+            or ('cwd' in data and (not isinstance(data['cwd'], str)
+                                  or '\0' in data['cwd'] or not os.path.isabs(data['cwd'])))
             or not isinstance(data.get('argv'), list)
             or not data['argv'] or not all(isinstance(arg, str) and '\0' not in arg for arg in data['argv'])
             or not isinstance(data.get('stdin', ''), str)
             or not isinstance(data.get('stream', False), bool)):
-        raise ValueError('expected absolute cwd, argv and optional stdin')
+        raise ValueError('expected argv and optional runtime, absolute cwd, stdin and stream')
 
 
 def execute(data):

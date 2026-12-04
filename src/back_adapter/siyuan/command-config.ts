@@ -35,12 +35,12 @@ export class CommandConfiguration {
 
 function parseConfig(input: unknown): CommandConfig {
     if (typeof input !== "object" || input === null || Array.isArray(input)) {
-        throw new Error("Expected endpoint, runtime and absolute cwd");
+        throw new Error("Expected endpoint and optional runtime/absolute cwd");
     }
-    const { endpoint, runtime, cwd } = input as Record<string, unknown>;
-    if (typeof endpoint !== "string" || typeof runtime !== "string" || !runtime
-        || typeof cwd !== "string" || !cwd.startsWith("/") || cwd.includes("\0")) {
-        throw new Error("Expected endpoint, runtime and absolute cwd");
+    const { endpoint, runtime = "", cwd = "" } = input as Record<string, unknown>;
+    if (typeof endpoint !== "string" || typeof runtime !== "string"
+        || typeof cwd !== "string" || (cwd !== "" && !cwd.startsWith("/")) || cwd.includes("\0")) {
+        throw new Error("Expected endpoint and optional runtime/absolute cwd");
     }
     const url = new URL(endpoint);
     if ((url.protocol !== "http:" && url.protocol !== "https:") || url.pathname !== "/exec") {

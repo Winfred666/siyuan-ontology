@@ -1,4 +1,6 @@
 """OKF command endpoint for an externally supervised process runtime."""
+import asyncio
+import json
 import subprocess
 from typing import Annotated
 
@@ -14,14 +16,29 @@ app = FastAPI(redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url
 app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_methods=['POST'], allow_headers=['Content-Type'])
 
 
+async def read_body(request: Request):
+    size = int(request.headers.get('Content-Length', '0'))
+    if not 0 <= size <= commands.LIMIT:
+        raise HTTPException(413, 'invalid request size')
+    raw = bytearray()
+    async with asyncio.timeout(15):
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw) > commands.LIMIT:
+                raise HTTPException(413, 'invalid request size')
+    return bytes(raw)
+
+
 async def read_json(request: Request):
-    data = await request.json()
+    if not 0 < int(request.headers.get('Content-Length', '0')) <= commands.LIMIT:
+        raise ValueError('invalid request size')
+    data = json.loads(await read_body(request))
     if not isinstance(data, dict):
         raise TypeError('expected JSON object')
     return data
 
 
-@app.post('/exec')
+@app.post('/exec', operation_id='execute_command')
 def execute(data: Annotated[dict, Depends(read_json)]):
     if data.get('stream') is True:
         return CommandResponse(data)
