@@ -40,7 +40,7 @@ function BuiltinCard({ node, mode, actions, host }: PrefabProps) {
         <CardHeader node={node} mode={mode} actions={actions} view />
         <div className={`okf-builtin-body${mode === "tab" ? " nodrag nopan nowheel" : ""}`}>
             {node.nodeType === "git_cms" ? <GitCmsCard nodeId={node.id} mode={mode} host={host} />
-                : node.nodeType === "file_explorer" ? <FileExplorerCard mode={mode} host={host} />
+                : node.nodeType === "file_explorer" ? <FileExplorerCard nodeId={node.id} host={host} />
                     : <FleetStatsCard nodeId={node.id} mode={mode} host={host} />}
         </div>
     </div>;

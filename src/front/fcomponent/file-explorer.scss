@@ -1,8 +1,17 @@
-.okf-root .okf-file-explorer {
-    .okf-file-path { overflow-wrap: anywhere; margin: 4px 0; }
-    .okf-file-entries { list-style: none; padding: 0; margin: 8px 0; }
-    .okf-file-entries li { display: flex; align-items: baseline; gap: 8px; margin: 4px 0; }
-    .okf-file-entries li > :last-child { min-width: 0; overflow-wrap: anywhere; text-align: left; }
-    .okf-file-entries button { flex: 1; }
-    &.okf-file-compact .okf-file-path, &.okf-file-compact li > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.okf-root {
+    .okf-file-explorer { container-type: inline-size; height: 100%; min-height: 0; min-width: 0; }
+    .okf-file-panes { display: flex; height: 100%; min-width: 0; min-height: 0; }
+    .okf-file-tree { flex: 1; min-width: 0; min-height: 0; }
+    .okf-file-preview { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; overflow: auto; }
+    .okf-file-preview > button { display: flex; align-items: center; align-self: start; gap: 4px; font: inherit; color: inherit; background: transparent; border: 0; padding: 4px; border-radius: var(--canvas-radius); }
+    .okf-file-preview > button:hover { background: color-mix(in srgb, var(--canvas-primary) 12%, var(--canvas-background)); }
+    .okf-file-preview h3 { font: inherit; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .okf-file-preview pre { margin: 0; white-space: pre; font: 12px/1.5 monospace; }
+    @container (width < 520px) {
+        .okf-file-panes[data-file-open="true"] > .okf-file-tree { display: none; }
+    }
+    @container (width >= 520px) {
+        .okf-file-panes { display: grid; grid-template-columns: minmax(0, .4fr) minmax(0, .6fr); gap: 12px; }
+        .okf-file-panes:not([data-file-open="true"]) { grid-template-columns: minmax(0, 1fr); }
+    }
 }
