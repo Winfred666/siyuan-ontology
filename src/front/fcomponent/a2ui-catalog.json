@@ -1,124 +1,45 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "urn:okf:canvas:catalog:1",
-    "protocolVersion": "1.0",
-    "catalogId": "urn:okf:canvas:catalog:1",
-    "components": {
-        "WebView": {
-            "type": "object",
-            "properties": {
-                "component": {
-                    "const": "WebView"
-                },
-                "url": {
-                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
-                },
-                "icon": {
-                    "description": "A2UI Icon.name: a Lucide name or {svgPath}. Defaults to link.",
-                    "oneOf": [
-                        { "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString" },
-                        { "type": "object", "properties": { "svgPath": { "type": "string" } }, "required": ["svgPath"], "additionalProperties": false }
-                    ]
-                }
-            },
-            "required": [
-                "component",
-                "url"
-            ]
-        },
-        "CommandRun": {
-            "type": "object",
-            "description": "Invoke the shared command action only on explicit user activation. Omitted or empty runtime means local.",
-            "properties": {
-                "component": {
-                    "const": "CommandRun"
-                },
-                "label": {
-                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
-                },
-                "disabled": {
-                    "type": "boolean"
-                },
-                "runtime": {
-                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
-                },
-                "cwd": {
-                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
-                },
-                "argv": {
-                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicStringList"
-                },
-                "stdin": {
-                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
-                },
-                "stream": {
-                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicBoolean"
-                }
-            },
-            "required": [
-                "component",
-                "argv"
-            ]
-        }
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:okf:canvas:catalog:1",
+  "protocolVersion": "1.0",
+  "catalogId": "urn:okf:canvas:catalog:1",
+  "instructions": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+  "components": {
+    "WebView": {
+      "type": "object", "required": ["component", "url"],
+      "properties": {
+        "component": { "const": "WebView" }, "url": { "$ref": "#/$defs/text" },
+        "icon": { "oneOf": [{ "$ref": "#/$defs/text" }, { "type": "object", "properties": { "svgPath": { "type": "string" } }, "required": ["svgPath"], "additionalProperties": false }] }
+      }
     },
-    "$defs": {
-        "anyComponent": {
-            "oneOf": [
-                {
-                    "$ref": "#/components/WebView"
-                },
-                {
-                    "$ref": "#/components/CommandRun"
-                }
-            ]
-        },
-        "anyFunction": {
-            "$ref": "#/functions/exec"
-        }
-    },
-    "functions": {
-        "exec": {
-            "type": "object",
-            "properties": {
-                "@call": {
-                    "const": "exec"
-                },
-                "args": {
-                    "type": "object",
-                    "properties": {
-                        "runtime": {
-                            "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
-                        },
-                        "cwd": {
-                            "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
-                        },
-                        "argv": {
-                            "type": "array",
-                            "minItems": 1,
-                            "items": {
-                                "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
-                            }
-                        },
-                        "stdin": {
-                            "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
-                        },
-                        "stream": {
-                            "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicBoolean"
-                        }
-                    },
-                    "required": [
-                        "argv"
-                    ],
-                    "additionalProperties": false
-                }
-            },
-            "required": [
-                "@call",
-                "args"
-            ],
-            "returnType": "any",
-            "allowedCallers": "rendererOnly",
-            "requiresUserActivation": true
-        }
+    "CommandRun": {
+      "allOf": [{ "$ref": "#/$defs/commandArgs" }], "required": ["component", "argv", "result"],
+      "properties": {
+        "component": { "const": "CommandRun" }, "label": { "$ref": "#/$defs/text" },
+        "disabled": { "$ref": "#/$defs/boolean" }, "result": { "$ref": "#/$defs/binding" }
+      }
     }
+  },
+  "$defs": {
+    "text": { "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString" },
+    "textList": { "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicStringList" },
+    "boolean": { "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicBoolean" },
+    "binding": { "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding" },
+    "commandArgs": {
+      "type": "object", "required": ["argv"],
+      "properties": {
+        "runtime": { "$ref": "#/$defs/text" }, "cwd": { "$ref": "#/$defs/text" },
+        "argv": { "$ref": "#/$defs/textList" }, "stdin": { "$ref": "#/$defs/text" }, "stream": { "$ref": "#/$defs/boolean" }
+      }
+    },
+    "anyComponent": { "oneOf": [{ "$ref": "#/components/WebView" }, { "$ref": "#/components/CommandRun" }] },
+    "anyFunction": { "$ref": "#/functions/exec" }
+  },
+  "functions": {
+    "exec": {
+      "type": "object", "required": ["@call", "args"],
+      "properties": { "@call": { "const": "exec" }, "args": { "$ref": "#/$defs/commandArgs", "unevaluatedProperties": false } },
+      "returnType": "any", "allowedCallers": "rendererOnly", "requiresUserActivation": true
+    }
+  }
 }

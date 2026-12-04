@@ -1,0 +1,18 @@
+.okf-root .okf-a2ui-card {
+    .okf-a2ui-surface { margin: 0; }
+    .okf-a2ui-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; }
+    .okf-a2ui-toggle { flex-direction: row-reverse; justify-content: flex-end; align-items: center; }
+    .okf-a2ui-field :is(input:not([type="checkbox"]), textarea, select) {
+        box-sizing: border-box; width: 100%; min-width: 0; padding: 6px 8px;
+        color: var(--canvas-foreground); background: var(--canvas-surface);
+        border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); font: inherit;
+    }
+    .okf-a2ui-field :is(input, textarea, select):focus-visible, button:focus-visible { outline: 2px solid var(--canvas-primary); outline-offset: 1px; }
+    .okf-a2ui-field [aria-invalid="true"] { border-color: var(--canvas-primary); }
+    .okf-a2ui-field :disabled, button:disabled { opacity: .5; cursor: default; }
+    .okf-a2ui-command progress, .okf-a2ui-field progress { width: 100%; accent-color: var(--canvas-primary); }
+    .okf-a2ui-field input[type="range"], .okf-a2ui-field input[type="checkbox"] { accent-color: var(--canvas-primary); }
+    .okf-a2ui-error, .okf-a2ui-field [role="alert"] { padding: 4px; border-left: 2px solid var(--canvas-primary); overflow-wrap: anywhere; }
+    .okf-a2ui-state-actions { display: flex; justify-content: flex-end; }
+    :is(.okf-a2ui-command, .okf-a2ui-state-actions) button { color: var(--canvas-foreground); background: var(--canvas-surface); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); padding: 4px 8px; cursor: pointer; }
+}
