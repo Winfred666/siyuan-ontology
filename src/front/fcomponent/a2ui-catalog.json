@@ -7,16 +7,70 @@
         "WebView": {
             "type": "object",
             "properties": {
-                "component": { "const": "WebView" },
+                "component": {
+                    "const": "WebView"
+                },
                 "url": {
                     "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
                 }
             },
-            "required": ["component", "url"]
+            "required": [
+                "component",
+                "url"
+            ]
         }
     },
     "$defs": {
-        "anyComponent": { "$ref": "#/components/WebView" },
-        "anyFunction": { "not": {} }
+        "anyComponent": {
+            "$ref": "#/components/WebView"
+        },
+        "anyFunction": {
+            "$ref": "#/functions/exec"
+        }
+    },
+    "functions": {
+        "exec": {
+            "type": "object",
+            "properties": {
+                "@call": {
+                    "const": "exec"
+                },
+                "args": {
+                    "type": "object",
+                    "properties": {
+                        "runtime": {
+                            "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+                        },
+                        "cwd": {
+                            "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+                        },
+                        "argv": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+                            }
+                        },
+                        "stdin": {
+                            "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+                        },
+                        "stream": {
+                            "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicBoolean"
+                        }
+                    },
+                    "required": [
+                        "argv"
+                    ],
+                    "additionalProperties": false
+                }
+            },
+            "required": [
+                "@call",
+                "args"
+            ],
+            "returnType": "any",
+            "allowedCallers": "rendererOnly",
+            "requiresUserActivation": true
+        }
     }
 }

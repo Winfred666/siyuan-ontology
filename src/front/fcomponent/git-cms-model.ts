@@ -16,12 +16,15 @@ export interface GitSnapshot {
 export async function git(host: HostCapabilities, nodeId: string, args: string[], signal?: AbortSignal, accept?: number[]): Promise<string> {
     const target = await readPrefabTarget(host, nodeId);
     if (typeof target.cwd !== "string" || !target.cwd.startsWith("/")) {
-        throw new Error('Configure an absolute local "cwd" in the document’s first JSON code block.');
+        throw new Error('Configure an absolute "cwd" in the document’s first JSON code block.');
     }
     signal?.throwIfAborted();
-    const result = await host.exec("git", ["--literal-pathspecs", "-C", target.cwd, ...args], { cwd: target.cwd });
+    if (target.runtime !== undefined && typeof target.runtime !== "string") throw new Error('Expected a configured "runtime" name.');
+    const result = await host.exec({ runtime: target.runtime, cwd: target.cwd,
+        argv: ["git", "--literal-pathspecs", "-C", target.cwd, ...args] });
+    if (!("stdout" in result)) throw new Error("Expected a buffered Git result.");
     signal?.throwIfAborted();
-    if (!(accept ?? [0]).includes(result.exitCode)) throw new Error(result.stderr.trim() || `Git exited with code ${result.exitCode}.`);
+    if (!(accept ?? [0]).includes(result.exit_code)) throw new Error(result.stderr.trim() || `Git exited with code ${result.exit_code}.`);
     return result.stdout;
 }
 

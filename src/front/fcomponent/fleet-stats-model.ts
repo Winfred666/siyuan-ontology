@@ -75,8 +75,10 @@ export async function readFleet(host: HostCapabilities, id: string, signal: Abor
         throw new Error('Configure "machine" in the document’s first JSON code block.');
     }
     signal.throwIfAborted();
-    const result = await host.exec("fleet-stats", ["status", target.machine, "-n", "24"], { cwd: "/" });
+    if (target.runtime !== undefined && typeof target.runtime !== "string") throw new Error('Expected a configured "runtime" name.');
+    const result = await host.exec({ runtime: target.runtime, argv: ["fleet-stats", "status", target.machine, "-n", "24"] });
+    if (!("stdout" in result)) throw new Error("Expected a buffered fleet result.");
     signal.throwIfAborted();
-    if (result.exitCode !== 0) throw new Error(result.stderr.trim() || `Fleet exited with code ${result.exitCode}.`);
+    if (result.exit_code !== 0) throw new Error(result.stderr.trim() || `Fleet exited with code ${result.exit_code}.`);
     return fleetHistory(JSON.parse(result.stdout), target.machine);
 }

@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
+import { CommandButton, readCommandAction } from "./a2ui-command";
 import catalog from "./a2ui-catalog.json";
 import type { A2UIValue } from "../../contracts/a2ui";
 import type { PrefabProps } from "./prefab-registry";
@@ -17,7 +18,7 @@ function dynamicString(value: A2UIValue | undefined, data: A2UIValue, scope: A2U
     return resolved;
 }
 
-function renderSurface(surface: A2UISurface, { WebPortal, interactive }: PrefabProps): ReactNode {
+function renderSurface(surface: A2UISurface, { WebPortal, interactive, host }: PrefabProps): ReactNode {
     const render = (id: string, ancestors: Set<string>, data = surface.data): ReactNode => {
         if (ancestors.has(id)) throw new Error(`Cyclic component reference: ${id}`);
         const component = surface.components.get(id);
@@ -39,6 +40,12 @@ function renderSurface(surface: A2UISurface, { WebPortal, interactive }: PrefabP
             const name = dynamicString(component.name, surface.data, data);
             if (!iconNames.includes(name as IconName)) throw new Error(`Unknown icon: ${name}`);
             content = <span title={name} style={style}><DynamicIcon name={name as IconName} size={20} aria-hidden="true" /></span>;
+        } else if (component.component === "Button") {
+            if (typeof component.child !== "string") throw new Error("Button needs a child component ID.");
+            content = <CommandButton host={host} interactive={interactive}
+                action={readCommandAction(component.action, surface.data, data, surface.catalogId)}>
+                {render(component.child, branch, data)}
+            </CommandButton>;
         } else if (component.component === "Card") {
             if (typeof component.child !== "string") throw new Error("Card needs a child component ID.");
             content = <div className="okf-a2ui-panel" style={style}>{render(component.child, branch, data)}</div>;
