@@ -25,6 +25,7 @@ export function CanvasCard({ data: { record, actions, WebPortal, DocumentEditor,
     const view = canOpenPrefabView(record, prefabs);
     const documentCard = type !== "frame" && record.hasDocument !== false && !view;
     const compact = (width ?? 280) < (documentCard ? 240 : 200) || (height ?? 160) < (documentCard ? 160 : 120);
+    const iconOnly = compact && !(view && record.nodeType === "fleet_stats");
     const [resizing, setResizing] = useState(false);
     const startResize = useCallback(() => setResizing(true), []);
     const endResize = useCallback<OnResizeEnd>((_, geometry) => {
@@ -38,8 +39,8 @@ export function CanvasCard({ data: { record, actions, WebPortal, DocumentEditor,
         {type === "frame"
             ? <CardHeader node={record} mode="card" actions={actions} compact={compact} view={view} />
             : <>
-                {compact && <CardHeader node={record} mode="card" actions={actions} compact view={view} />}
-                <div className="okf-card-content" hidden={compact}><Prefab host={host} prefabs={prefabs} node={record} mode="card" actions={actions}
+                {iconOnly && <CardHeader node={record} mode="card" actions={actions} compact view={view} />}
+                <div className="okf-card-content" hidden={iconOnly}><Prefab host={host} prefabs={prefabs} node={record} mode="card" actions={actions}
                     WebPortal={WebPortal} DocumentEditor={DocumentEditor} interactive={!compact && selected && !dragging && !resizing} /></div>
             </>}
     </div>;
