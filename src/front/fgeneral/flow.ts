@@ -2,6 +2,67 @@ import { MarkerType, type Edge } from "@xyflow/react";
 import type { VaultGeometry, VaultGraph, VaultNode } from "../../contracts/vault-graph";
 import type { CanvasCardNode } from "../fcomponent/canvas-card";
 
+export const CELL = 20;
+const FRAME_PAD = 20;
+const FRAME_TOP = 52;
+
+function separateSiblings(nodes: CanvasCardNode[], pinned: ReadonlySet<string>) {
+    const ordered = [...nodes].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) ||
+        b.position.y - a.position.y || a.position.x - b.position.x || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    for (let pass = 0; pass < 32; pass++) {
+        let changed = false;
+        for (let i = 0; i < ordered.length; i++) {
+            const anchor = ordered[i];
+            for (const other of ordered.slice(i + 1)) {
+                if (pinned.has(other.id)) continue;
+                const dx = other.position.x + other.width! / 2 - anchor.position.x - anchor.width! / 2;
+                const dy = other.position.y + other.height! / 2 - anchor.position.y - anchor.height! / 2;
+                const overlapX = (anchor.width! + other.width!) / 2 + CELL - Math.abs(dx);
+                const overlapY = (anchor.height! + other.height!) / 2 + CELL - Math.abs(dy);
+                if (overlapX <= 0 || overlapY <= 0) continue;
+                const directionY = dx === 0 && dy === 0 ? 1 : dy;
+                const scale = Math.min(overlapX / Math.abs(dx), overlapY / Math.abs(directionY));
+                other.position.x += Math.sign(dx) * Math.ceil(Math.abs(dx) * scale / CELL) * CELL;
+                other.position.y += Math.sign(directionY) * Math.ceil(Math.abs(directionY) * scale / CELL) * CELL;
+                changed = true;
+            }
+        }
+        if (!changed) break;
+    }
+}
+
+export function layoutCanvas(nodes: CanvasCardNode[], edits: VaultGeometry = {}): CanvasCardNode[] {
+    const updated = nodes.map(node => {
+        const { x = node.position.x, y = node.position.y, width = node.width!, height = node.height! } = edits[node.id] ?? {};
+        return { ...node, position: { x, y }, width, height };
+    });
+    const pinned = new Set(Object.keys(edits));
+    const children = new Map<string | undefined, CanvasCardNode[]>();
+    for (const node of updated) {
+        const siblings = children.get(node.parentId) ?? [];
+        siblings.push(node);
+        children.set(node.parentId, siblings);
+    }
+    for (const node of [...updated].reverse()) {
+        if (pinned.has(node.id) && node.parentId) pinned.add(node.parentId);
+        const siblings = children.get(node.id);
+        if (!siblings?.length) continue;
+        separateSiblings(siblings, pinned);
+        const left = Math.min(0, ...siblings.map(child => child.position.x - FRAME_PAD));
+        const top = Math.min(0, ...siblings.map(child => child.position.y - FRAME_TOP));
+        node.position.x += left;
+        node.position.y += top;
+        for (const child of siblings) {
+            child.position.x -= left;
+            child.position.y -= top;
+        }
+        node.width = Math.max(320, ...siblings.map(child => child.position.x + child.width! + FRAME_PAD));
+        node.height = Math.max(180, ...siblings.map(child => child.position.y + child.height! + FRAME_PAD));
+    }
+    separateSiblings(children.get(undefined) ?? [], pinned);
+    return updated;
+}
+
 export function projectGraph(graph: VaultGraph, ports: Omit<CanvasCardNode["data"], "record">): { nodes: CanvasCardNode[]; edges: Edge[] } {
     const ids = new Set(graph.nodes.map(node => node.id));
     const children = new Map<string | undefined, VaultNode[]>();
@@ -18,10 +79,12 @@ export function projectGraph(graph: VaultGraph, ports: Omit<CanvasCardNode["data
             const descendants = layout(record.id);
             const direct = descendants.filter(node => node.parentId === record.id);
             const saved = graph.geometry[record.id];
-            const width = Math.max(160, saved?.width ?? (direct.length
-                ? Math.max(280, ...direct.map(node => node.position.x + node.width! + 24)) : record.prefab?.type === "a2ui" ? 480 : 280));
-            const height = Math.max(100, saved?.height ?? (direct.length
-                ? Math.max(160, ...direct.map(node => node.position.y + node.height! + 24)) : record.prefab?.type === "a2ui" ? 320 : 160));
+            const width = direct.length
+                ? Math.max(320, ...direct.map(node => node.position.x + node.width! + FRAME_PAD))
+                : Math.max(160, saved?.width ?? (record.prefab?.type === "a2ui" ? 480 : 280));
+            const height = direct.length
+                ? Math.max(180, ...direct.map(node => node.position.y + node.height! + FRAME_PAD))
+                : Math.max(100, saved?.height ?? (record.prefab?.type === "a2ui" ? 320 : 160));
             const node: CanvasCardNode = {
                 id: record.id, type: direct.length ? "frame" : "canvas", parentId,
                 data: { record, ...ports }, position: { x: saved?.x ?? 0, y: saved?.y ?? 0 }, width, height,
@@ -34,14 +97,14 @@ export function projectGraph(graph: VaultGraph, ports: Omit<CanvasCardNode["data
             Math.max(0, ...groups.slice(row * columns, (row + 1) * columns).map(group => group.node.height!)));
         return groups.flatMap(({ node, descendants, saved }, index) => {
             if (!saved) node.position = {
-                x: (parentId ? 24 : 0) + widths.slice(0, index % columns).reduce((sum, width) => sum + width + 40, 0),
-                y: (parentId ? 64 : 0) + rowHeights.slice(0, Math.floor(index / columns)).reduce((sum, height) => sum + height + 40, 0),
+                x: (parentId ? FRAME_PAD : 0) + widths.slice(0, index % columns).reduce((sum, width) => sum + width + 40, 0),
+                y: (parentId ? FRAME_TOP : 0) + rowHeights.slice(0, Math.floor(index / columns)).reduce((sum, height) => sum + height + 40, 0),
             };
             return [node, ...descendants];
         });
     };
     return {
-        nodes: layout(),
+        nodes: layoutCanvas(layout()),
         edges: graph.edges.filter(edge => !edge.id.startsWith("hierarchy:")).map(edge => ({
             ...edge, type: "floating", markerEnd: { type: MarkerType.ArrowClosed },
         })),

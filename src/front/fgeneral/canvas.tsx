@@ -4,7 +4,7 @@ import {
     ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, type OnNodesChange,
 } from "@xyflow/react";
 import type { BuiltinPrefabMetadata, VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
-import { nodeGeometry, projectGraph } from "./flow";
+import { CELL, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
 import { CanvasControls } from "../fcomponent/canvas-controls";
 import { CanvasMiniMap } from "../fcomponent/canvas-minimap";
@@ -16,7 +16,6 @@ import "../design_token/canvas.scss";
 
 const nodeTypes = { canvas: CanvasCard, frame: CanvasCard };
 const edgeTypes = { floating: FloatingEdge };
-const CELL = 20;
 
 export interface CanvasProps extends HostProps {
     graph: VaultGraphPort;
@@ -70,7 +69,11 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscr
     }, [visible, resolveNodeIdFromText]);
 
     const saveGeometry = useCallback((updates: VaultGeometry) => {
-        writes.current = writes.current.then(() => graph.saveGeometry(updates))
+        const next = layoutCanvas(currentNodes.current, updates);
+        currentNodes.current = next;
+        setNodes(next);
+        const geometry = nodeGeometry(next, new Set(next.map(node => node.id)));
+        writes.current = writes.current.then(() => graph.saveGeometry(geometry))
             .then(() => { setError(""); }, error => { setError(String(error instanceof Error ? error.message : error)); });
     }, [graph]);
 

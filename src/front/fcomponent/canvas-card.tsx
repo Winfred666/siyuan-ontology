@@ -32,8 +32,8 @@ export function CanvasCard({ data: { record, actions, WebPortal, DocumentEditor,
         resize(record.id, geometry);
     }, [record.id, resize]);
     return <div className={type === "frame" ? "okf-canvas-frame" : "okf-canvas-card"}>
-        <NodeResizer minWidth={160} minHeight={100} isVisible={selected}
-            onResizeStart={startResize} onResizeEnd={endResize} />
+        {type !== "frame" && <NodeResizer minWidth={160} minHeight={100} isVisible={selected}
+            onResizeStart={startResize} onResizeEnd={endResize} />}
         <CardHandles />
         {type === "frame"
             ? <CardHeader node={record} mode="card" actions={actions} compact={compact} view={view} />
