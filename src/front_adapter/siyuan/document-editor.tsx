@@ -23,7 +23,7 @@ export function createDocumentEditor(app: App) {
             if (!editor?.protyle.wysiwyg) return;
             if (interactive) editor.enable(); else editor.disable();
         }, [interactive]);
-        return <div className="okf-native-document-editor" ref={element}
+        return <div data-canvas-editor className="okf-native-document-editor" ref={element}
             style={{ width: "100%", height: "100%", pointerEvents: interactive ? "auto" : "none" }} />;
     };
 }

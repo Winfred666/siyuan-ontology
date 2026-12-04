@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Setting } from "siyuan";
+import { Setting, showMessage } from "siyuan";
 import { PrefabManager } from "../../front/fcomponent/prefab-manager";
+import type { createDebounceSettings } from "./debounce-settings";
 import type { createPrefabSettings } from "./prefab-settings";
 
 export type PrefabSettings = ReturnType<typeof createPrefabSettings>;
@@ -24,10 +25,28 @@ function SettingsPanel({ settings }: { settings: PrefabSettings }) {
         onUninstall={id => settings.update(id, null)} />;
 }
 
-export function createNativeSettings(settings: PrefabSettings) {
+export function createNativeSettings(settings: PrefabSettings, debounce: ReturnType<typeof createDebounceSettings>) {
     const roots = new Set<Root>();
     const dispose = () => { for (const root of roots) root.unmount(); roots.clear(); };
     const setting = new Setting({ destroyCallback: dispose });
+    setting.addItem({
+        title: "Save debounce (ms)", description: "Shared delay for debounced saves. Default: 500 ms.", direction: "row",
+        createActionElement() {
+            const input = document.createElement("input");
+            input.type = "number"; input.min = "0"; input.step = "1"; input.className = "b3-text-field";
+            input.setAttribute("aria-label", "Save debounce (ms)");
+            input.value = String(debounce.read()); input.disabled = true;
+            void debounce.loaded.then(() => { input.value = String(debounce.read()); input.disabled = false; },
+                reason => showMessage(String(reason), 5000, "error"));
+            input.addEventListener("change", () => {
+                if (!input.checkValidity()) return;
+                void debounce.update(input.valueAsNumber).catch(reason => {
+                    input.value = String(debounce.read()); showMessage(String(reason), 5000, "error");
+                });
+            });
+            return input;
+        },
+    });
     setting.addItem({
         title: "Built-in prefabs", direction: "row",
         createActionElement() {

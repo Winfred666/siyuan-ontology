@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PrefabProps } from "./prefab-registry";
 import { FileCode, Link, Maximize2, Minimize2, SquareArrowOutUpRight } from "lucide-react";
+import { NodeSearchTitle } from "./canvas-search-text";
 import { DocumentIcon } from "./document-icon";
 import { renderA2UIIcon } from "./a2ui-icon";
 import { readA2UISurfaces, resolveData } from "./a2ui-model";
@@ -55,7 +56,7 @@ export function CardHeader({ node, mode, actions, view = node.prefab?.type === "
     };
     return <header className={`okf-card-header${compact ? " okf-icon-card" : ""}`} ref={header} title={compact ? node.label : undefined}>
         {icon ?? <DocumentIcon nodeType={node.prefab?.type ?? node.nodeType} className="okf-document-icon" size={compact ? 40 : 18} />}
-        {!compact && <strong title={node.label}>{node.label}</strong>}
+        <NodeSearchTitle id={node.id} label={node.label} compact={compact} />
         <span className="okf-card-actions nodrag nopan" onPointerDown={event => event.stopPropagation()}
             onClick={event => event.stopPropagation()}>
             {hasDocument && <><button type="button" className="okf-card-icon"

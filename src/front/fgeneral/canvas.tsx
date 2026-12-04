@@ -7,6 +7,9 @@ import type { BuiltinPrefabMetadata, VaultGeometry, VaultGraphPort, WebViewProps
 import { CELL, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
 import { CanvasControls } from "../fcomponent/canvas-controls";
+import { CanvasSearchProvider, useCanvasSearch } from "../fcomponent/canvas-search-text";
+import { CanvasSearch } from "../fcomponent/canvas-search";
+import { useCanvasCamera, type CameraCallbacks } from "./canvas-camera";
 import { CanvasMiniMap } from "../fcomponent/canvas-minimap";
 import { FloatingEdge } from "../fcomponent/floating-edge";
 import { CanvasCard, type CanvasCardNode } from "../fcomponent/canvas-card";
@@ -18,7 +21,7 @@ const nodeTypes = { canvas: CanvasCard, frame: CanvasCard };
 const edgeTypes = { floating: FloatingEdge };
 
 export interface CanvasProps extends HostProps {
-    graph: VaultGraphPort;
+    graph: VaultGraphPort & CameraCallbacks;
     prefabs?: readonly BuiltinPrefabMetadata[];
     WebPortal: ComponentType<WebViewProps>;
     DocumentEditor: PrefabProps["DocumentEditor"];
@@ -31,12 +34,14 @@ export interface CanvasProps extends HostProps {
 }
 
 export function Canvas(props: CanvasProps) {
-    return <ReactFlowProvider><CanvasSurface {...props} /></ReactFlowProvider>;
+    return <ReactFlowProvider><CanvasSearchProvider><CanvasSurface {...props} /></CanvasSearchProvider></ReactFlowProvider>;
 }
 
 function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscribeFocus, revealNode, visible = true, resolveNodeIdFromText }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
+    const camera = useCanvasCamera(graph, visible);
+    const { search } = useCanvasSearch();
     const [error, setError] = useState("");
     const canvasRef = useRef<HTMLDivElement>(null);
     const currentNodes = useRef(nodes);
@@ -102,6 +107,12 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscr
         return () => { active = false; unsubscribe(); };
     }, [graph, WebPortal, DocumentEditor, host, prefabs, saveGeometry]);
 
+    const selectSearchMatch = useCallback((id?: string) => {
+        const next = currentNodes.current.map(node => ({ ...node, selected: node.id === id }));
+        currentNodes.current = next;
+        setNodes(next);
+    }, []);
+
     const onNodesChange: OnNodesChange<CanvasCardNode> = changes => {
         const next = changes.applyTo(currentNodes.current);
         currentNodes.current = next;
@@ -109,10 +120,15 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscr
     };
 
     return <div className="okf-canvas">
-        {error && <div className="okf-canvas-error" role="alert">{error}</div>}
-        <div className="okf-canvas-surface" ref={canvasRef}>
-            <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
-                fitView minZoom={0.01} maxZoom={2}
+        {(error || camera.error) && <div className="okf-canvas-error" role="alert">{error || camera.error}</div>}
+        <div className="okf-canvas-surface" ref={canvasRef} tabIndex={0} aria-label="Canvas"
+            onPointerDown={event => {
+                if (!(event.target as Element).closest('button, a, input, textarea, select, [contenteditable], [data-canvas-editor]'))
+                    canvasRef.current?.focus({ preventScroll: true });
+            }}>
+            <CanvasSearch surfaceRef={canvasRef} nodes={nodes} visible={visible} select={selectSearchMatch} />
+            {camera.loaded && <ReactFlow nodes={nodes.map(node => ({ ...node, className: node.id === search.activeId ? "okf-canvas-match" : undefined }))} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+                defaultViewport={camera.camera} minZoom={0.01} maxZoom={2} onMoveEnd={camera.onMoveEnd}
                 onNodeClick={(event, node) => {
                     if (!visible || node.data.record.hasDocument === false ||
                         (event.target as Element).closest("button, a, input, textarea, select, [contenteditable=true], .nodrag")) return;
@@ -128,8 +144,8 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscr
                 snapToGrid snapGrid={[CELL, CELL]} onNodesChange={onNodesChange}>
                 <Background variant={BackgroundVariant.Dots} gap={CELL} />
                 <CanvasControls minZoom={0.01} maxZoom={2} />
-                <CanvasMiniMap canvasRef={canvasRef} />
-            </ReactFlow>
+                <CanvasMiniMap canvasRef={canvasRef} onPanStart={camera.onMinimapStart} onPanEnd={camera.onMinimapEnd} />
+            </ReactFlow>}
         </div>
     </div>;
 }
