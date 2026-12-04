@@ -4,12 +4,26 @@ export interface DirEntry {
     directory: boolean;
 }
 
+export interface CommandAction {
+    runtime?: string;
+    cwd?: string;
+    argv: string[];
+    stdin?: string;
+    stream?: boolean;
+}
+
+export interface CommandResult {
+    stdout: string;
+    stderr: string;
+    exit_code: number;
+}
+
+export type CommandEvent = { type: "stdout" | "stderr"; text: string }
+    | { type: "exit"; exit_code: number }
+    | { type: "error"; error: string };
+
 export interface HostCapabilities {
-    readonly exec: (cmd: string, args: string[], opts?: { cwd?: string }) => Promise<{
-        stdout: string;
-        stderr: string;
-        exitCode: number;
-    }>;
+    readonly exec: (action: CommandAction) => Promise<CommandResult | AsyncIterable<CommandEvent>>;
     readonly readDir: (path: string) => Promise<DirEntry[]>;
     readonly openPath: (path: string) => Promise<string>;
     readonly readDocument: (id: string) => Promise<string | null>;
