@@ -6,7 +6,7 @@ const lineLimit = max => ['error', { max, skipBlankLines: true, skipComments: tr
 const scripts = '{js,cjs,mjs,jsx,ts,tsx,cts,mts}';
 
 export default [{
-  ignores: ['.agents/', 'node_modules/', 'dist/', 'dev/', 'public/'],
+  ignores: ['.agents/', 'node_modules/', 'dist/', 'dev/', 'public/', '**/.venv/**', '**/.ruff_cache/**', '**/__pycache__/**'],
 }, {
   linterOptions: { noInlineConfig: true },
   plugins: {

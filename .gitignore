@@ -9,3 +9,7 @@ dev
 dist
 build
 tmp
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
