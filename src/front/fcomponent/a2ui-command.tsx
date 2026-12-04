@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { A2UIValue } from "../../contracts/a2ui";
 import type { CommandAction, HostProps } from "../../contracts/host-capabilities";
 import catalog from "./a2ui-catalog.json";
@@ -24,7 +24,11 @@ export function readCommandAction(action: A2UIValue | undefined, data: A2UIValue
     if (!object(call) || call["@call"] !== "exec" || (call.catalogId ?? catalogId) !== catalog.catalogId) {
         throw new Error("Expected the exec function from the command catalog.");
     }
-    const args = call.args === undefined ? undefined : resolve(call.args, data, scope);
+    return readCommandArgs(call.args, data, scope);
+}
+
+export function readCommandArgs(value: A2UIValue | undefined, data: A2UIValue, scope = data): CommandAction {
+    const args = value === undefined ? undefined : resolve(value, data, scope);
     if (!object(args)) throw new Error("Expected command arguments.");
     const { runtime, cwd, argv, stdin, stream } = args;
     if (!Array.isArray(argv) || !argv.length || !argv.every(item => typeof item === "string") ||
@@ -39,14 +43,18 @@ export function readCommandAction(action: A2UIValue | undefined, data: A2UIValue
 interface CommandButtonProps extends HostProps {
     action: CommandAction;
     interactive?: boolean;
+    disabled?: boolean;
     children: ReactNode;
 }
 
-export function CommandButton({ host, action, interactive, children }: CommandButtonProps) {
+export function CommandButton({ host, action, interactive, disabled, children }: CommandButtonProps) {
     const [busy, setBusy] = useState(false);
     const [output, setOutput] = useState("");
     const [error, setError] = useState("");
+    const pending = useRef(false);
     const run = async () => {
+        if (pending.current || !interactive || disabled) return;
+        pending.current = true;
         setBusy(true);
         setOutput("");
         setError("");
@@ -62,10 +70,12 @@ export function CommandButton({ host, action, interactive, children }: CommandBu
                 } else setOutput(previous => previous + event.text);
             }
         } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
-        finally { setBusy(false); }
+        finally { pending.current = false; setBusy(false); }
     };
     return <div className="nodrag nopan nowheel">
-        <button type="button" disabled={!interactive || busy} onClick={() => { void run(); }}>{children}</button>
+        <button type="button" disabled={!interactive || disabled || busy} onClick={event => {
+            if (event.currentTarget.form?.reportValidity() !== false) void run();
+        }}>{children}</button>
         {output && <pre aria-live="polite">{output}</pre>}
         {error && <div role="alert">{error}</div>}
     </div>;
