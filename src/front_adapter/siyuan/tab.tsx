@@ -1,26 +1,27 @@
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
+import type { HostCapabilities } from "../../contracts/host-capabilities";
 import { Canvas, type CanvasProps } from "../../front/fgeneral/canvas";
 
 import { createVaultGraph } from "./vault-graph";
 import { WebPortal } from "./web-portal";
 import { registerCardTab } from "./card-tab";
-import { usePrefabBindings, type PrefabSettings } from "./settings";
+import { usePrefabs, type PrefabSettings } from "./settings";
 import { resolveNodeIdFromText } from "./resolve-node-id";
 
 const TAB_TYPE = "okf_canvas";
 const GRAPH_ID = "graph_base";
 
 function NativeCanvas({ settings, ...props }: CanvasProps & { settings: PrefabSettings }) {
-    const prefabBindings = usePrefabBindings(settings);
-    return <Canvas {...props} prefabBindings={prefabBindings} />;
+    const prefabs = usePrefabs(settings);
+    return <Canvas {...props} prefabs={prefabs} />;
 }
 
-export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings) {
+export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings, host: HostCapabilities) {
     let active = true;
     const roots = new Map<Element, { root: Root; observer: MutationObserver }>();
     const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
-    const cards = registerCardTab(plugin, graph, settings);
+    const cards = registerCardTab(plugin, graph, settings, host);
     const subscribeFocus = (listener: (id: string) => void) => {
         const activated = ({ detail }: CustomEvent<IEventBusMap["switch-protyle"]>) => {
             // TODO: Expose the extracted document ID through the future shared focus contract.
@@ -51,7 +52,7 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings) {
             container.className = "okf-root okf-canvas-tab";
             this.element.append(container);
             const root = createRoot(container);
-            const render = () => root.render(<NativeCanvas settings={settings} graph={graph} WebPortal={WebPortal} subscribeFocus={subscribeFocus}
+            const render = () => root.render(<NativeCanvas host={host} settings={settings} graph={graph} WebPortal={WebPortal} subscribeFocus={subscribeFocus}
                 visible={this.tab.headElement.classList.contains("item--focus")}
                 resolveNodeIdFromText={resolveNodeIdFromText} />);
             const observer = new MutationObserver(render);

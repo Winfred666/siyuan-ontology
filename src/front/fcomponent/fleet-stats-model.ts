@@ -1,5 +1,20 @@
-import type { FleetSnapshot, FleetStatsIO } from "../../front/fcomponent/prefab-io";
-import { hostCommand, readHostTarget } from "./host-command";
+import type { HostCapabilities } from "../../contracts/host-capabilities";
+import { readPrefabTarget } from "./prefab-target";
+
+export interface FleetPanel {
+    title: string;
+    value: string;
+    detail?: string;
+    labels?: readonly string[];
+    values?: readonly (number | null)[];
+}
+
+export interface FleetSnapshot {
+    machine: string;
+    status: string;
+    detail?: string;
+    panels: readonly FleetPanel[];
+}
 
 type RecordValue = Record<string, unknown>;
 function record(value: unknown): RecordValue {
@@ -54,13 +69,14 @@ export function fleetHistory(input: unknown, name: string, now = Date.now()): Fl
     return { machine: name, status: `${stale ? "stale · " : ""}${status}`, detail, panels };
 }
 
-export const fleetStatsIO: FleetStatsIO = {
-    async read(id, signal) {
-        const target = await readHostTarget(id);
-        if (typeof target.machine !== "string" || !target.machine.trim()) {
-            throw new Error('Configure "machine" in the document’s first JSON code block.');
-        }
-        const text = await hostCommand("fleet-stats", ["status", target.machine, "-n", "24"], "/", signal);
-        return fleetHistory(JSON.parse(text), target.machine);
-    },
-};
+export async function readFleet(host: HostCapabilities, id: string, signal: AbortSignal): Promise<FleetSnapshot> {
+    const target = await readPrefabTarget(host, id);
+    if (typeof target.machine !== "string" || !target.machine.trim()) {
+        throw new Error('Configure "machine" in the document’s first JSON code block.');
+    }
+    signal.throwIfAborted();
+    const result = await host.exec("fleet-stats", ["status", target.machine, "-n", "24"], { cwd: "/" });
+    signal.throwIfAborted();
+    if (result.exitCode !== 0) throw new Error(result.stderr.trim() || `Fleet exited with code ${result.exitCode}.`);
+    return fleetHistory(JSON.parse(result.stdout), target.machine);
+}

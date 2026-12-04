@@ -1,22 +1,36 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { PrefabRenderMode } from "../../contracts/vault-graph";
-import type { FileExplorerIO } from "./prefab-io";
+import type { HostProps } from "../../contracts/host-capabilities";
 import { usePrefabRead } from "./use-prefab-read";
 import "./file-explorer.scss";
 
-export function FileExplorerCard({ mode, io }: { mode: PrefabRenderMode; io?: FileExplorerIO }) {
-    const [path, setPath] = useState("");
+export function FileExplorerCard({ mode, host }: HostProps & { mode: PrefabRenderMode }) {
+    const [path, setPath] = useState("/");
     const [input, setInput] = useState("");
     const [openError, setOpenError] = useState("");
-    const { data, loading, error, refresh } = usePrefabRead(path, io?.read);
+    const read = useCallback(async (folder: string, signal: AbortSignal) => {
+        signal.throwIfAborted();
+        if (!folder.startsWith("/")) throw new Error("Enter an absolute folder path.");
+        const path = "/" + folder.split("/").filter(Boolean).reduce<string[]>((parts, part) => {
+            if (part === "..") parts.pop();
+            else if (part !== ".") parts.push(part);
+            return parts;
+        }, []).join("/");
+        const entries = await host.readDir(path);
+        signal.throwIfAborted();
+        return { path, parentPath: path.slice(0, path.lastIndexOf("/")) || "/", entries };
+    }, [host]);
+    const { data, loading, error, refresh } = usePrefabRead(path, read);
     useEffect(() => { if (data) setInput(data.path); }, [data]);
     const navigate = (next: string) => { setOpenError(""); setPath(next); };
     const open = async (target: string) => {
         setOpenError("");
-        try { await io?.open(target); }
+        try {
+            const error = await host.openPath(target);
+            if (error) throw new Error(error);
+        }
         catch (reason) { setOpenError(reason instanceof Error ? reason.message : String(reason)); }
     };
-    if (!io) return <p>Local files unavailable. Host not connected.</p>;
     const folders = data?.entries.filter(entry => entry.directory).length ?? 0;
     const files = (data?.entries.length ?? 0) - folders;
     return <section className={`okf-file-explorer${mode === "card" ? " okf-file-compact" : ""}`} aria-label="Local file browser" aria-busy={loading}>

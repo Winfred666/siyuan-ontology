@@ -1,15 +1,16 @@
 import { useCallback, useState, type ComponentType } from "react";
 import { Handle, NodeResizer, Position, type Node, type NodeProps, type OnResizeEnd } from "@xyflow/react";
-import type { VaultNode, VaultNodeGeometry, WebViewProps } from "../../contracts/vault-graph";
+import type { BuiltinPrefabMetadata, VaultNode, VaultNodeGeometry, WebViewProps } from "../../contracts/vault-graph";
 import { Prefab, canOpenPrefabView, type PrefabActions } from "./prefab-registry";
 import { CardHeader } from "./card-header";
-import type { PrefabBindings } from "./prefab-io";
+import type { HostCapabilities } from "../../contracts/host-capabilities";
 
 export type CanvasCardNode = Node<{
     record: VaultNode;
     actions: PrefabActions;
     WebPortal: ComponentType<WebViewProps>;
-    bindings?: PrefabBindings;
+    host: HostCapabilities;
+    prefabs?: readonly BuiltinPrefabMetadata[];
     resize: (id: string, geometry: VaultNodeGeometry) => void;
 }, "canvas" | "frame">;
 
@@ -19,7 +20,7 @@ function CardHandles() {
             isConnectable={false} style={{ visibility: "hidden" }} />));
 }
 
-export function CanvasCard({ data: { record, actions, WebPortal, resize, bindings }, selected, dragging, type }: NodeProps<CanvasCardNode>) {
+export function CanvasCard({ data: { record, actions, WebPortal, resize, host, prefabs }, selected, dragging, type }: NodeProps<CanvasCardNode>) {
     const [resizing, setResizing] = useState(false);
     const startResize = useCallback(() => setResizing(true), []);
     const endResize = useCallback<OnResizeEnd>((_, geometry) => {
@@ -31,7 +32,7 @@ export function CanvasCard({ data: { record, actions, WebPortal, resize, binding
             onResizeStart={startResize} onResizeEnd={endResize} />
         <CardHandles />
         {type === "frame"
-            ? <CardHeader node={record} mode="card" actions={actions} view={canOpenPrefabView(record, bindings?.prefabs)} />
-            : <Prefab bindings={bindings} node={record} mode="card" actions={actions} WebPortal={WebPortal} interactive={selected && !dragging && !resizing} />}
+            ? <CardHeader node={record} mode="card" actions={actions} view={canOpenPrefabView(record, prefabs)} />
+            : <Prefab host={host} prefabs={prefabs} node={record} mode="card" actions={actions} WebPortal={WebPortal} interactive={selected && !dragging && !resizing} />}
     </div>;
 }

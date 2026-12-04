@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -46,4 +46,44 @@ test('view-only prefabs expose view expansion without document actions', () => {
   assert.equal((markup.match(/<button /g) ?? []).length, 1);
   assert.doesNotMatch(markup, /Open original document|Copy document link/);
   assert.match(markup, /title="Open in tab"/);
+});
+
+function frontendModule(path) {
+  const source = readFileSync(new URL(path, import.meta.url), 'utf8');
+  if (path.endsWith('.json')) return moduleUrl(`export default ${source}`);
+  return moduleUrl(transpile(path).replace(/import "[^"\n]+\.scss";/g, '').replace(/from "([^"\n]+)"/g, (statement, specifier) => {
+    if (!specifier.startsWith('.')) return `from ${JSON.stringify(import.meta.resolve(specifier))}`;
+    const target = new URL(specifier, new URL(path, import.meta.url));
+    const file = specifier.endsWith('.json') ? target : ['.ts', '.tsx'].map(ext => new URL(target.href + ext)).find(existsSync);
+    return `from ${JSON.stringify(frontendModule(file.href))}`;
+  }));
+}
+
+test('a newly registered prefab uses the same injected host in card and tab without adapter wiring', async t => {
+  const { Prefab, PrefabRegistry, canOpenPrefabView } = await import(frontendModule('./prefab-registry.tsx'));
+  const calls = [];
+  const results = [];
+  const host = Object.freeze({
+    async exec(cmd, args, opts) { calls.push(['exec', cmd, args, opts]); return { stdout: 'version', stderr: '', exitCode: 0 }; },
+    async readDir(path) { calls.push(['readDir', path]); return []; },
+    async openPath(path) { calls.push(['openPath', path]); return ''; },
+    async readDocument(id) { calls.push(['readDocument', id]); return 'document'; },
+  });
+  PrefabRegistry['host-probe'] = props => {
+    assert.equal(props.host, host);
+    results.push(props.host.exec('tool', ['--version'], { cwd: '/' }), props.host.readDir('/'),
+      props.host.openPath('/file'), props.host.readDocument(props.node.id));
+    return createElement('p', null, `${props.mode} host connected`);
+  };
+  t.after(() => { delete PrefabRegistry['host-probe']; });
+  const node = { id: 'probe', label: 'New prefab', nodeType: 'host-probe' };
+  assert.equal(canOpenPrefabView(node), true);
+  for (const mode of ['card', 'tab']) {
+    const markup = renderToStaticMarkup(createElement(Prefab, { node, mode, actions, host, WebPortal: () => null }));
+    assert.equal(markup, `<p>${mode} host connected</p>`);
+  }
+  assert.deepEqual(await Promise.all(results), Array(2).fill([{ stdout: 'version', stderr: '', exitCode: 0 }, [], '', 'document']).flat());
+  assert.deepEqual(calls, Array(2).fill([
+    ['exec', 'tool', ['--version'], { cwd: '/' }], ['readDir', '/'], ['openPath', '/file'], ['readDocument', 'probe'],
+  ]).flat());
 });

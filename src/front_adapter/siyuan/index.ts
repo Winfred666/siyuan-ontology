@@ -3,6 +3,7 @@ import { registerCanvasTab } from "./tab";
 import { registerDocumentMenu } from "./documents";
 import { createPrefabSettings } from "./prefab-settings";
 import { createNativeSettings } from "./settings";
+import { createHostCapabilities } from "./host-capabilities";
 
 export default class OntologyCanvasPlugin extends Plugin {
     private canvas?: ReturnType<typeof registerCanvasTab>;
@@ -11,11 +12,13 @@ export default class OntologyCanvasPlugin extends Plugin {
     private nativeSettings?: ReturnType<typeof createNativeSettings>;
 
     onload() {
+        const error = (message: string) => showMessage(message, 5000, "error");
+        const host = createHostCapabilities(this.name, error);
         this.prefabSettings = createPrefabSettings(this);
         this.nativeSettings = createNativeSettings(this.prefabSettings);
         this.setting = this.nativeSettings.setting;
-        this.canvas = registerCanvasTab(this, this.prefabSettings);
-        this.disposeMenu = registerDocumentMenu(this, () => showMessage("Could not complete document action.", 5000, "error"));
+        this.canvas = registerCanvasTab(this, this.prefabSettings, host);
+        this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));
     }
 
     onunload() {

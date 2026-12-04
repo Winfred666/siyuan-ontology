@@ -3,22 +3,22 @@ import {
     Background, BackgroundVariant, Controls,
     ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, type OnNodesChange,
 } from "@xyflow/react";
-import type { VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
+import type { BuiltinPrefabMetadata, VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
 import { nodeGeometry, projectGraph } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
 import { CanvasMiniMap } from "../fcomponent/canvas-minimap";
 import { FloatingEdge } from "../fcomponent/floating-edge";
 import { CanvasCard, type CanvasCardNode } from "../fcomponent/canvas-card";
-import type { PrefabBindings } from "../fcomponent/prefab-io";
+import type { HostProps } from "../../contracts/host-capabilities";
 import "../design_token/canvas.scss";
 
 const nodeTypes = { canvas: CanvasCard, frame: CanvasCard };
 const edgeTypes = { floating: FloatingEdge };
 const CELL = 20;
 
-export interface CanvasProps {
+export interface CanvasProps extends HostProps {
     graph: VaultGraphPort;
-    prefabBindings?: PrefabBindings;
+    prefabs?: readonly BuiltinPrefabMetadata[];
     WebPortal: ComponentType<WebViewProps>;
     // TODO: Promote this injected subscription signature to contracts with its owner.
     subscribeFocus?: (listener: (id: string) => void) => () => void;
@@ -31,7 +31,7 @@ export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSurface {...props} /></ReactFlowProvider>;
 }
 
-function CanvasSurface({ graph, WebPortal, prefabBindings, subscribeFocus, visible = true, resolveNodeIdFromText }: CanvasProps) {
+function CanvasSurface({ graph, WebPortal, host, prefabs, subscribeFocus, visible = true, resolveNodeIdFromText }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const [error, setError] = useState("");
@@ -77,7 +77,7 @@ function CanvasSurface({ graph, WebPortal, prefabBindings, subscribeFocus, visib
             const latest = ++request;
             try {
                 const projection = projectGraph(await graph.readGraph(), {
-                    actions: graph, WebPortal, bindings: prefabBindings, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
+                    actions: graph, WebPortal, host, prefabs, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
                 });
                 if (!active || latest !== request) return;
                 const selected = new Set(currentNodes.current.filter(node => node.selected).map(node => node.id));
@@ -93,7 +93,7 @@ function CanvasSurface({ graph, WebPortal, prefabBindings, subscribeFocus, visib
         const unsubscribe = graph.subscribe(() => { void refresh(); });
         void refresh();
         return () => { active = false; unsubscribe(); };
-    }, [graph, WebPortal, prefabBindings, saveGeometry]);
+    }, [graph, WebPortal, host, prefabs, saveGeometry]);
 
     const onNodesChange: OnNodesChange<CanvasCardNode> = changes => {
         const next = changes.applyTo(currentNodes.current);
