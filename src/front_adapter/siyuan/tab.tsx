@@ -72,10 +72,19 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings) {
         catch { if (active) showMessage("Could not open canvas.", 5000, "error"); }
     };
     const topBar = plugin.addTopBar({ icon: "iconGraph", title: "Open OKF Canvas", position: "right", callback: () => { void open(); } });
+    const dock = plugin.addDock({
+        config: { position: "LeftTop", size: { width: 240, height: 0 }, icon: "iconGraph", title: "OKF Canvas" },
+        type: TAB_TYPE, data: {},
+        init() {
+            this.element.innerHTML = '<button class="b3-button" type="button">Open OKF Canvas</button>';
+            this.element.querySelector("button")?.addEventListener("click", () => { void open(); });
+        },
+    });
     return { open, dispose() {
         active = false;
         cards.dispose();
         topBar.remove();
+        plugin.removeDock(dock.id);
         for (const element of roots.keys()) destroy(element);
     } };
 }
