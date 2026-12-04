@@ -55,9 +55,11 @@
     "vite-plugin-zip-pack": "^1.2.4"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@xyflow/react": "13.0.2",
     "lucide-react": "^1.87.0",
     "react": "19.3.1",
+    "react-arborist": "5.0.0",
     "react-dom": "19.3.1"
   }
 }
