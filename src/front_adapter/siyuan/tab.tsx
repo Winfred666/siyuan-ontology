@@ -8,6 +8,7 @@ import { WebPortal } from "./web-portal";
 import { registerCardTab } from "./card-tab";
 import { usePrefabs, type PrefabSettings } from "./settings";
 import { resolveNodeIdFromText } from "./resolve-node-id";
+import { revealDocument } from "./document-navigation";
 
 const TAB_TYPE = "okf_canvas";
 const GRAPH_ID = "graph_base";
@@ -22,6 +23,11 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings, host
     const roots = new Map<Element, { root: Root; observer: MutationObserver }>();
     const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
     const cards = registerCardTab(plugin, graph, settings, host);
+    const revealNode = (id: string) => {
+        void revealDocument(id, () => active).catch(() => {
+            if (active) showMessage("Could not reveal document in the file explorer.", 5000, "error");
+        });
+    };
     const subscribeFocus = (listener: (id: string) => void) => {
         const activated = ({ detail }: CustomEvent<IEventBusMap["switch-protyle"]>) => {
             // TODO: Expose the extracted document ID through the future shared focus contract.
@@ -52,7 +58,8 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings, host
             container.className = "okf-root okf-canvas-tab";
             this.element.append(container);
             const root = createRoot(container);
-            const render = () => root.render(<NativeCanvas host={host} settings={settings} graph={graph} WebPortal={WebPortal} subscribeFocus={subscribeFocus}
+            const render = () => root.render(<NativeCanvas host={host} settings={settings} graph={graph} WebPortal={WebPortal}
+                subscribeFocus={subscribeFocus} revealNode={revealNode}
                 visible={this.tab.headElement.classList.contains("item--focus")}
                 resolveNodeIdFromText={resolveNodeIdFromText} />);
             const observer = new MutationObserver(render);

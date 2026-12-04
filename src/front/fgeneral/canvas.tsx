@@ -22,6 +22,7 @@ export interface CanvasProps extends HostProps {
     WebPortal: ComponentType<WebViewProps>;
     // TODO: Promote this injected subscription signature to contracts with its owner.
     subscribeFocus?: (listener: (id: string) => void) => () => void;
+    revealNode?: (id: string) => void;
     /** Hidden notifications are ignored, not replayed on becoming visible. */
     visible?: boolean;
     resolveNodeIdFromText?: ResolveNodeIdFromText;
@@ -31,7 +32,7 @@ export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSurface {...props} /></ReactFlowProvider>;
 }
 
-function CanvasSurface({ graph, WebPortal, host, prefabs, subscribeFocus, visible = true, resolveNodeIdFromText }: CanvasProps) {
+function CanvasSurface({ graph, WebPortal, host, prefabs, subscribeFocus, revealNode, visible = true, resolveNodeIdFromText }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const [error, setError] = useState("");
@@ -106,6 +107,11 @@ function CanvasSurface({ graph, WebPortal, host, prefabs, subscribeFocus, visibl
         <div className="okf-canvas-surface" ref={canvasRef}>
             <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
                 fitView minZoom={0.01}
+                onNodeClick={(event, node) => {
+                    if (!visible || node.data.record.hasDocument === false ||
+                        (event.target as Element).closest("button, a, input, textarea, select, [contenteditable=true], .nodrag")) return;
+                    revealNode?.(node.id);
+                }}
                 onNodeDragStop={(_, node, moved) => saveGeometry(nodeGeometry(currentNodes.current,
                     new Set([node.id, ...moved.map(item => item.id)])))}
                 onSelectionDragStop={(_, moved) => saveGeometry(nodeGeometry(currentNodes.current,
