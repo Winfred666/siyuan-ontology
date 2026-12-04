@@ -21,6 +21,21 @@ export default [{
             },
           },
         },
+        'no-comments': {
+          meta: {
+            schema: [],
+            messages: { forbidden: 'Contracts must be comment-free exported types/interfaces. Keep the protocol minimal and self-explanatory.' },
+          },
+          create(context) {
+            return {
+              Program() {
+                for (const comment of context.sourceCode.getAllComments()) {
+                  context.report({ loc: comment.loc, messageId: 'forbidden' });
+                }
+              },
+            };
+          },
+        },
         'line-comments': {
           meta: {
             type: 'suggestion',
@@ -82,5 +97,24 @@ export default [{
     'no-restricted-imports': ['error', { patterns: ['siyuan', 'siyuan/*', '**/front_adapter/**', '**/back_adapter/**'] }],
     'no-restricted-globals': ['error', { name: 'fetch', message: 'Consume an injected semantic port.' }],
     'no-restricted-properties': ['error', { object: 'window', property: 'siyuan', message: 'Keep host access in the SiYuan adapters.' }],
+  },
+}, {
+  files: ['src/contracts/**/*.*'],
+  languageOptions: { parser: tseslint.parser },
+  rules: {
+    'local/line-comments': 'off',
+    'local/no-comments': 'error',
+    'local/max-lines': 'off',
+    'max-lines': ['error', { max: 60, skipBlankLines: true }],
+    'no-restricted-syntax': ['error', {
+      selector: 'Program > :not(ImportDeclaration):not(ExportNamedDeclaration)',
+      message: 'Contracts contain only export type/interface declarations and type-only imports. Keep them minimal; no runtime code or custom framework.',
+    }, {
+      selector: "ImportDeclaration[importKind!='type']",
+      message: 'Use import type in contracts; runtime dependencies belong to consumers.',
+    }, {
+      selector: "ExportNamedDeclaration:not([declaration.type='TSTypeAliasDeclaration']):not([declaration.type='TSInterfaceDeclaration'])",
+      message: 'Only export type/interface declarations belong in contracts; no runtime values, enums, namespaces, classes or re-export wrappers.',
+    }],
   },
 }];

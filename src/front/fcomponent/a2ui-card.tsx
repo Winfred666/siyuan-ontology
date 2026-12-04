@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties, type ReactNode } from "react";
-import catalog from "../../contracts/a2ui-catalog.json";
+import catalog from "./a2ui-catalog.json";
 import type { A2UIValue } from "../../contracts/a2ui";
 import type { PrefabProps } from "./prefab-registry";
 import { CardHeader } from "./card-header";

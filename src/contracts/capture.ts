@@ -46,4 +46,3 @@ export interface CaptureBroadcast {
     openUi: boolean;
     result: CaptureResult;
 }
-

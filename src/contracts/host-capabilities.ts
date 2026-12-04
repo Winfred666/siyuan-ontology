@@ -15,7 +15,6 @@ export interface HostCapabilities {
     readonly readDocument: (id: string) => Promise<string | null>;
 }
 
-/** Shared host prop for prefabs, canvas and card tabs. */
 export interface HostProps {
     readonly host: HostCapabilities;
 }

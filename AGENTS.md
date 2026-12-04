@@ -16,6 +16,7 @@ Domain lint bans the case-insensitive text `siyuan` anywhere in `src/front/**`, 
 
 Run `pnpm test` and `pnpm build` before integration. Use focused checks while editing.
 ESLint limits executable lines to 300 per TS file, 400 per TSX file and 500 per test/MJS file.
+Contracts are the exception: at most 60 nonblank lines per file, no comments or lint directives, only exported types/interfaces and type-only imports. Keep the protocol boring and mainstream; no runtime values, custom framework or re-export wrappers.
 No inline lint overrides or TypeScript suppression comments. Line comments must be TODO follow-ups.
 Keep types strict. Reuse existing code and remove superseded paths instead of adding compatibility layers.
 Use scoped plugin CSS, never a global reset. Keep API credentials, logs and visual-review traces outside Git.

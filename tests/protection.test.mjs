@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ESLint } from 'eslint';
 
 const eslint = new ESLint();
-const lint = async code => (await eslint.lintText(code, { filePath: 'src/front/fgeneral/flow.ts' }))[0].messages;
+const lint = async (code, filePath = 'src/front/fgeneral/flow.ts') => (await eslint.lintText(code, { filePath }))[0].messages;
 
 test('OKF protections reject comments, suppression, unsafe types and native glue', async () => {
   const messages = await lint(`// explanation
@@ -28,4 +28,27 @@ test('file limit cannot be disabled inline; TODO follow-ups remain allowed', asy
 test('semantic consumers cannot import the nested SiYuan adapters', async () => {
   const messages = await lint("import { CaptureService } from '../../back_adapter/siyuan/capture-service'; void CaptureService;");
   assert.ok(messages.some(message => message.ruleId === 'no-restricted-imports'));
+});
+
+const lintContract = code => lint(code, 'src/contracts/a2ui.ts');
+
+test('contracts reject all comments and inline disables, but allow type-only declarations and imports', async () => {
+  assert.deepEqual(await lintContract('import type { HostCapabilities } from "./host-capabilities";\nexport type Host = HostCapabilities;\nexport interface Request { id: string; }'), []);
+  for (const comment of ['// TODO: follow up', '/* block */', '/** JSDoc */', '/* eslint-disable */', '// eslint-disable-next-line']) {
+    assert.ok((await lintContract(`${comment}\nexport type ID = string;`)).some(message => message.ruleId === 'local/no-comments'), comment);
+  }
+});
+
+test('contracts reject runtime declarations and wrappers, and enforce 60 nonblank lines', async () => {
+  for (const code of [
+    'export const value = 1;', 'const hidden = 1;', 'export enum Mode { On }', 'export namespace Scope {}',
+    'export class Service {}', 'export function run() {}', 'export default 1;', 'declare const value: string;',
+    'import { HostCapabilities } from "./host-capabilities";', 'export type { HostCapabilities } from "./host-capabilities";',
+    'interface Hidden { id: string; }',
+  ]) {
+    assert.ok((await lintContract(code)).some(message => message.ruleId === 'no-restricted-syntax'), code);
+  }
+  const lines = count => Array.from({ length: count }, (_, i) => `export type T${i} = string;`).join('\n\n');
+  assert.deepEqual(await lintContract(lines(60)), []);
+  assert.ok((await lintContract(lines(61))).some(message => message.ruleId === 'max-lines'));
 });
