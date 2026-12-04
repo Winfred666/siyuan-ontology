@@ -4,6 +4,7 @@ import { A2UICard } from "./a2ui-card";
 import { CardHeader } from "./card-header";
 import { GitCmsCard } from "./git-cms";
 import { FleetStatsCard } from "./fleet-stats";
+import { FileExplorerCard } from "./file-explorer";
 import { DEFAULT_BUILTIN_PREFABS } from "./prefab-manager";
 import type { PrefabBindings } from "./prefab-io";
 import "./prefabs.scss";
@@ -28,13 +29,14 @@ function BuiltinCard({ node, mode, actions, bindings }: PrefabProps) {
         <CardHeader node={node} mode={mode} actions={actions} view />
         <div className={`okf-builtin-body${mode === "tab" ? " nodrag nopan nowheel" : ""}`}>
             {node.nodeType === "git_cms" ? <GitCmsCard nodeId={node.id} mode={mode} io={bindings?.git} />
-                : <FleetStatsCard nodeId={node.id} mode={mode} io={bindings?.fleet} />}
+                : node.nodeType === "file_explorer" ? <FileExplorerCard mode={mode} io={bindings?.files} />
+                    : <FleetStatsCard nodeId={node.id} mode={mode} io={bindings?.fleet} />}
         </div>
     </div>;
 }
 
 export const PrefabRegistry: Readonly<Record<string, ComponentType<PrefabProps>>> = {
-    a2ui: A2UICard, git_cms: BuiltinCard, fleet_stats: BuiltinCard,
+    a2ui: A2UICard, git_cms: BuiltinCard, fleet_stats: BuiltinCard, file_explorer: BuiltinCard,
 };
 
 function prefabType(node: VaultNode, prefabs: readonly BuiltinPrefabMetadata[]): string {

@@ -5,12 +5,13 @@ import { PrefabManager } from "../../front/fcomponent/prefab-manager";
 import type { createPrefabSettings } from "./prefab-settings";
 import { gitCmsIO } from "./git-cms";
 import { fleetStatsIO } from "./fleet-stats";
+import { fileExplorerIO } from "./file-explorer";
 
 export type PrefabSettings = ReturnType<typeof createPrefabSettings>;
 
 export function usePrefabBindings(settings: PrefabSettings) {
     const prefabs = usePrefabs(settings);
-    return useMemo(() => ({ prefabs, git: gitCmsIO, fleet: fleetStatsIO }), [prefabs]);
+    return useMemo(() => ({ prefabs, git: gitCmsIO, fleet: fleetStatsIO, files: fileExplorerIO }), [prefabs]);
 }
 
 export function usePrefabs(settings: PrefabSettings) {

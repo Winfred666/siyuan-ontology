@@ -6,6 +6,7 @@ export const DEFAULT_BUILTIN_PREFABS: readonly BuiltinPrefabMetadata[] = [
     { id: "document", label: "Document", required: true, enabled: true },
     { id: "git_cms", label: "Git CMS", required: false, enabled: true },
     { id: "fleet_stats", label: "Fleet statistics", required: false, enabled: true },
+    { id: "file_explorer", label: "File explorer", required: false, enabled: true },
 ];
 
 export interface PrefabManagerProps {

@@ -1,0 +1,8 @@
+.okf-root .okf-file-explorer {
+    .okf-file-path { overflow-wrap: anywhere; margin: 4px 0; }
+    .okf-file-entries { list-style: none; padding: 0; margin: 8px 0; }
+    .okf-file-entries li { display: flex; align-items: baseline; gap: 8px; margin: 4px 0; }
+    .okf-file-entries li > :last-child { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+    .okf-file-entries button { flex: 1; }
+    &.okf-file-compact .okf-file-path, &.okf-file-compact li > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

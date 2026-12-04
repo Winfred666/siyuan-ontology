@@ -41,8 +41,26 @@ export interface FleetStatsIO {
     read(nodeId: string, signal: AbortSignal): Promise<FleetSnapshot>;
 }
 
+export interface FileEntry {
+    name: string;
+    path: string;
+    directory: boolean;
+}
+
+export interface FileListing {
+    path: string;
+    parentPath: string;
+    entries: readonly FileEntry[];
+}
+
+export interface FileExplorerIO {
+    read(path: string, signal: AbortSignal): Promise<FileListing>;
+    open(path: string): Promise<void>;
+}
+
 export interface PrefabBindings {
     prefabs?: readonly BuiltinPrefabMetadata[];
     git?: GitCmsIO;
     fleet?: FleetStatsIO;
+    files?: FileExplorerIO;
 }
