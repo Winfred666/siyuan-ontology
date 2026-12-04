@@ -1,4 +1,5 @@
 import type * as kernel from "siyuan/kernel";
+import { CommandConfiguration } from "./command-config";
 import type {
     CaptureBroadcast,
     CaptureRecord,
@@ -23,10 +24,15 @@ export class CaptureService {
     private stopped = false;
     private readonly boundMethods: string[] = [];
 
-    constructor(private readonly api: kernel.ISiyuan) {}
+    private readonly commands: CommandConfiguration;
+
+    constructor(private readonly api: kernel.ISiyuan) {
+        this.commands = new CommandConfiguration(api);
+    }
 
     async start(): Promise<void> {
         this.stopped = false;
+        await this.commands.load();
         this.config = await this.readJson(CONFIG_FILE, this.config);
         this.recentCaptures = await this.readJson(HISTORY_FILE, []);
         if (this.stopped) return;
@@ -64,6 +70,12 @@ export class CaptureService {
         const { path } = request.context;
 
         try {
+            if (path === "/command/config" && method === "GET") {
+                return jsonResponse(200, this.commands.snapshot());
+            }
+            if (path === "/command/config" && method === "PUT") {
+                return jsonResponse(200, await this.commands.update(await readJsonBody(request)));
+            }
             if (method === "GET" && path === "/status") {
                 return jsonResponse(200, this.snapshot());
             }

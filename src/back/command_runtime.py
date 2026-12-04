@@ -1,0 +1,48 @@
+"""OKF command endpoint for an externally supervised process runtime."""
+import subprocess
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Request
+from starlette.exceptions import HTTPException
+from starlette.middleware.cors import CORSMiddleware
+from starlette.responses import JSONResponse
+
+from . import commands
+from .command_stream import CommandResponse
+
+app = FastAPI(redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_methods=['POST'], allow_headers=['Content-Type'])
+
+
+async def read_json(request: Request):
+    data = await request.json()
+    if not isinstance(data, dict):
+        raise TypeError('expected JSON object')
+    return data
+
+
+@app.post('/exec')
+def execute(data: Annotated[dict, Depends(read_json)]):
+    if data.get('stream') is True:
+        return CommandResponse(data)
+    return JSONResponse(commands.execute(data), headers={'Cache-Control': 'no-store'})
+
+
+async def error_response(request: Request, error: Exception):
+    if isinstance(error, HTTPException):
+        status, message = error.status_code, error.detail
+        if status in (404, 405):
+            status, message = 404, 'unknown route'
+    else:
+        status, message = next((code, message or str(error)) for kind, code, message in failures
+                               if isinstance(error, kind))
+    return JSONResponse({'error': message}, status_code=status, headers={'Cache-Control': 'no-store'})
+
+
+failures = [(commands.TransportUnavailable, 501, None),
+            (FileNotFoundError, 404, 'file not found'),
+            (subprocess.TimeoutExpired, 504, 'command exceeded 60 seconds'),
+            (ValueError, 400, None), (TypeError, 400, None), (RuntimeError, 400, None),
+            (OSError, 503, 'command unavailable'), (subprocess.SubprocessError, 503, 'command unavailable')]
+for kind in [HTTPException, *(entry[0] for entry in failures)]:
+    app.add_exception_handler(kind, error_response)
