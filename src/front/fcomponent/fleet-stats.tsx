@@ -6,6 +6,21 @@ import type { HostProps } from "../../contracts/host-capabilities";
 import { readFleet, type FleetPanel } from "./fleet-stats-model";
 import { usePrefabRead } from "./use-prefab-read";
 
+function FleetSummary({ panels }: { panels: readonly FleetPanel[] }) {
+    const metrics = [
+        { label: "Memory", short: "M", panel: panels.find(panel => panel.title === "RAM") },
+        { label: "Disk", short: "D", panel: panels.find(panel => panel.title === "/") },
+        { label: "GPU", short: "G", panel: panels.find(panel => panel.title.startsWith("GPU ")) },
+        { label: "CPU", short: "C", panel: panels.find(panel => panel.title === "CPU") },
+    ];
+    return <div className="okf-fleet-summary">{metrics.map(({ label, short, panel }) => {
+        const value = panel?.value ?? "Unavailable";
+        return <span key={label} className="okf-fleet-reading" role="group" aria-label={`${label}: ${value}`} title={`${label}: ${value}`}>
+            <span>{short}</span><span>{value === "Unavailable" ? "N/A" : value}</span>
+        </span>;
+    })}</div>;
+}
+
 function FleetMetric({ panel, history }: { panel: FleetPanel; history: boolean }) {
     const points = panel.values?.map((value, index) => value === null || !Number.isFinite(value) ? undefined : {
         x: panel.values!.length === 1 ? 50 : index * 100 / (panel.values!.length - 1),
@@ -36,11 +51,11 @@ export function FleetStatsCard({ nodeId, mode, host }: HostProps & { nodeId: str
         </div>}
         {loading && <p role="status">Loading fleet statistics...</p>}
         {error && <p role="alert">{error}</p>}
-        {data && <>
+        {data && (mode === "card" ? <FleetSummary panels={data.panels} /> : <>
             <p className="okf-prefab-summary"><strong>{data.machine}</strong><span role="status">{data.status}</span></p>
             {mode === "tab" && data.detail && <p>{data.detail}</p>}
             <div className="okf-fleet-panels">{data.panels.map(panel => <FleetMetric key={panel.title} panel={panel} history={mode === "tab" && history} />)}</div>
             {!data.panels.length && <p>No metrics available.</p>}
-        </>}
+        </>)}
     </section>;
 }

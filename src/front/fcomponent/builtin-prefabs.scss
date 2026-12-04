@@ -15,8 +15,14 @@
     .okf-git-files small { opacity: .7; }
     .okf-git-diff pre { overflow: auto; padding: 8px; border: 1px solid var(--canvas-border); white-space: pre; }
     .okf-fleet-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
-    .okf-fleet-compact .okf-fleet-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-    .okf-fleet-compact .okf-fleet-metric { padding: 4px; }
+    .okf-fleet-card { gap: 0; }
+    .okf-fleet-card > .okf-card-header { flex-basis: 28px; gap: 4px; padding: 2px 4px; }
+    .okf-fleet-card > .okf-builtin-body { padding: 4px; overflow: hidden; }
+    .okf-fleet-compact { height: 100%; }
+    .okf-fleet-card > .okf-card-header strong { font-weight: 400; }
+    .okf-fleet-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; align-content: center; height: 100%; font-size: 11px; font-weight: 400; line-height: 16px; font-variant-numeric: tabular-nums; }
+    .okf-fleet-reading { display: grid; grid-template-columns: 1ch minmax(0, 1fr); column-gap: 4px; align-items: baseline; min-width: 0; white-space: nowrap; }
+    .okf-fleet-reading > :last-child { text-align: right; }
     .okf-fleet-metric { border: 1px solid var(--canvas-border); border-radius: 4px; padding: 8px; min-width: 0; }
     .okf-fleet-metric p { font-size: 12px; }
     .okf-fleet-metric svg { display: block; width: 100%; height: 64px; color: var(--canvas-primary); }

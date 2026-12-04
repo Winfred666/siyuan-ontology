@@ -36,7 +36,7 @@ function DefaultVaultCard({ node, mode, actions, DocumentEditor, interactive = t
 }
 
 function BuiltinCard({ node, mode, actions, host }: PrefabProps) {
-    return <div className="okf-builtin-card">
+    return <div className={`okf-builtin-card${node.nodeType === "fleet_stats" && mode === "card" ? " okf-fleet-card" : ""}`}>
         <CardHeader node={node} mode={mode} actions={actions} view />
         <div className={`okf-builtin-body${mode === "tab" ? " nodrag nopan nowheel" : ""}`}>
             {node.nodeType === "git_cms" ? <GitCmsCard nodeId={node.id} mode={mode} host={host} />
