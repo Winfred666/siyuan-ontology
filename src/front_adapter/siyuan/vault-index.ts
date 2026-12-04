@@ -34,10 +34,13 @@ async function query<T>(stmt: string): Promise<T[]> {
 }
 
 export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: VaultEdge[] }> {
-    const [documents, references, codes] = await Promise.all([
+    const [documents, references, codes, markdownLinks] = await Promise.all([
         query<DocumentRow>("SELECT id, content, box, path FROM blocks WHERE type = 'd' ORDER BY box, path LIMIT -1"),
         query<ReferenceRow>("SELECT DISTINCT root_id AS source, def_block_root_id AS target FROM refs LIMIT -1"),
         query<CodeRow>("SELECT c.id, c.root_id, c.content, c.markdown FROM blocks c JOIN blocks d ON d.id = c.root_id WHERE c.type = 'c' AND d.type = 'd' AND d.content LIKE '%.a2ui' LIMIT -1"),
+        query<ReferenceRow>(`SELECT DISTINCT s.root_id AS source, b.root_id AS target FROM spans s
+            JOIN blocks b ON b.id = substr(s.markdown, instr(s.markdown, '](siyuan://blocks/') + length('](siyuan://blocks/'), 22)
+            WHERE instr(' ' || s.type || ' ', ' a ') > 0 AND instr(s.markdown, '](siyuan://blocks/') > 0 LIMIT -1`),
     ]);
     const ids = new Set(documents.map(doc => doc.id));
     const paths = new Map(documents.map(doc => [doc.box + doc.path, doc.id]));
@@ -56,6 +59,6 @@ export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: Vau
         return { id: doc.id, label: doc.content, parentId, nodeType: await readNodeType(doc.id),
             prefab: payloads.has(doc.id) ? { type: "a2ui", payload: payloads.get(doc.id)! } : undefined };
     }));
-    for (const ref of references) add("reference", ref.source, ref.target);
+    for (const ref of [...references, ...markdownLinks]) add("reference", ref.source, ref.target);
     return { nodes, edges: [...edges.values()] };
 }

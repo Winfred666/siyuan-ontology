@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import ts from 'typescript';
 
@@ -27,6 +28,7 @@ test('projection combines native custom-type with the first native-order A2UI pa
     if (route === '/api/attr/getBlockAttrs') result = body.id === 'doc' ? { 'custom-type': 'project' } : {};
     else if (route === '/api/block/getBlockIndex') result = { later: 4, first: 2 }[body.id];
     else if (body.stmt.includes('FROM refs')) result = [{ source: 'doc', target: 'ordinary' }];
+    else if (body.stmt.includes('FROM spans')) result = [];
     else if (body.stmt.includes('c.type')) result = [block('later', 'json', 'later payload'), block('ignored', 'text', 'ignored'), block('first', 'jsonl', first)];
     else result = documents;
     return Response.json({ code: 0, data: result });
@@ -42,6 +44,44 @@ test('projection combines native custom-type with the first native-order A2UI pa
   assert.ok(calls.every(call => !call.body.stmt?.includes('attributes')));
   first = 'saved new raw payload';
   assert.equal((await readVaultIndex()).nodes.find(node => node.id === 'doc').prefab.payload, first);
+});
+
+test('native Markdown links resolve block endpoints to documents and share reference deduplication', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(`CREATE TABLE blocks (id TEXT, root_id TEXT, type TEXT, content TEXT, box TEXT, path TEXT, markdown TEXT);
+    CREATE TABLE refs (root_id TEXT, def_block_root_id TEXT);
+    CREATE TABLE spans (block_id TEXT, root_id TEXT, type TEXT, markdown TEXT);`);
+  const [frame, left, right, outside, leftBlock, rightBlock] = ['aaaaaaa', 'bbbbbbb', 'ccccccc', 'ddddddd', 'eeeeeee', 'fffffff']
+    .map(suffix => `20261205000000-${suffix}`);
+  const insertBlock = db.prepare('INSERT INTO blocks VALUES (?, ?, ?, ?, ?, ?, ?)');
+  for (const [id, path] of [[frame, `/${frame}.sy`], [left, `/${frame}/${left}.sy`],
+    [right, `/${frame}/${right}.sy`], [outside, `/${outside}.sy`]]) {
+    insertBlock.run(id, id, 'd', id, 'box', path, '');
+  }
+  for (const [id, root] of [[leftBlock, left], [rightBlock, right]]) insertBlock.run(id, root, 'p', '', 'box', '', '');
+  db.prepare('INSERT INTO refs VALUES (?, ?)').run(left, right);
+  const insertSpan = db.prepare('INSERT INTO spans VALUES (?, ?, ?, ?)');
+  for (const [block, root, target] of [[leftBlock, left, rightBlock], [leftBlock, left, right],
+    [rightBlock, right, leftBlock], [outside, outside, rightBlock], [frame, frame, right]]) {
+    insertSpan.run(block, root, 'textmark a', `[native](siyuan://blocks/${target})`);
+  }
+  insertSpan.run(leftBlock, left, 'textmark a strong', `[bold](siyuan://blocks/${outside})`);
+  insertSpan.run(leftBlock, left, 'textmark a', '[external](https://example.org/)');
+  insertSpan.run(leftBlock, left, 'textmark code', `[example](siyuan://blocks/${frame})`);
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (route, options) => {
+    calls.push(route);
+    const body = JSON.parse(options.body);
+    return Response.json({ code: 0, data: route === '/api/query/sql' ? db.prepare(body.stmt).all() : {} });
+  });
+  const graph = await readVaultIndex();
+  assert.deepEqual(graph.edges.filter(edge => edge.id.startsWith('reference:')).map(edge => [edge.source, edge.target]).sort(),
+    [[left, right], [right, left], [outside, right], [frame, right], [left, outside]].sort());
+  assert.deepEqual(graph.edges.filter(edge => edge.id.startsWith('hierarchy:')).map(edge => [edge.source, edge.target]).sort(),
+    [[frame, left], [frame, right]].sort());
+  assert.equal(graph.edges.filter(edge => edge.source === left && edge.target === right).length, 1);
+  assert.ok(calls.every(route => route === '/api/query/sql' || route === '/api/attr/getBlockAttrs'));
 });
 
 test('failed native reads do not silently replace a prefab with empty content', async t => {
