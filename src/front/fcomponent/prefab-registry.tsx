@@ -1,6 +1,7 @@
 import { type ComponentType } from "react";
 import type { BuiltinPrefabMetadata, PrefabRenderMode, VaultGraphPort, VaultNode, WebViewProps } from "../../contracts/vault-graph";
-import { A2UICard } from "./a2ui-card";
+import { A2UIAuthor } from "./a2ui-author";
+import type { A2UIAuthoring } from "./a2ui-draft";
 import { CardHeader } from "./card-header";
 import { GitCmsCard } from "./git-cms";
 import { FleetStatsCard } from "./fleet-stats";
@@ -9,7 +10,10 @@ import { DEFAULT_BUILTIN_PREFABS } from "./prefab-manager";
 import type { HostProps } from "../../contracts/host-capabilities";
 import "./prefabs.scss";
 
-export type PrefabActions = Pick<VaultGraphPort, "openNode" | "openInTab" | "copyNodeUri">;
+export type PrefabActions = Pick<VaultGraphPort, "openNode" | "openInTab" | "copyNodeUri"> & {
+    a2ui?: A2UIAuthoring;
+    finishDraft?: (draftId: string, savedId: string) => Promise<void>;
+};
 
 export interface DocumentEditorProps {
     nodeId: string;
@@ -47,7 +51,7 @@ function BuiltinCard({ node, mode, actions, host }: PrefabProps) {
 }
 
 export const PrefabRegistry: Record<string, ComponentType<PrefabProps>> = {
-    a2ui: A2UICard, git_cms: BuiltinCard, fleet_stats: BuiltinCard, file_explorer: BuiltinCard,
+    a2ui: A2UIAuthor, git_cms: BuiltinCard, fleet_stats: BuiltinCard, file_explorer: BuiltinCard,
 };
 
 function prefabType(node: VaultNode, prefabs: readonly BuiltinPrefabMetadata[]): string {

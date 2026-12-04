@@ -2,6 +2,8 @@ import { openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 import type { VaultGeometry, VaultGraphPort } from "../../contracts/vault-graph";
 import { copyNodeUri } from "./documents";
 import { readVaultIndex } from "./vault-index";
+import { createA2UIAuthoring } from "./a2ui-save";
+import type { A2UIAuthoring } from "../../front/fcomponent/a2ui-draft";
 
 const GEOMETRY_KEY = "graph_base";
 
@@ -17,9 +19,10 @@ function geometryOnly(value: unknown): VaultGeometry {
     }));
 }
 
-export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["openInTab"], isActive = () => true): VaultGraphPort {
+export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["openInTab"], isActive = () => true): VaultGraphPort & { a2ui: A2UIAuthoring } {
     const loaded = plugin.loadData(GEOMETRY_KEY).then((value: unknown) => geometryOnly(value));
     return {
+        a2ui: createA2UIAuthoring(),
         async readGraph() {
             const [graph, geometry] = await Promise.all([readVaultIndex(), loaded]);
             return { ...graph, geometry };

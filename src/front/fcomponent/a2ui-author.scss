@@ -1,0 +1,23 @@
+.okf-root .okf-a2ui-author {
+    display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0;
+    color: var(--canvas-foreground); background: var(--canvas-surface);
+    .okf-a2ui-toolbar {
+        display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 0;
+        button, select { color: inherit; background: var(--canvas-background); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); padding: 3px 6px; font: inherit; }
+        button[aria-pressed="true"] { border-color: var(--canvas-primary); }
+        button:disabled { opacity: .5; }
+        span { flex: 1; font-size: 12px; }
+    }
+    .okf-a2ui-author-error { color: var(--canvas-error); padding: 6px; overflow: auto; }
+    textarea.okf-a2ui-code { flex: 1; min-height: 60px; width: 100%; resize: none; box-sizing: border-box; border: 1px solid var(--canvas-border); color: inherit; background: var(--canvas-background); font-family: monospace; padding: 8px; outline: revert; }
+    .okf-a2ui-preview { flex: 1; overflow: auto; min-height: 0; }
+    .okf-a2ui-preview .okf-card-header { display: none; }
+}
+.okf-root .okf-canvas-context-menu {
+    position: fixed; inset: auto; margin: 0; padding: 4px; z-index: 1000;
+    border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius);
+    color: var(--canvas-foreground); background: var(--canvas-surface);
+    max-width: 100vw; max-height: 100vh; overflow: auto;
+    button { color: inherit; background: transparent; border: 0; padding: 8px; cursor: pointer; font: inherit; }
+    button:hover, button:focus-visible { background: var(--canvas-background); }
+}

@@ -52,7 +52,7 @@ test('view-only prefabs expose view expansion without document actions', () => {
 function frontendModule(path) {
   const source = readFileSync(new URL(path, import.meta.url), 'utf8');
   if (path.endsWith('.json')) return moduleUrl(`export default ${source}`);
-  return moduleUrl(transpile(path).replace(/import "[^"\n]+\.scss";/g, '').replace(/from "([^"\n]+)"/g, (statement, specifier) => {
+  return moduleUrl(transpile(path).replace(/import ["']([^"'\n]+)\.scss["'];/g, '').replace(/from ["']([^"\'\n]+)["']/g, (statement, specifier) => {
     if (!specifier.startsWith('.')) return `from ${JSON.stringify(import.meta.resolve(specifier))}`;
     const target = new URL(specifier, new URL(path, import.meta.url));
     const file = specifier.endsWith('.json') ? target : ['.ts', '.tsx'].map(ext => new URL(target.href + ext)).find(existsSync);
