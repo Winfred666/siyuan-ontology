@@ -27,6 +27,7 @@ test('projection combines native custom-type with the first native-order A2UI pa
     if (route === '/api/attr/getBlockAttrs') result = body.id === 'doc' ? { 'custom-type': 'project' } : {};
     else if (route === '/api/block/getBlockIndex') result = { later: 4, first: 2 }[body.id];
     else if (body.stmt.includes('FROM refs')) result = [{ source: 'doc', target: 'ordinary' }];
+    else if (body.stmt.includes('FROM spans')) result = [];
     else if (body.stmt.includes('c.type')) result = [block('later', 'json', 'later payload'), block('ignored', 'text', 'ignored'), block('first', 'jsonl', first)];
     else result = documents;
     return Response.json({ code: 0, data: result });
@@ -42,6 +43,32 @@ test('projection combines native custom-type with the first native-order A2UI pa
   assert.ok(calls.every(call => !call.body.stmt?.includes('attributes')));
   first = 'saved new raw payload';
   assert.equal((await readVaultIndex()).nodes.find(node => node.id === 'doc').prefab.payload, first);
+});
+
+test('native Markdown links resolve block targets to documents, deduplicate refs and follow edits', async t => {
+  const target = '20261203042339-qq2264v';
+  let links = [
+    { source: 'doc', markdown: `[Ordinary](siyuan://blocks/${target}?focus=1)` },
+    { source: 'doc', markdown: `[Again](<siyuan://blocks/${target}> "title")` },
+    { source: 'empty', markdown: `[Ordinary](siyuan://blocks/${target})` },
+    { source: 'parent', markdown: `[siyuan://blocks/${target}](https://example.com)` },
+  ];
+  t.mock.method(globalThis, 'fetch', async (route, options) => {
+    const { stmt } = JSON.parse(options.body);
+    const data = route === '/api/attr/getBlockAttrs' ? {}
+      : stmt.includes('FROM spans') ? links
+        : stmt.includes('FROM refs') ? [{ source: 'doc', target: 'ordinary' }]
+          : stmt.includes('id IN') ? [{ id: target, root_id: 'ordinary' }]
+            : stmt.includes('c.type') ? [] : documents;
+    return Response.json({ code: 0, data });
+  });
+  const references = async () => (await readVaultIndex()).edges.filter(edge => edge.id.startsWith('reference:'));
+  assert.deepEqual(await references(), [
+    { id: 'reference:doc:ordinary', source: 'doc', target: 'ordinary' },
+    { id: 'reference:empty:ordinary', source: 'empty', target: 'ordinary' },
+  ]);
+  links = [];
+  assert.deepEqual(await references(), [{ id: 'reference:doc:ordinary', source: 'doc', target: 'ordinary' }]);
 });
 
 test('failed native reads do not silently replace a prefab with empty content', async t => {

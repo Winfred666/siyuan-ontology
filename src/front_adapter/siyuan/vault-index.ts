@@ -3,6 +3,7 @@ import { readNodeType } from "./node-type";
 
 interface DocumentRow { id: string; content: string; box: string; path: string }
 interface ReferenceRow { source: string; target: string }
+interface LinkRow { source: string; markdown: string }
 interface CodeRow { id: string; root_id: string; content: string; markdown: string }
 
 async function firstPayload(blocks: CodeRow[]): Promise<string> {
@@ -34,11 +35,20 @@ async function query<T>(stmt: string): Promise<T[]> {
 }
 
 export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: VaultEdge[] }> {
-    const [documents, references, codes] = await Promise.all([
+    const [documents, references, links, codes] = await Promise.all([
         query<DocumentRow>("SELECT id, content, box, path FROM blocks WHERE type = 'd' ORDER BY box, path LIMIT -1"),
         query<ReferenceRow>("SELECT DISTINCT root_id AS source, def_block_root_id AS target FROM refs LIMIT -1"),
+        query<LinkRow>("SELECT root_id AS source, markdown FROM spans WHERE INSTR(' ' || type || ' ', ' a ') > 0 LIMIT -1"),
         query<CodeRow>("SELECT c.id, c.root_id, c.content, c.markdown FROM blocks c JOIN blocks d ON d.id = c.root_id WHERE c.type = 'c' AND d.type = 'd' AND d.content LIKE '%.a2ui' LIMIT -1"),
     ]);
+    const nativeLinks = links.flatMap(link => {
+        const target = /\]\(\s*<?siyuan:\/\/blocks\/(\d{14}-[a-z0-9]{7})(?=[/?#>\s)])[^)]*\)$/i.exec(link.markdown)?.[1];
+        return target ? [{ source: link.source, target }] : [];
+    });
+    const targets = [...new Set(nativeLinks.map(link => link.target))];
+    const roots = new Map((targets.length ? await query<{ id: string; root_id: string }>(
+        `SELECT id, root_id FROM blocks WHERE id IN (${targets.map(id => `'${id}'`).join(",")}) LIMIT -1`,
+    ) : []).map(block => [block.id, block.root_id]));
     const ids = new Set(documents.map(doc => doc.id));
     const paths = new Map(documents.map(doc => [doc.box + doc.path, doc.id]));
     const payloads = new Map(await Promise.all(documents.filter(doc => doc.content.endsWith(".a2ui"))
@@ -57,5 +67,9 @@ export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: Vau
             prefab: payloads.has(doc.id) ? { type: "a2ui", payload: payloads.get(doc.id)! } : undefined };
     }));
     for (const ref of references) add("reference", ref.source, ref.target);
+    for (const link of nativeLinks) {
+        const target = roots.get(link.target);
+        if (target) add("reference", link.source, target);
+    }
     return { nodes, edges: [...edges.values()] };
 }
