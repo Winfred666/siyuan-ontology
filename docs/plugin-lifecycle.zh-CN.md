@@ -35,14 +35,3 @@
 ```
 
 被截断的只是等待。钩子里的同步代码会一直执行到返回，到期也打断不了。超时的钩子会继续跑，与剩下的步骤并行，所以 `onunload` 和 `uninstall` 可能面对只初始化了一半的状态。
-
-## 本模板的做法
-
-`src/front_adapter/siyuan/index.ts` 中：
-
-- `onload` 与 `onunload` 都等待内核 RPC 的 `bind` 与 `unbind` 调用。
-- `onLayoutReady` 等待设置加载完成，设置面板不会读到只加载了一半的配置。
-- 用户在设置对话框里确认时，配置才写入。
-- `onunload` 关闭 Svelte 对话框并移除 `eventBus` 监听。
-
-完整契约写在 `siyuan.d.ts` 的 `Plugin` 注释里。

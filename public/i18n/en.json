@@ -18,7 +18,7 @@
         "makesure": "Before using this template, please read the <a href=\"https://github.com/siyuan-note/plugin-sample\">offical sample</a>, make sure that you've known about the pipeline for plugin developing."
     },
     "hintTitle":"About",
-    "hintDesc":"<a href='https://github.com/siyuan-note/plugin-sample-vite-svelte'>plugin-sample-vite-svelte</a><br>@frostime<br>@88250<br>@zxkmm",
+    "hintDesc":"<a href='https://github.com/Winfred666/siyuan-ontology-canvas'>siyuan-ontology-canvas</a><br>@frostime<br>@88250<br>@zxkmm",
     "kernelCapture": {
         "menu": "Kernel Plugin Example: External Capture Service",
         "title": "External Capture Service",
@@ -30,7 +30,7 @@
         "kernelService": "Kernel service",
         "dailyNote": "Daily Note",
         "serviceLifetime": "The service does not belong to this panel",
-        "serviceLifetimeHelp": "The Kernel service starts with the SiYuan kernel. This Svelte panel connects later and can close without stopping the service.",
+        "serviceLifetimeHelp": "The Kernel service starts with the SiYuan kernel. This panel connects later and can close without stopping the service.",
         "kernelStarted": "Kernel service started",
         "panelOpened": "This panel opened",
         "targetNotebook": "Target notebook",

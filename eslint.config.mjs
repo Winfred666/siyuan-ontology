@@ -1,6 +1,5 @@
 import { builtinRules } from 'eslint/use-at-your-own-risk';
 import tseslint from 'typescript-eslint';
-import svelte from 'eslint-plugin-svelte';
 
 const maxLines = builtinRules.get('max-lines');
 const lineLimit = max => ['error', { max, skipBlankLines: true, skipComments: true }];
@@ -8,7 +7,7 @@ const scripts = '{js,cjs,mjs,jsx,ts,tsx,cts,mts}';
 
 export default [{
   ignores: ['.agents/', 'node_modules/', 'dist/', 'dev/', 'public/'],
-}, ...svelte.configs.base, {
+}, {
   linterOptions: { noInlineConfig: true },
   plugins: {
     local: {
@@ -47,10 +46,7 @@ export default [{
   files: ['**/*.{ts,tsx,cts,mts}'],
   languageOptions: { parser: tseslint.parser },
 }, {
-  files: ['**/*.svelte'],
-  languageOptions: { parserOptions: { parser: tseslint.parser, projectService: true, extraFileExtensions: ['.svelte'] } },
-}, {
-  files: ['**/*.ts', '**/*.svelte'],
+  files: ['**/*.ts'],
   rules: { 'local/max-lines': lineLimit(300) },
 }, {
   files: ['**/*.tsx'],
@@ -64,9 +60,9 @@ export default [{
   languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
   rules: { 'local/max-lines': lineLimit(500) },
 }, {
-  files: ['src/**/*.ts', 'src/**/*.tsx', 'src/**/*.svelte'],
+  files: ['src/**/*.ts', 'src/**/*.tsx'],
   languageOptions: {
-    parserOptions: { projectService: true, extraFileExtensions: ['.svelte'] },
+    parserOptions: { projectService: true },
   },
   plugins: { '@typescript-eslint': tseslint.plugin },
   rules: {
@@ -81,7 +77,7 @@ export default [{
     }],
   },
 }, {
-  files: ['src/front/**/*.{ts,tsx,svelte}', 'src/back/**/*.ts', 'src/contracts/**/*.ts'],
+  files: ['src/front/**/*.{ts,tsx}', 'src/back/**/*.ts', 'src/contracts/**/*.ts'],
   rules: {
     'no-restricted-imports': ['error', { patterns: ['siyuan', 'siyuan/*', '**/front_adapter/**', '**/back_adapter/**'] }],
     'no-restricted-globals': ['error', { name: 'fetch', message: 'Consume an injected semantic port.' }],

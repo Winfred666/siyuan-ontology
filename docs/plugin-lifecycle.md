@@ -41,15 +41,3 @@ ON disable, reload, or uninstall
 Only the waiting is capped. Synchronous code in a hook runs until it returns, and the
 deadline cannot interrupt it. A hook that timed out keeps running next to the remaining
 steps, so `onunload` and `uninstall` may start with state that is only half initialized.
-
-## What this template does
-
-In `src/front_adapter/siyuan/index.ts`:
-
-- `onload` and `onunload` await the kernel RPC `bind` and `unbind` calls.
-- `onLayoutReady` awaits the settings load, so the settings panel never reads a
-  half-loaded configuration.
-- Configuration is written only when the user confirms the settings dialog.
-- `onunload` closes the Svelte dialog and removes the `eventBus` listener.
-
-`siyuan.d.ts` documents the full contract next to the `Plugin` class.

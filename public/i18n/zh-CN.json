@@ -18,7 +18,7 @@
         "makesure": "使用这个模板之前，请阅读<a href=\"https://github.com/siyuan-note/plugin-sample\">官方教程</a>, 确保自己已经理解了插件的基本开发流程。"
     },
     "hintTitle": "关于",
-    "hintDesc": "<a href='https://github.com/siyuan-note/plugin-sample-vite-svelte'>🔗 plugin-sample-vite-svelte</a><br>💻 @frostime<br>💻 @88250<br>💻 @zxkmm",
+    "hintDesc": "<a href='https://github.com/Winfred666/siyuan-ontology-canvas'>🔗 siyuan-ontology-canvas</a><br>💻 @frostime<br>💻 @88250<br>💻 @zxkmm",
     "kernelCapture": {
         "menu": "Kernel Plugin 示例：外部摘录服务",
         "title": "外部摘录服务",
@@ -30,7 +30,7 @@
         "kernelService": "Kernel 服务",
         "dailyNote": "今天的日记",
         "serviceLifetime": "服务不属于这个面板",
-        "serviceLifetimeHelp": "Kernel 服务随思源 Kernel 启动。这个 Svelte 面板稍后才连接到服务；关闭面板不会停止服务。",
+        "serviceLifetimeHelp": "Kernel 服务随思源 Kernel 启动。这个面板稍后才连接到服务；关闭面板不会停止服务。",
         "kernelStarted": "Kernel 服务启动时间",
         "panelOpened": "本面板打开时间",
         "targetNotebook": "目标笔记本",

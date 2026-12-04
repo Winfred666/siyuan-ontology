@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "path";
 import { defineConfig, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
-import { svelte } from "@sveltejs/vite-plugin-svelte";
 import zipPack from "vite-plugin-zip-pack";
 import fg from "fast-glob";
 
@@ -71,8 +70,6 @@ export default defineConfig(buildTarget === "kernel" ? {
     },
 
     plugins: [
-        svelte(),
-
         vitePluginYamlI18n({
             inDir: "public/i18n",
             outDir: `${outputDir}/i18n`

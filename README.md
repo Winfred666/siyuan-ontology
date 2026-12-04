@@ -1,6 +1,6 @@
 # SiYuan ontology canvas
 
-A SiYuan plugin with an embedded React Flow canvas. Uses SiYuan's native tab and kernel plugin SDKs, built with Vite. Svelte 5 remains available for plugin UI.
+A SiYuan plugin with an embedded React Flow canvas. Uses SiYuan's native tab and kernel plugin SDKs, built with Vite.
 
 - [Native kernel plugin SDK](docs/kernel-plugin.md)
 - [Plugin lifecycle](docs/plugin-lifecycle.md)

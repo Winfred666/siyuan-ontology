@@ -1,7 +1,7 @@
 {
   "name": "plugin-sample-vite-svelte",
   "author": "frostime",
-  "url": "https://github.com/siyuan-note/plugin-sample-vite-svelte",
+  "url": "https://github.com/Winfred666/siyuan-ontology-canvas",
   "version": "0.5.1",
   "minAppVersion": "3.8.5",
   "kernels": [
@@ -32,12 +32,12 @@
     "desktop-window"
   ],
   "displayName": {
-    "default": "Plugin sample with vite and svelte",
-    "zh-CN": "插件样例 vite + svelte 版"
+    "default": "OKF Ontology Canvas",
+    "zh-CN": "OKF 本体画布"
   },
   "description": {
-    "default": "SiYuan plugin sample with vite and svelte",
-    "zh-CN": "使用 vite 和 svelte 开发的思源插件样例"
+    "default": "SiYuan ontology canvas built with React and Vite",
+    "zh-CN": "使用 React 和 Vite 开发的思源本体画布插件"
   },
   "readme": {
     "default": "README.md",
