@@ -10,11 +10,14 @@ function transpile(path) {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX },
   }).outputText.replaceAll('"react"', JSON.stringify(import.meta.resolve('react')))
     .replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')))
-    .replaceAll('"lucide-react"', JSON.stringify(import.meta.resolve('lucide-react')));
+    .replaceAll('"lucide-react"', JSON.stringify(import.meta.resolve('lucide-react')))
+    .replaceAll('"lucide-react/dynamic"', JSON.stringify(dynamicIcon));
 }
 const moduleUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
-const icon = moduleUrl(transpile('./document-icon.tsx'));
-const { CardHeader } = await import(moduleUrl(transpile('./card-header.tsx').replaceAll('"./document-icon"', JSON.stringify(icon))));
+const dynamicIcon = moduleUrl(`import { createElement } from ${JSON.stringify(import.meta.resolve('react'))};
+export { iconNames } from ${JSON.stringify(import.meta.resolve('lucide-react/dynamic'))};
+export const DynamicIcon = ({name, size, ...props}) => createElement('svg', {...props, 'data-icon': name, width: size});`);
+const { CardHeader } = await import(frontendModule('./card-header.tsx'));
 const actions = { openNode() {}, openInTab() {}, async copyNodeUri() {} };
 
 for (const mode of ['card', 'tab']) {
@@ -52,7 +55,7 @@ test('view-only prefabs expose view expansion without document actions', () => {
 function frontendModule(path) {
   const source = readFileSync(new URL(path, import.meta.url), 'utf8');
   if (path.endsWith('.json')) return moduleUrl(`export default ${source}`);
-  return moduleUrl(transpile(path).replace(/import "[^"\n]+\.scss";/g, '').replace(/from "([^"\n]+)"/g, (statement, specifier) => {
+  return moduleUrl(transpile(path).replace(/import (["'])[^"'\n]+\.scss\1;/g, '').replace(/from (["'])([^"'\n]+)\1/g, (statement, _quote, specifier) => {
     if (!specifier.startsWith('.')) return `from ${JSON.stringify(import.meta.resolve(specifier))}`;
     const target = new URL(specifier, new URL(path, import.meta.url));
     const file = specifier.endsWith('.json') ? target : ['.ts', '.tsx'].map(ext => new URL(target.href + ext)).find(existsSync);
@@ -109,4 +112,18 @@ test('generated A2UI and prefab models use the independent shared command action
     { runtime: 'configured-provider', cwd: '/repo', argv: ['git', '--literal-pathspecs', '-C', '/repo', 'status'] },
     { runtime: 'configured-provider', argv: ['fleet-stats', 'status', 'mac', '-n', '24'] },
   ]);
+});
+
+const svgPath = 'M12 2 22 20H2Z';
+test('WebView normal and compact faces use Link, two named overrides or standard SvgPath', () => {
+  for (const compact of [false, true]) for (const icon of [undefined, 'globe', 'book-open', { svgPath }]) {
+    const payload = [{ version: '1.0', createSurface: { surfaceId: 'web', catalogId: 'urn:okf:canvas:catalog:1',
+      components: [{ id: 'root', component: 'WebView', url: 'https://example.org', ...(icon === undefined ? {} : { icon }) }],
+    } }];
+    const markup = renderToStaticMarkup(createElement(CardHeader, {
+      node: { id: 'web', label: 'WebView', prefab: { type: 'a2ui', payload } }, mode: 'card', actions, compact,
+    }));
+    if (typeof icon === 'object') assert.ok(markup.includes(`viewBox="0 0 24 24" width="${compact ? 40 : 18}"`) && markup.includes(`<path d="${svgPath}"`));
+    else assert.match(markup, new RegExp(`data-icon="${icon ?? 'link'}" width="${compact ? 40 : 18}"`));
+  }
 });

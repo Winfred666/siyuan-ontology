@@ -12,6 +12,13 @@
                 },
                 "url": {
                     "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+                },
+                "icon": {
+                    "description": "A2UI Icon.name: a Lucide name or {svgPath}. Defaults to link.",
+                    "oneOf": [
+                        { "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString" },
+                        { "type": "object", "properties": { "svgPath": { "type": "string" } }, "required": ["svgPath"], "additionalProperties": false }
+                    ]
                 }
             },
             "required": [
