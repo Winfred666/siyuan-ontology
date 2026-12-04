@@ -30,20 +30,20 @@ export function resolveData(data: A2UIValue, path: string, scope = data): A2UIVa
     return path.startsWith("/") ? dataAt(data, path) : dataAt(scope, path ? "/" + path : "");
 }
 
-function updateAt(data: A2UIValue, keys: string[], value: A2UIValue): A2UIValue {
+function updateAt(data: A2UIValue, keys: string[], value: A2UIValue, deleteNull = true): A2UIValue {
     if (!keys.length) return structuredClone(value);
     const [key, ...rest] = keys;
     if (Array.isArray(data)) {
         const index = Number(key);
         if (!/^(0|[1-9]\d*)$/.test(key) || index > data.length) throw new Error(`Invalid array index: ${key}`);
         const next: A2UIValue[] = [...data as readonly A2UIValue[]];
-        if (!rest.length && value === null) next.splice(index, 1);
-        else next[index] = updateAt(next[index] ?? {}, rest, value);
+        if (!rest.length && value === null && deleteNull) next.splice(index, 1);
+        else next[index] = updateAt(next[index] ?? {}, rest, value, deleteNull);
         return next;
     }
     const next: Record<string, A2UIValue> = object(data) ? { ...data } as Record<string, A2UIValue> : {};
-    if (!rest.length && value === null) delete next[key];
-    else return { ...next, [key]: updateAt(owns(next, key) ? next[key] : {}, rest, value) };
+    if (!rest.length && value === null && deleteNull) delete next[key];
+    else return { ...next, [key]: updateAt(owns(next, key) ? next[key] : {}, rest, value, deleteNull) };
     return next;
 }
 
@@ -96,4 +96,68 @@ export function readA2UISurfaces(payload: A2UIPayload): A2UISurface[] {
     }
     if (!surfaces.size) throw new Error("No A2UI surfaces.");
     return [...surfaces.values()];
+}
+
+export function modelPath(path: string, scopePath = ""): string {
+    const absolute = path === "" ? scopePath || "/" : path.startsWith("/") ? path : `${scopePath}/${path}`;
+    pointer(absolute);
+    return absolute;
+}
+
+export function bindingPath(value: A2UIValue | undefined, scopePath = ""): string {
+    if (!object(value) || typeof value["@path"] !== "string") throw new Error("Expected an @path binding.");
+    return modelPath(value["@path"], scopePath);
+}
+
+export function writeData(data: A2UIValue, path: string, value: A2UIValue): A2UIValue {
+    return updateAt(data, !path || path === "/" ? [] : pointer(path), value, false);
+}
+
+export function evaluate(value: A2UIValue | undefined, data: A2UIValue, scope = data): A2UIValue {
+    if (value === undefined) throw new Error("Missing component value.");
+    if (Array.isArray(value)) return value.map(item => evaluate(item, data, scope));
+    if (!object(value)) return value;
+    if ("@path" in value) {
+        if (typeof value["@path"] !== "string") throw new Error("Invalid @path binding.");
+        const result = resolveData(data, value["@path"], scope);
+        if (result === undefined) throw new Error(`Missing binding: ${value["@path"]}`);
+        return result;
+    }
+    if ("@call" in value) {
+        if (typeof value["@call"] !== "string" || !object(value.args)) throw new Error("Invalid function call.");
+        const args = evaluate(value.args as A2UIValue, data, scope) as Record<string, A2UIValue>;
+        const basic = ["required", "numeric", "length"];
+        const catalog = basic.includes(value["@call"]) ? "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json" : "urn:okf:canvas:catalog:1";
+        if (value.catalogId !== undefined && value.catalogId !== catalog) throw new Error("Unsupported function catalog.");
+        return evaluateFunction(value["@call"], args);
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, evaluate(item as A2UIValue, data, scope)]));
+}
+
+function evaluateFunction(name: string, args: Record<string, A2UIValue>): A2UIValue {
+    const value = args.value;
+    switch (name) {
+        case "required": return { valid: value !== undefined && value !== null && value !== "" && (!Array.isArray(value) || value.length > 0) };
+        case "numeric": {
+            const number = typeof value === "number" ? value : typeof value === "string" && /^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(value.trim()) ? Number(value) : NaN;
+            return { valid: Number.isFinite(number) && (args.min === undefined || number >= Number(args.min)) && (args.max === undefined || number <= Number(args.max)) };
+        }
+        case "length": {
+            if (typeof value !== "string" && !Array.isArray(value)) throw new Error("length needs text or a list.");
+            return { valid: (args.min === undefined || value.length >= Number(args.min)) && (args.max === undefined || value.length <= Number(args.max)) };
+        }
+        default: throw new Error(`Unsupported component function: ${name}`);
+    }
+}
+
+export function textValue(value: A2UIValue | undefined, data: A2UIValue, scope = data): string {
+    const result = evaluate(value, data, scope);
+    if (typeof result !== "string") throw new Error("Expected text or a text binding.");
+    return result;
+}
+
+export function booleanValue(value: A2UIValue | undefined, data: A2UIValue, scope = data): boolean {
+    const result = evaluate(value, data, scope);
+    if (typeof result !== "boolean") throw new Error("Expected a boolean or a boolean binding.");
+    return result;
 }

@@ -50,3 +50,35 @@ test('standard bindings keep absolute root paths and relative template scope dis
   assert.equal(resolveData(root, '/title', root.users[0]), 'Root');
   assert.equal(resolveData(root, 'title', root.users[0]), 'Local');
 });
+
+test('two-way writes preserve sibling fields, null values and template paths without mutating hydration data', async () => {
+  const { bindingPath, writeData } = await import('./a2ui-model.ts');
+  const initial = { users: [{ name: 'first' }, { name: 'second' }], enabled: false, result: {} };
+  const path = bindingPath({ '@path': 'name' }, '/users/1');
+  assert.equal(path, '/users/1/name');
+  const edited = writeData(initial, path, 'edited');
+  assert.deepEqual(initial.users.map(item => item.name), ['first', 'second']);
+  assert.deepEqual(edited.users.map(item => item.name), ['first', 'edited']);
+  assert.equal(bindingPath({ '@path': '' }, '/users/1'), '/users/1');
+  assert.equal(bindingPath({ '@path': '/enabled' }, '/users/1'), '/enabled');
+  assert.equal(dataAt(writeData(edited, '/result', { exit_code: null }), '/result/exit_code'), null);
+  assert.equal(dataAt(writeData(edited, '/users/0', null), '/users/0'), null);
+  assert.throws(() => bindingPath('not a binding'));
+  assert.throws(() => bindingPath({ '@path': '/bad~2path' }));
+});
+
+test('standard validation calls evaluate without effects', async () => {
+  const { evaluate, textValue, booleanValue } = await import('./a2ui-model.ts');
+  const path = name => ({ '@path': name });
+  const call = (name, args) => ({ '@call': name, args });
+  const data = { input: '', number: '4', output: '[{"name":"answer","count":2}]' };
+  assert.deepEqual(evaluate(call('required', { value: path('/input') }), data), { valid: false });
+  assert.deepEqual(evaluate(call('numeric', { value: path('/number'), min: 1, max: 5 }), data), { valid: true });
+  assert.deepEqual(evaluate(call('length', { value: 'abcd', min: 2, max: 3 }), data), { valid: false });
+  for (const value of [undefined, path('/missing'), { '@path': 3 }, call('exec', { argv: ['tool'] }),
+    call('setValue', { path: '/input', value: 'bad' }),
+    { '@call': 'required', catalogId: 'wrong', args: { value: true } }]) assert.throws(() => evaluate(value, data));
+  assert.throws(() => textValue(path('/absent'), data));
+  assert.throws(() => booleanValue('yes', data));
+  assert.equal(data.input, '');
+});
