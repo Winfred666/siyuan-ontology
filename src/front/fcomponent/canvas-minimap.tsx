@@ -43,7 +43,7 @@ export function CanvasMiniMap({ canvasRef, onPanStart, onPanEnd }: {
   }, [canvasRef]);
   return placement.width > 0 && placement.height > 0 ? <MiniMap className="canvas-minimap" position="bottom-right" style={placement}
       ariaLabel="Canvas navigation minimap" pannable
-      onClick={(_event, point) => { void flow.setCenter(point.x, point.y, { zoom: flow.getZoom() }); }}
+      onClick={(_event, point) => { void flow.setCenter(point.x, point.y, { zoom: flow.getZoom() }).then(() => onPanEnd?.()); }}
       nodeColor="var(--canvas-on-surface)"
       nodeStrokeColor="var(--canvas-border)" nodeStrokeWidth={1} nodeBorderRadius={2}
       bgColor="var(--canvas-surface)"

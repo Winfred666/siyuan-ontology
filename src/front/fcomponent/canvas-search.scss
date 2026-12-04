@@ -1,0 +1,25 @@
+.okf-root {
+    .okf-canvas-surface { display: flex; flex-direction: column; }
+    .okf-canvas-surface > .react-flow { flex: 1; min-height: 0; }
+    .okf-canvas-search {
+        align-self: flex-end;
+        flex: none;
+        margin: 4px 15px;
+        width: min(22rem, calc(100% - 30px));
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        border: 1px solid var(--canvas-border);
+        border-radius: var(--canvas-radius);
+        background: var(--canvas-surface);
+        color: var(--canvas-on-surface);
+
+        input { flex: 1; min-width: 0; padding: 7px 8px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; }
+        output:not(:empty) { padding-inline-end: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        :focus-visible { outline: 2px solid var(--canvas-primary); outline-offset: -2px; }
+    }
+    .okf-canvas-search-text { background: color-mix(in srgb, var(--canvas-primary) 20%, var(--canvas-surface)); color: var(--canvas-on-surface); }
+    .okf-canvas-search-text.active { background: var(--canvas-primary); color: var(--canvas-background); }
+    .okf-card-header .okf-search-icon-title { position: absolute; bottom: 4px; left: 4px; right: 4px; text-align: center; background: var(--canvas-surface); }
+    .okf-canvas-match > :is(.okf-canvas-card, .okf-canvas-frame) { outline: 3px solid var(--canvas-primary); outline-offset: 2px; }
+}

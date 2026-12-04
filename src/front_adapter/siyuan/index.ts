@@ -2,6 +2,7 @@ import { Plugin, showMessage } from "siyuan";
 import { registerCanvasTab } from "./tab";
 import { registerDocumentMenu } from "./documents";
 import { createPrefabSettings } from "./prefab-settings";
+import { createDebounceSettings } from "./debounce-settings";
 import { createNativeSettings } from "./settings";
 import { createVaultLintSettings } from "./vault-lint-settings";
 import { installVaultLintInterceptor } from "./vault-lint-interceptor";
@@ -23,7 +24,9 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.lintSettings = createVaultLintSettings(this);
         this.disposeLint = installVaultLintInterceptor(this.lintSettings, (message, error) =>
             showMessage(message, 7000, error ? "error" : "info"));
-        this.nativeSettings = createNativeSettings(this.prefabSettings, this.lintSettings);
+        const debounceSettings = createDebounceSettings(this);
+        void debounceSettings.loaded.catch(reason => error(String(reason)));
+        this.nativeSettings = createNativeSettings(this.prefabSettings, this.lintSettings, debounceSettings);
         this.setting = this.nativeSettings.setting;
         this.canvas = registerCanvasTab(this, this.prefabSettings, host);
         this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));

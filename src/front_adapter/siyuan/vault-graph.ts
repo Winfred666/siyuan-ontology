@@ -1,6 +1,7 @@
 import { openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 import type { VaultGeometry, VaultGraphPort } from "../../contracts/vault-graph";
 import { copyNodeUri } from "./documents";
+import { createCanvasCamera } from "./canvas-camera";
 import { readVaultIndex } from "./vault-index";
 
 const GEOMETRY_KEY = "graph_base";
@@ -17,9 +18,10 @@ function geometryOnly(value: unknown): VaultGeometry {
     }));
 }
 
-export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["openInTab"], isActive = () => true): VaultGraphPort {
+export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["openInTab"], isActive = () => true): VaultGraphPort & ReturnType<typeof createCanvasCamera> {
     const loaded = plugin.loadData(GEOMETRY_KEY).then((value: unknown) => geometryOnly(value));
     return {
+        ...createCanvasCamera(plugin),
         async readGraph() {
             const [graph, geometry] = await Promise.all([readVaultIndex(), loaded]);
             return { ...graph, geometry };
