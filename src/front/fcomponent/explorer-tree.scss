@@ -1,0 +1,27 @@
+.okf-root {
+    --explorer-space: 4px;
+    --explorer-highlight: color-mix(in srgb, var(--canvas-primary) 12%, var(--canvas-background));
+.okf-explorer-tree { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; font: inherit; }
+.okf-explorer-actions { display: flex; flex: none; gap: var(--explorer-space); padding: var(--explorer-space); }
+.okf-explorer-actions > button { display: grid; place-items: center; padding: 4px; border: 0; border-radius: var(--canvas-radius); color: inherit; background: transparent; }
+.okf-explorer-actions > button:hover:not(:disabled) { background: var(--explorer-highlight); }
+.okf-explorer-viewport { position: relative; flex: 1; min-height: 0; min-width: 0; }
+.okf-explorer-trigger { position: absolute; inset: 0; }
+.okf-explorer-entry { display: flex; align-items: center; height: 100%; gap: var(--explorer-space); padding-inline-end: var(--explorer-space); cursor: default; }
+.okf-explorer-entry:hover, .okf-explorer-scroll [aria-selected="true"] { background: var(--explorer-highlight); }
+.okf-explorer-scroll [role="treeitem"]:focus-visible { outline: 1px solid var(--canvas-primary); outline-offset: -1px; }
+.okf-explorer-arrow { display: grid; place-items: center; width: 14px; flex: none; }
+.okf-explorer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.okf-explorer-create { display: flex; flex-wrap: wrap; gap: var(--explorer-space); padding: var(--explorer-space); }
+.okf-explorer-tree input { min-width: 0; flex: 1; border: 1px solid var(--canvas-primary); background: var(--canvas-background); color: inherit; font: inherit; }
+.okf-explorer-create input { flex-basis: 100%; }
+.okf-explorer-error { max-height: 5em; overflow: auto; overflow-wrap: anywhere; margin: var(--explorer-space); }
+.okf-explorer-menu-layer { z-index: 1000; }
+.okf-explorer-menu { min-width: 8rem; padding: var(--explorer-space); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); color: var(--canvas-foreground); background: var(--canvas-surface); box-shadow: 0 4px 16px #0003; font: inherit; }
+.okf-explorer-menu [role="menuitem"] { padding: 4px 8px; cursor: default; }
+.okf-explorer-menu [data-highlighted] { background: var(--explorer-highlight); }
+.okf-explorer-menu [data-disabled] { opacity: .5; }
+
+.okf-explorer-entry > svg { flex: none; }
+.okf-explorer-create button { font: inherit; color: inherit; background: var(--canvas-background); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); padding: 4px 8px; }
+}
