@@ -1,6 +1,6 @@
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
-import { CommandButton, readCommandAction } from "./a2ui-command";
+import { CommandButton, readCommandAction, readCommandArgs } from "./a2ui-command";
 import catalog from "./a2ui-catalog.json";
 import type { A2UIValue } from "../../contracts/a2ui";
 import type { PrefabProps } from "./prefab-registry";
@@ -30,6 +30,14 @@ function renderSurface(surface: A2UISurface, { WebPortal, interactive, host }: P
         if (component.component === "WebView" && catalogId === catalog.catalogId) {
             content = <div className={`okf-a2ui-webview${interactive ? " nodrag nopan nowheel" : ""}`} style={style}>
                 <WebPortal url={dynamicString(component.url, surface.data, data)} interactive={interactive} />
+            </div>;
+        } else if (component.component === "CommandRun" && catalogId === catalog.catalogId) {
+            const action = readCommandArgs(component, surface.data, data);
+            content = <div className="okf-a2ui-command" style={style}>
+                <CommandButton key={JSON.stringify(action)} host={host} interactive={interactive} action={action}
+                    disabled={component.disabled === true}>
+                    {component.label === undefined ? "Run command" : dynamicString(component.label, surface.data, data)}
+                </CommandButton>
             </div>;
         } else if (catalogId !== BASIC_CATALOG) throw new Error(`Unsupported catalog/component: ${String(catalogId)}/${component.component}`);
         else if (component.component === "Text") {

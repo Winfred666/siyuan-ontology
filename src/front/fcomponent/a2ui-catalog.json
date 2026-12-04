@@ -18,11 +18,52 @@
                 "component",
                 "url"
             ]
+        },
+        "CommandRun": {
+            "type": "object",
+            "description": "Invoke the shared command action only on explicit user activation. Omitted or empty runtime means local.",
+            "properties": {
+                "component": {
+                    "const": "CommandRun"
+                },
+                "label": {
+                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+                },
+                "disabled": {
+                    "type": "boolean"
+                },
+                "runtime": {
+                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+                },
+                "cwd": {
+                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+                },
+                "argv": {
+                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicStringList"
+                },
+                "stdin": {
+                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+                },
+                "stream": {
+                    "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicBoolean"
+                }
+            },
+            "required": [
+                "component",
+                "argv"
+            ]
         }
     },
     "$defs": {
         "anyComponent": {
-            "$ref": "#/components/WebView"
+            "oneOf": [
+                {
+                    "$ref": "#/components/WebView"
+                },
+                {
+                    "$ref": "#/components/CommandRun"
+                }
+            ]
         },
         "anyFunction": {
             "$ref": "#/functions/exec"
