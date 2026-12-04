@@ -1,13 +1,14 @@
 import { useEffect, useState, type ComponentType } from "react";
 import type { BuiltinPrefabMetadata, VaultGraphPort, VaultNode, WebViewProps } from "../../contracts/vault-graph";
-import { Prefab } from "../fcomponent/prefab-registry";
+import { Prefab, type PrefabProps } from "../fcomponent/prefab-registry";
 import type { HostProps } from "../../contracts/host-capabilities";
 
-export function CardTab({ nodeId, graph, WebPortal, host, prefabs }: HostProps & {
+export function CardTab({ nodeId, graph, WebPortal, DocumentEditor, host, prefabs }: HostProps & {
     nodeId: string;
     graph: VaultGraphPort;
     prefabs?: readonly BuiltinPrefabMetadata[];
     WebPortal: ComponentType<WebViewProps>;
+    DocumentEditor: PrefabProps["DocumentEditor"];
 }) {
     const [node, setNode] = useState<VaultNode>();
     const [error, setError] = useState("");
@@ -32,5 +33,5 @@ export function CardTab({ nodeId, graph, WebPortal, host, prefabs }: HostProps &
 
     if (error) return <div role="alert">{error}</div>;
     if (!node) return <div role="status">Loading card...</div>;
-    return <div className="okf-card-view"><Prefab host={host} prefabs={prefabs} node={node} mode="tab" actions={graph} WebPortal={WebPortal} interactive /></div>;
+    return <div className="okf-card-view"><Prefab host={host} prefabs={prefabs} node={node} mode="tab" actions={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor} interactive /></div>;
 }

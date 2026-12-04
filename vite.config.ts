@@ -117,6 +117,7 @@ export default defineConfig(buildTarget === "kernel" ? {
             external: ["siyuan", "process"],
 
             output: {
+                inlineDynamicImports: true,
                 entryFileNames: "[name].js",
                 assetFileNames: (assetInfo) => assetInfo.name ?? "asset",
             },

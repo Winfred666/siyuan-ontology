@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type ComponentType } from "react";
 import {
-    Background, BackgroundVariant, Controls,
+    Background, BackgroundVariant,
     ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, type OnNodesChange,
 } from "@xyflow/react";
 import type { BuiltinPrefabMetadata, VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
 import { nodeGeometry, projectGraph } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
+import { CanvasControls } from "../fcomponent/canvas-controls";
 import { CanvasMiniMap } from "../fcomponent/canvas-minimap";
 import { FloatingEdge } from "../fcomponent/floating-edge";
 import { CanvasCard, type CanvasCardNode } from "../fcomponent/canvas-card";
+import type { PrefabProps } from "../fcomponent/prefab-registry";
 import type { HostProps } from "../../contracts/host-capabilities";
 import "../design_token/canvas.scss";
 
@@ -20,6 +22,7 @@ export interface CanvasProps extends HostProps {
     graph: VaultGraphPort;
     prefabs?: readonly BuiltinPrefabMetadata[];
     WebPortal: ComponentType<WebViewProps>;
+    DocumentEditor: PrefabProps["DocumentEditor"];
     // TODO: Promote this injected subscription signature to contracts with its owner.
     subscribeFocus?: (listener: (id: string) => void) => () => void;
     revealNode?: (id: string) => void;
@@ -32,7 +35,7 @@ export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSurface {...props} /></ReactFlowProvider>;
 }
 
-function CanvasSurface({ graph, WebPortal, host, prefabs, subscribeFocus, revealNode, visible = true, resolveNodeIdFromText }: CanvasProps) {
+function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscribeFocus, revealNode, visible = true, resolveNodeIdFromText }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const [error, setError] = useState("");
@@ -78,7 +81,7 @@ function CanvasSurface({ graph, WebPortal, host, prefabs, subscribeFocus, reveal
             const latest = ++request;
             try {
                 const projection = projectGraph(await graph.readGraph(), {
-                    actions: graph, WebPortal, host, prefabs, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
+                    actions: graph, WebPortal, DocumentEditor, host, prefabs, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
                 });
                 if (!active || latest !== request) return;
                 const selected = new Set(currentNodes.current.filter(node => node.selected).map(node => node.id));
@@ -94,7 +97,7 @@ function CanvasSurface({ graph, WebPortal, host, prefabs, subscribeFocus, reveal
         const unsubscribe = graph.subscribe(() => { void refresh(); });
         void refresh();
         return () => { active = false; unsubscribe(); };
-    }, [graph, WebPortal, host, prefabs, saveGeometry]);
+    }, [graph, WebPortal, DocumentEditor, host, prefabs, saveGeometry]);
 
     const onNodesChange: OnNodesChange<CanvasCardNode> = changes => {
         const next = changes.applyTo(currentNodes.current);
@@ -106,7 +109,7 @@ function CanvasSurface({ graph, WebPortal, host, prefabs, subscribeFocus, reveal
         {error && <div className="okf-canvas-error" role="alert">{error}</div>}
         <div className="okf-canvas-surface" ref={canvasRef}>
             <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
-                fitView minZoom={0.01}
+                fitView minZoom={0.01} maxZoom={2}
                 onNodeClick={(event, node) => {
                     if (!visible || node.data.record.hasDocument === false ||
                         (event.target as Element).closest("button, a, input, textarea, select, [contenteditable=true], .nodrag")) return;
@@ -121,7 +124,7 @@ function CanvasSurface({ graph, WebPortal, host, prefabs, subscribeFocus, reveal
                 selectNodesOnDrag={false} deleteKeyCode={null} panOnDrag={[1, 2]} panActivationKeyCode="Space"
                 snapToGrid snapGrid={[CELL, CELL]} onNodesChange={onNodesChange}>
                 <Background variant={BackgroundVariant.Dots} gap={CELL} />
-                <Controls position="bottom-right" showInteractive={false} />
+                <CanvasControls minZoom={0.01} maxZoom={2} />
                 <CanvasMiniMap canvasRef={canvasRef} />
             </ReactFlow>
         </div>

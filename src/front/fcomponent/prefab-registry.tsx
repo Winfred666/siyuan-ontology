@@ -11,17 +11,28 @@ import "./prefabs.scss";
 
 export type PrefabActions = Pick<VaultGraphPort, "openNode" | "openInTab" | "copyNodeUri">;
 
+export interface DocumentEditorProps {
+    nodeId: string;
+    interactive?: boolean;
+}
+
 export interface PrefabProps extends HostProps {
     node: VaultNode;
     mode: PrefabRenderMode;
     actions: PrefabActions;
     WebPortal: ComponentType<WebViewProps>;
+    DocumentEditor: ComponentType<DocumentEditorProps>;
     interactive?: boolean;
     prefabs?: readonly BuiltinPrefabMetadata[];
 }
 
-function DefaultVaultCard({ node, mode, actions }: PrefabProps) {
-    return <div className="okf-vault-card"><CardHeader node={node} mode={mode} actions={actions} view={false} /></div>;
+function DefaultVaultCard({ node, mode, actions, DocumentEditor, interactive = true }: PrefabProps) {
+    return <div className="okf-vault-card">
+        <CardHeader node={node} mode={mode} actions={actions} view={false} />
+        {node.hasDocument !== false && <div className="okf-document-body nodrag nopan nowheel">
+            <DocumentEditor nodeId={node.id} interactive={interactive} />
+        </div>}
+    </div>;
 }
 
 function BuiltinCard({ node, mode, actions, host }: PrefabProps) {

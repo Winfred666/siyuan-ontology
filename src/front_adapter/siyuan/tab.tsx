@@ -7,6 +7,7 @@ import { createVaultGraph } from "./vault-graph";
 import { WebPortal } from "./web-portal";
 import { registerCardTab } from "./card-tab";
 import { usePrefabs, type PrefabSettings } from "./settings";
+import { createDocumentEditor } from "./document-editor";
 import { resolveNodeIdFromText } from "./resolve-node-id";
 import { revealDocument } from "./document-navigation";
 
@@ -21,8 +22,9 @@ function NativeCanvas({ settings, ...props }: CanvasProps & { settings: PrefabSe
 export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings, host: HostCapabilities) {
     let active = true;
     const roots = new Map<Element, { root: Root; observer: MutationObserver }>();
+    const DocumentEditor = createDocumentEditor(plugin.app);
     const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
-    const cards = registerCardTab(plugin, graph, settings, host);
+    const cards = registerCardTab(plugin, graph, settings, host, DocumentEditor);
     const revealNode = (id: string) => {
         void revealDocument(id, () => active).catch(() => {
             if (active) showMessage("Could not reveal document in the file explorer.", 5000, "error");
@@ -30,6 +32,7 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings, host
     };
     const subscribeFocus = (listener: (id: string) => void) => {
         const activated = ({ detail }: CustomEvent<IEventBusMap["switch-protyle"]>) => {
+            if (detail.protyle.element.closest(".okf-native-document-editor")) return;
             // TODO: Expose the extracted document ID through the future shared focus contract.
             const id = detail.protyle.block.rootID;
             if (active && id && detail.protyle.element.checkVisibility({ visibilityProperty: true })) listener(id);
@@ -58,7 +61,7 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings, host
             container.className = "okf-root okf-canvas-tab";
             this.element.append(container);
             const root = createRoot(container);
-            const render = () => root.render(<NativeCanvas host={host} settings={settings} graph={graph} WebPortal={WebPortal}
+            const render = () => root.render(<NativeCanvas host={host} settings={settings} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
                 subscribeFocus={subscribeFocus} revealNode={revealNode}
                 visible={this.tab.headElement.classList.contains("item--focus")}
                 resolveNodeIdFromText={resolveNodeIdFromText} />);

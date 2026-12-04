@@ -3,6 +3,8 @@ import type { PrefabRenderMode } from "../../contracts/vault-graph";
 import type { HostProps } from "../../contracts/host-capabilities";
 import { usePrefabRead } from "./use-prefab-read";
 import "./file-explorer.scss";
+import { ArrowRight, ArrowUp, FileText, Folder, FolderOpen, RefreshCw } from "lucide-react";
+import { IconButton } from "./icon-button";
 
 export function FileExplorerCard({ mode, host }: HostProps & { mode: PrefabRenderMode }) {
     const [path, setPath] = useState("/");
@@ -41,13 +43,13 @@ export function FileExplorerCard({ mode, host }: HostProps & { mode: PrefabRende
             }}>
                 <input aria-label="Folder path" placeholder="Absolute folder path" value={input}
                     onChange={event => setInput(event.target.value)} />
-                <button type="submit" disabled={!input.trim()}>Go</button>
+                <IconButton type="submit" label="Go" disabled={!input.trim()}><ArrowRight aria-hidden="true" /></IconButton>
             </form>
             <div className="okf-prefab-toolbar">
-                <button type="button" disabled={!data || data.path === data.parentPath}
-                    onClick={() => data && navigate(data.parentPath)}>Up</button>
-                <button type="button" disabled={loading} onClick={refresh}>Refresh files</button>
-                <button type="button" disabled={!data} onClick={() => { if (data) void open(data.path); }}>Open folder</button>
+                <IconButton label="Up" disabled={!data || data.path === data.parentPath}
+                    onClick={() => data && navigate(data.parentPath)}><ArrowUp aria-hidden="true" /></IconButton>
+                <IconButton label="Refresh files" disabled={loading} onClick={refresh}><RefreshCw aria-hidden="true" /></IconButton>
+                <IconButton label="Open folder" disabled={!data} onClick={() => { if (data) void open(data.path); }}><FolderOpen aria-hidden="true" /></IconButton>
             </div>
         </>}
         {loading && <p role="status">Loading local files...</p>}
@@ -57,7 +59,7 @@ export function FileExplorerCard({ mode, host }: HostProps & { mode: PrefabRende
             <p className="okf-prefab-summary">{folders} {folders === 1 ? "folder" : "folders"} · {files} {files === 1 ? "file" : "files"}</p>
             <ul className="okf-file-entries">{(mode === "card" ? data.entries.slice(0, 4) : data.entries).map(entry =>
                 <li key={entry.path}>
-                    <span aria-hidden="true">{entry.directory ? "▸" : "·"}</span>
+                    {entry.directory ? <Folder size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />}
                     {mode === "tab" ? <button type="button" title={entry.path}
                         aria-label={`${entry.directory ? "Browse" : "Open"} ${entry.name}`}
                         onClick={() => entry.directory ? navigate(entry.path) : void open(entry.path)}>{entry.name}</button>

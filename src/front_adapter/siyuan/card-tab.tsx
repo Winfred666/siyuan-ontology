@@ -5,13 +5,13 @@ import type { HostCapabilities, HostProps } from "../../contracts/host-capabilit
 import type { VaultGraphPort } from "../../contracts/vault-graph";
 import { CardTab } from "../../front/fgeneral/card-tab";
 import { WebPortal } from "./web-portal";
-import { canOpenPrefabView } from "../../front/fcomponent/prefab-registry";
+import { canOpenPrefabView, type PrefabProps } from "../../front/fcomponent/prefab-registry";
 import { usePrefabs, type PrefabSettings } from "./settings";
 
 const TAB_TYPE = "okf_card";
 
-function NativeCardTab({ nodeId, graph, settings, close, host }: HostProps & {
-    nodeId: string; graph: VaultGraphPort; settings: PrefabSettings; close: () => void;
+function NativeCardTab({ nodeId, graph, settings, close, host, DocumentEditor }: HostProps & {
+    nodeId: string; graph: VaultGraphPort; settings: PrefabSettings; close: () => void; DocumentEditor: PrefabProps["DocumentEditor"];
 }) {
     const prefabs = usePrefabs(settings);
     const [ready, setReady] = useState(false);
@@ -32,10 +32,10 @@ function NativeCardTab({ nodeId, graph, settings, close, host }: HostProps & {
         void check();
         return () => { active = false; unsubscribe(); };
     }, [nodeId, graph, settings, prefabs, close]);
-    return ready ? <CardTab nodeId={nodeId} graph={graph} WebPortal={WebPortal} host={host} prefabs={prefabs} /> : null;
+    return ready ? <CardTab nodeId={nodeId} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor} host={host} prefabs={prefabs} /> : null;
 }
 
-export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, settings: PrefabSettings, host: HostCapabilities) {
+export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, settings: PrefabSettings, host: HostCapabilities, DocumentEditor: PrefabProps["DocumentEditor"]) {
     let active = true;
     const views = new Map<Element, { nodeId: string; tab: Tab; root: Root; container: HTMLElement }>();
     const pending = new Set<string>();
@@ -71,7 +71,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, settings:
             const root = createRoot(container);
             views.set(this.element, { nodeId: data.nodeId, tab: this.tab, root, container });
             this.data = { nodeId: data.nodeId };
-            root.render(<NativeCardTab host={host} nodeId={data.nodeId} graph={graph} settings={settings} close={() => this.tab.close()} />);
+            root.render(<NativeCardTab host={host} nodeId={data.nodeId} graph={graph} settings={settings} DocumentEditor={DocumentEditor} close={() => this.tab.close()} />);
         },
         destroy() {
             destroy(this.element);

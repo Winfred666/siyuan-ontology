@@ -1,6 +1,9 @@
 import { useRef, useState } from "react";
 import type { BuiltinPrefabMetadata } from "../../contracts/vault-graph";
 import "./builtin-prefabs.scss";
+import { Trash2 } from "lucide-react";
+import { DocumentIcon } from "./document-icon";
+import { IconButton } from "./icon-button";
 
 export const DEFAULT_BUILTIN_PREFABS: readonly BuiltinPrefabMetadata[] = [
     { id: "document", label: "Document", required: true, enabled: true },
@@ -36,9 +39,9 @@ export function PrefabManager({ prefabs, onEnabledChange, onUninstall }: PrefabM
             <label><input type="checkbox" checked={prefab.required || prefab.enabled}
                 disabled={prefab.required || busy}
                 onChange={event => { void change(() => onEnabledChange(prefab.id, event.target.checked)); }} />
-                {prefab.label}</label>
-            {prefab.required ? <span>Required · always on</span> : <button type="button" disabled={busy}
-                aria-label={`Uninstall ${prefab.label}`} onClick={() => { void change(() => onUninstall(prefab.id)); }}>Uninstall</button>}
+                <DocumentIcon nodeType={prefab.id} />{prefab.label}</label>
+            {prefab.required ? <span>Required · always on</span> : <IconButton disabled={busy} label={`Uninstall ${prefab.label}`}
+                onClick={() => { void change(() => onUninstall(prefab.id)); }}><Trash2 aria-hidden="true" /></IconButton>}
         </div>)}
         {error && <p role="alert">{error}</p>}
     </section>;

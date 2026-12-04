@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
 import catalog from "./a2ui-catalog.json";
 import type { A2UIValue } from "../../contracts/a2ui";
 import type { PrefabProps } from "./prefab-registry";
@@ -34,6 +35,10 @@ function renderSurface(surface: A2UISurface, { WebPortal, interactive }: PrefabP
             content = <div className={`okf-a2ui-text${component.variant === "caption" ? " okf-a2ui-caption" : ""}`} style={style}>
                 {dynamicString(component.text, surface.data, data)}
             </div>;
+        } else if (component.component === "Icon") {
+            const name = dynamicString(component.name, surface.data, data);
+            if (!iconNames.includes(name as IconName)) throw new Error(`Unknown icon: ${name}`);
+            content = <span title={name} style={style}><DynamicIcon name={name as IconName} size={20} aria-hidden="true" /></span>;
         } else if (component.component === "Card") {
             if (typeof component.child !== "string") throw new Error("Card needs a child component ID.");
             content = <div className="okf-a2ui-panel" style={style}>{render(component.child, branch, data)}</div>;

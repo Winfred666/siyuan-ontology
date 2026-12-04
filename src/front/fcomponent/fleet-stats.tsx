@@ -1,3 +1,5 @@
+import { History, RefreshCw } from "lucide-react";
+import { IconButton } from "./icon-button";
 import { useCallback, useState } from "react";
 import type { PrefabRenderMode } from "../../contracts/vault-graph";
 import type { HostProps } from "../../contracts/host-capabilities";
@@ -29,8 +31,8 @@ export function FleetStatsCard({ nodeId, mode, host }: HostProps & { nodeId: str
     const [history, setHistory] = useState(true);
     return <section className={`okf-fleet-stats${mode === "card" ? " okf-fleet-compact" : ""}`} aria-label="Fleet statistics" aria-busy={loading}>
         {mode === "tab" && <div className="okf-prefab-toolbar">
-            <button type="button" disabled={loading} onClick={refresh}>Refresh fleet</button>
-            <label><input type="checkbox" checked={history} onChange={event => setHistory(event.target.checked)} />Show history</label>
+            <IconButton label="Refresh fleet" disabled={loading} onClick={refresh}><RefreshCw aria-hidden="true" /></IconButton>
+            <IconButton label="Show history" aria-pressed={history} onClick={() => setHistory(!history)}><History aria-hidden="true" /></IconButton>
         </div>}
         {loading && <p role="status">Loading fleet statistics...</p>}
         {error && <p role="alert">{error}</p>}

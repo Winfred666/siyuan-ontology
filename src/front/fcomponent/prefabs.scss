@@ -2,13 +2,21 @@
     .react-flow__node .okf-canvas-card { padding: 0; }
     .okf-vault-card, .okf-a2ui-card { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; border-radius: inherit; }
     .okf-card-header { box-sizing: border-box; display: flex; flex: 0 0 36px; align-items: center; gap: 8px; width: 100%; max-height: 100%; min-width: 0; padding: 4px 8px; overflow: hidden; font-size: 12px; }
+    .okf-document-body { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+    .okf-card-content { width: 100%; height: 100%; }
+    .okf-icon-card { position: relative; height: 100%; justify-content: center; }
+    .okf-icon-card .okf-card-actions { position: absolute; right: 4px; top: 4px; opacity: 0; }
+    .okf-icon-card:hover .okf-card-actions, .okf-icon-card:focus-within .okf-card-actions { opacity: 1; }
+    svg.lucide { fill: none; stroke: currentColor; }
+    .okf-document-icon { flex: none; }
     .okf-card-header strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .okf-card-actions { display: inline-flex; flex: none; gap: 2px; }
     .okf-card-icon { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; opacity: .7; }
     .okf-card-icon:not(:disabled):hover, .okf-card-icon:focus-visible { opacity: 1; background: color-mix(in srgb, var(--canvas-primary) 12%, transparent); }
     .okf-card-icon:disabled { cursor: default; opacity: .35; }
     .okf-card-icon:focus-visible { outline: 2px solid var(--canvas-primary); outline-offset: -2px; }
-    .okf-card-icon svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    .okf-card-icon svg { display: block; width: 16px; height: 16px; fill: none; }
+    .react-flow__controls-button .lucide { fill: none; }
     .okf-card-action-error { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .okf-a2ui-card > .okf-card-header { border-bottom: 1px solid var(--canvas-border); }
     .okf-card-view { display: flex; flex: 1; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; color: var(--canvas-foreground); background: var(--canvas-background); }

@@ -9,7 +9,8 @@ function transpile(path) {
   return ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX },
   }).outputText.replaceAll('"react"', JSON.stringify(import.meta.resolve('react')))
-    .replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')));
+    .replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')))
+    .replaceAll('"lucide-react"', JSON.stringify(import.meta.resolve('lucide-react')));
 }
 const moduleUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 const icon = moduleUrl(transpile('./document-icon.tsx'));
