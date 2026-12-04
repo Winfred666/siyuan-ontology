@@ -1,9 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PrefabProps } from "./prefab-registry";
 import { FileCode, Link, Maximize2, Minimize2, SquareArrowOutUpRight } from "lucide-react";
 import { DocumentIcon } from "./document-icon";
+import { renderA2UIIcon } from "./a2ui-icon";
+import { readA2UISurfaces, resolveData } from "./a2ui-model";
+import catalog from "./a2ui-catalog.json";
 
 export function CardHeader({ node, mode, actions, view = node.prefab?.type === "a2ui", compact = false }: Pick<PrefabProps, "node" | "mode" | "actions"> & { view?: boolean; compact?: boolean }) {
+    const payload = node.prefab?.type === "a2ui" ? node.prefab.payload : undefined;
+    const icon = useMemo(() => {
+        if (payload === undefined) return;
+        try {
+            const surfaces = readA2UISurfaces(payload);
+            const [{ components, data, catalogId }] = surfaces;
+            const root = components.get("root");
+            if (surfaces.length !== 1 || root?.component !== "WebView" || (root["@catalogId"] ?? catalogId) !== catalog.catalogId) return;
+            const value = root.icon;
+            const name = value && typeof value === "object" && !Array.isArray(value) && "@path" in value && typeof value["@path"] === "string"
+                ? resolveData(data, value["@path"]) : value;
+            return renderA2UIIcon(name, compact ? 40 : 18, "okf-document-icon", "link");
+        } catch { return undefined; }
+    }, [payload, compact]);
     const header = useRef<HTMLElement>(null);
     const [fullscreen, setFullscreen] = useState(false);
     const [error, setError] = useState("");
@@ -37,7 +54,7 @@ export function CardHeader({ node, mode, actions, view = node.prefab?.type === "
         } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
     };
     return <header className={`okf-card-header${compact ? " okf-icon-card" : ""}`} ref={header} title={compact ? node.label : undefined}>
-        <DocumentIcon nodeType={node.prefab?.type ?? node.nodeType} className="okf-document-icon" size={compact ? 40 : 18} />
+        {icon ?? <DocumentIcon nodeType={node.prefab?.type ?? node.nodeType} className="okf-document-icon" size={compact ? 40 : 18} />}
         {!compact && <strong title={node.label}>{node.label}</strong>}
         <span className="okf-card-actions nodrag nopan" onPointerDown={event => event.stopPropagation()}
             onClick={event => event.stopPropagation()}>

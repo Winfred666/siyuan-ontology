@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties, type ReactNode } from "react";
-import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
+import { renderA2UIIcon } from "./a2ui-icon";
 import { CommandButton, readCommandAction, readCommandArgs } from "./a2ui-command";
 import catalog from "./a2ui-catalog.json";
 import type { A2UIValue } from "../../contracts/a2ui";
@@ -45,9 +45,10 @@ function renderSurface(surface: A2UISurface, { WebPortal, interactive, host }: P
                 {dynamicString(component.text, surface.data, data)}
             </div>;
         } else if (component.component === "Icon") {
-            const name = dynamicString(component.name, surface.data, data);
-            if (!iconNames.includes(name as IconName)) throw new Error(`Unknown icon: ${name}`);
-            content = <span title={name} style={style}><DynamicIcon name={name as IconName} size={20} aria-hidden="true" /></span>;
+            const value = component.name;
+            const name = value && typeof value === "object" && "@path" in value && typeof value["@path"] === "string"
+                ? resolveData(surface.data, value["@path"], data) : value;
+            content = <span title={typeof name === "string" ? name : undefined} style={style}>{renderA2UIIcon(name)}</span>;
         } else if (component.component === "Button") {
             if (typeof component.child !== "string") throw new Error("Button needs a child component ID.");
             content = <CommandButton host={host} interactive={interactive}
