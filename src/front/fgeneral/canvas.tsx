@@ -164,7 +164,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
                     new Set(moved.map(item => item.id))))}
                 nodesConnectable={false} edgesFocusable={false}
                 selectionOnDrag selectionMode={SelectionMode.Partial} selectionKeyCode={null} multiSelectionKeyCode="Shift"
-                selectNodesOnDrag={false} deleteKeyCode={null} panOnDrag={[1, 2]} panActivationKeyCode="Space"
+                selectNodesOnDrag={false} deleteKeyCode={null} panOnDrag={false} panActivationKeyCode="Space"
                 snapToGrid snapGrid={[CELL, CELL]} onNodesChange={onNodesChange}>
                 <Background variant={BackgroundVariant.Dots} gap={CELL} />
                 <CanvasControls canvasRef={canvasRef} onPanStart={camera.onMinimapStart} onPanEnd={camera.onMinimapEnd}

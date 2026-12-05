@@ -1,11 +1,7 @@
 .okf-root {
-    .okf-canvas-surface { display: flex; flex-direction: column; }
-    .okf-canvas-surface > .react-flow { flex: 1; min-height: 0; }
     .okf-canvas-search {
-        align-self: flex-end;
-        flex: none;
-        margin: 4px 15px;
-        width: min(22rem, calc(100% - 30px));
+        position: absolute; top: 8px; right: 8px; z-index: 5;
+        width: min(18rem, calc(100% - 16px));
         box-sizing: border-box;
         display: flex;
         align-items: center;
@@ -14,7 +10,7 @@
         background: var(--canvas-surface);
         color: var(--canvas-on-surface);
 
-        input { flex: 1; min-width: 0; padding: 7px 8px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; }
+        input { flex: 1; min-width: 0; padding: 4px 8px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; }
         output:not(:empty) { padding-inline-end: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
         :focus-visible { outline: 2px solid var(--canvas-primary); outline-offset: -2px; }
     }
