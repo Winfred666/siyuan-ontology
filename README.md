@@ -7,7 +7,7 @@ A SiYuan plugin with an embedded React Flow canvas. Uses SiYuan's native tab and
 
 ## Install
 
-Download `package.zip` from [Releases](https://github.com/Winfred666/siyuan-ontology-canvas/releases). Extract the archive directly into `{workspace}/data/plugins/ontology/` and enable **OKF Ontology Canvas** in the downloaded plugins tab. The package includes frontend, `kernel.js` and `runtime/`; no source checkout or Node installation is needed.
+Download `package.zip` from [Releases](https://github.com/Winfred666/siyuan-ontology/releases). Extract the archive directly into `{workspace}/data/plugins/ontology/` and enable **OKF Ontology Canvas** in the downloaded plugins tab. The package includes frontend, `kernel.js` and `runtime/`; no source checkout or Node installation is needed.
 
 - [Companion startup and desktop/Docker connections](docs/companion.md)
 - Official [SiYuan setup](https://github.com/siyuan-note/siyuan#-download-setup), [plugin packaging](https://github.com/siyuan-note/plugin-sample#package) and [Docker hosting](https://github.com/siyuan-note/siyuan#docker-hosting).
