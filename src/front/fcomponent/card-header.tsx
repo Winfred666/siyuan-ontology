@@ -55,7 +55,7 @@ export function CardHeader({ node, mode, actions, view = node.prefab?.type === "
         } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
     };
     return <header className={`okf-card-header${compact ? " okf-icon-card" : ""}`} ref={header} title={compact ? node.label : undefined}>
-        {icon ?? <DocumentIcon nodeType={node.prefab?.type ?? node.nodeType} className="okf-document-icon" size={compact ? 40 : 18} />}
+        {icon ?? <DocumentIcon nodeType={node.nodeType} className="okf-document-icon" size={compact ? 40 : 18} />}
         <NodeSearchTitle id={node.id} label={node.label} compact={compact} />
         <span className="okf-card-actions nodrag nopan" onPointerDown={event => event.stopPropagation()}
             onClick={event => event.stopPropagation()}>

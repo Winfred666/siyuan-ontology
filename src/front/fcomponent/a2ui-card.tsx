@@ -11,13 +11,18 @@ import { hydrateDataModel, mergeNodeState } from "./a2ui-state-model";
 import { useNodeState } from "./use-node-state";
 import { BoundControl } from "./a2ui-controls";
 import { A2UIError } from "./a2ui-error";
+import { GitCmsCard } from "./git-cms";
+import { FileExplorer } from "./file-explorer";
+import { readFileExplorerLocation } from "./file-explorer-model";
+import { FleetStatsCard } from "./fleet-stats";
 import "./a2ui.scss";
+import "./builtin-prefabs.scss";
 
 const BASIC_CATALOG = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
 const alignment: Record<string, string> = { start: "flex-start", end: "flex-end", center: "center", stretch: "stretch",
     spaceAround: "space-around", spaceBetween: "space-between", spaceEvenly: "space-evenly" };
 
-function SurfaceView({ surface, model, write, WebPortal, interactive, host }: PrefabProps & {
+function SurfaceView({ surface, model, write, WebPortal, interactive, host, mode }: PrefabProps & {
     surface: A2UISurface; model: A2UIValue; write: (path: string, value: A2UIValue) => void;
 }) {
     const render = (id: string, ancestors: Set<string>, scopePath = ""): ReactNode => {
@@ -48,6 +53,20 @@ function SurfaceView({ surface, model, write, WebPortal, interactive, host }: Pr
                         {commandRun ? textValue(component.label ?? "Run command", model, data) : render(component.child as string, branch, scopePath)}
                     </CommandButton>
                 </div>;
+            } else if (component.component === "Git" && catalogId === catalog.catalogId) {
+                content = <div style={style} inert={!interactive}><GitCmsCard host={host} mode={mode}
+                    runtime={component.runtime === undefined ? undefined : textValue(component.runtime, model, data)}
+                    cwd={textValue(component.cwd, model, data)} /></div>;
+            } else if (component.component === "FileExplorer" && catalogId === catalog.catalogId) {
+                content = <div style={style} inert={!interactive}><FileExplorer host={host} {...readFileExplorerLocation({
+                    runtime: textValue(component.runtime, model, data), cwd: textValue(component.cwd, model, data),
+                    path: component.path === undefined ? "." : textValue(component.path, model, data),
+                    selectedFile: evaluate(component.selectedFile ?? null, model, data), lines: evaluate(component.lines ?? null, model, data),
+                })} /></div>;
+            } else if (component.component === "FleetStats" && catalogId === catalog.catalogId) {
+                content = <div style={style} inert={!interactive}><FleetStatsCard host={host} mode={mode}
+                    runtime={component.runtime === undefined ? undefined : textValue(component.runtime, model, data)}
+                    machine={textValue(component.machine, model, data)} /></div>;
             } else if (catalogId !== BASIC_CATALOG) throw new Error(`Unsupported catalog/component: ${String(catalogId)}/${component.component}`);
             else if (["TextField", "CheckBox", "ChoicePicker", "Slider"].includes(component.component)) {
                 content = <div style={style}><BoundControl component={component} data={model} scopePath={scopePath} interactive={interactive} write={write} /></div>;

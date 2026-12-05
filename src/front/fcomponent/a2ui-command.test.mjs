@@ -56,7 +56,7 @@ test('rendering, rerendering and disabled controls do not execute commands', () 
   assert.ok(!source.includes('fetch('));
   assert.equal(catalog.functions.exec.requiresUserActivation, true);
   assert.deepEqual(catalog.components.CommandRun.required, ['component', 'argv', 'result']);
-  assert.deepEqual(Object.keys(catalog.components), ['WebView', 'CommandRun']);
+  assert.deepEqual(Object.keys(catalog.components), ['WebView', 'CommandRun', 'Git', 'FileExplorer', 'FleetStats']);
   assert.deepEqual(Object.keys(catalog.functions), ['exec']);
   assert.ok(catalog.instructions.startsWith('https://'));
 });

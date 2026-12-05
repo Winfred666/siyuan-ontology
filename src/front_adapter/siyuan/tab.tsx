@@ -1,12 +1,11 @@
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
-import { Canvas, type CanvasProps } from "../../front/fgeneral/canvas";
+import { Canvas } from "../../front/fgeneral/canvas";
 
 import { createVaultGraph } from "./vault-graph";
 import { WebPortal } from "./web-portal";
 import { registerCardTab } from "./card-tab";
-import { usePrefabs, type PrefabSettings } from "./settings";
 import { createDocumentEditor } from "./document-editor";
 import { resolveNodeIdFromText } from "./resolve-node-id";
 import { revealDocument } from "./document-navigation";
@@ -15,17 +14,12 @@ import { registerCanvasDock } from "./canvas-dock";
 const TAB_TYPE = "okf_canvas";
 const GRAPH_ID = "graph_base";
 
-function NativeCanvas({ settings, ...props }: CanvasProps & { settings: PrefabSettings }) {
-    const prefabs = usePrefabs(settings);
-    return <Canvas {...props} prefabs={prefabs} />;
-}
-
-export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings, host: HostCapabilities) {
+export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
     let active = true;
     const roots = new Map<Element, { root: Root; observer: MutationObserver }>();
     const DocumentEditor = createDocumentEditor(plugin.app);
     const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
-    const cards = registerCardTab(plugin, graph, settings, host, DocumentEditor);
+    const cards = registerCardTab(plugin, graph, host, DocumentEditor);
     const revealNode = (id: string) => {
         void revealDocument(id, () => active).catch(() => {
             if (active) showMessage("Could not reveal document in the file explorer.", 5000, "error");
@@ -46,7 +40,7 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings, host
         };
     };
     const renderCanvas = (root: Root, visible: boolean) => root.render(
-        <NativeCanvas host={host} settings={settings} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
+        <Canvas host={host} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
             subscribeFocus={subscribeFocus} revealNode={revealNode} visible={visible}
             resolveNodeIdFromText={resolveNodeIdFromText} />);
     const dock = registerCanvasDock(plugin, renderCanvas);

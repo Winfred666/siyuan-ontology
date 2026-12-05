@@ -1,6 +1,3 @@
-import type { HostCapabilities } from "../../contracts/host-capabilities";
-import { readPrefabTarget } from "./prefab-target";
-
 export interface FileExplorerLocation {
     runtime: string;
     cwd: string;
@@ -9,11 +6,10 @@ export interface FileExplorerLocation {
     lines: number[] | null;
 }
 
-export async function readFileExplorerLocation(host: HostCapabilities, id: string): Promise<FileExplorerLocation> {
-    const target = await readPrefabTarget(host, id);
+export function readFileExplorerLocation(target: Record<string, unknown>): FileExplorerLocation {
     const { runtime, cwd, path = ".", selectedFile = null, lines = null } = target;
     if (typeof runtime !== "string" || typeof cwd !== "string") {
-        throw new Error('Configure "runtime" and "cwd" in the document’s first JSON code block.');
+        throw new Error('FileExplorer requires "runtime" and "cwd".');
     }
     if (typeof path !== "string" || (selectedFile !== null && typeof selectedFile !== "string")) {
         throw new Error('Expected a string "path" and an optional string or null "selectedFile".');
