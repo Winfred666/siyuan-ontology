@@ -44,12 +44,8 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     const [activeNodeId, setActiveNodeId] = useState<string>();
     const camera = useCanvasCamera(graph, visible);
     const { search } = useCanvasSearch();
-    const [frameDetailScale, setFrameDetailScale] = useState(() => {
-        const saved = Number(localStorage.getItem("okf-canvas-frame-detail"));
-        return [.75, 1, 1.5].includes(saved) ? saved : 1;
-    });
     const highlighted = useMemo(() => nodes.map(node => ({ ...node, className: node.id === search.activeId ? "okf-canvas-match" : undefined })), [nodes, search.activeId]);
-    const display = useCanvasVisibility(highlighted, edges, frameDetailScale);
+    const display = useCanvasVisibility(highlighted, edges);
     const [error, setError] = useState("");
     const canvasRef = useRef<HTMLDivElement>(null);
     const currentNodes = useRef(nodes);
@@ -171,10 +167,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
                 <Background variant={BackgroundVariant.Dots} gap={CELL} />
                 {visible && <LinkedTargetOverlays key={activeNodeId} activeId={activeNodeId} nodes={display.nodes} edges={edges} nodeTypes={nodeTypes} />}
                 <CanvasControls canvasRef={canvasRef} onPanStart={camera.onMinimapStart} onPanEnd={camera.onMinimapEnd}
-                    minZoom={0.01} maxZoom={2} frameDetailScale={frameDetailScale} onFrameDetailChange={value => {
-                    localStorage.setItem("okf-canvas-frame-detail", String(value));
-                    setFrameDetailScale(value);
-                }} />
+                    minZoom={0.01} maxZoom={2} />
             </ReactFlow>}
         </div>
     </div>;

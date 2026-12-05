@@ -3,7 +3,7 @@ import { useInternalNodes, useNodesStore, useOptionsStore, useShallow, useViewpo
 import type { CanvasCardNode } from "../fcomponent/canvas-card";
 import { frameContents, maskCanvas } from "./canvas-visibility";
 
-export function useCanvasVisibility(nodes: CanvasCardNode[], edges: Edge[], detailScale = 1) {
+export function useCanvasVisibility(nodes: CanvasCardNode[], edges: Edge[]) {
     const ready = useOptionsStore(state => !!state.panZoom && !state.fitViewQueued);
     const frameIds = useNodesStore(useShallow(state => state.nodes.filter(node => node.type === "frame").map(node => node.id)));
     const frames = useInternalNodes(frameIds);
@@ -11,6 +11,6 @@ export function useCanvasVisibility(nodes: CanvasCardNode[], edges: Edge[], deta
         ...node.internals.positionAbsolute,
         width: node.width ?? node.measured.width ?? 0,
         height: node.height ?? node.measured.height ?? 0,
-    }, detailScale)).map(node => node.id)));
+    })).map(node => node.id)));
     return useMemo(() => maskCanvas(nodes, edges, new Set(expanded)), [nodes, edges, expanded]);
 }

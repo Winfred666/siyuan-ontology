@@ -29,16 +29,6 @@ test('body intersection has no frame threshold and follows native pan/zoom and a
   assert.equal(intersectsViewport(viewport(1, 0, -370), bounds), false);
 });
 
-test('Frame detail uses one scale for earlier or later reveal without resizing frames', () => {
-  const before = structuredClone(bounds);
-  for (const scale of [.75, 1, 1.5]) {
-    assert.equal(frameContents(viewport(.5 * scale), bounds, scale), true);
-    assert.equal(frameContents(viewport(.5 * scale - .001), bounds, scale), false);
-    assert.equal(frameContents(viewport(.5 * scale, -1000), bounds, scale), false);
-  }
-  assert.deepEqual(bounds, before);
-});
-
 const node = (id, type = 'canvas', parentId) => ({
   id, type, parentId, data: { record: { id, label: id } }, selected: true,
   position: { x: 20, y: 60 }, width: 640, height: 360,

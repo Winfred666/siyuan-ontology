@@ -20,14 +20,3 @@
         span { font-size: 12px; opacity: .7; }
     }
 }
-
-.okf-root .okf-frame-detail-control {
-    padding: 4px 8px;
-    border: 1px solid var(--canvas-border);
-    border-radius: var(--canvas-radius);
-    background: var(--canvas-surface);
-    color: var(--canvas-on-surface);
-    font-size: 12px;
-    label { display: flex; align-items: center; gap: 8px; }
-    select { font: inherit; color: inherit; background: var(--canvas-surface); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); }
-}
