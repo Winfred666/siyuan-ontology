@@ -11,7 +11,6 @@ import { CanvasControls } from "../fcomponent/canvas-controls";
 import { CanvasSearchProvider, useCanvasSearch } from "../fcomponent/canvas-search-text";
 import { CanvasSearch } from "../fcomponent/canvas-search";
 import { useCanvasCamera, type CameraCallbacks } from "./canvas-camera";
-import { CanvasMiniMap } from "../fcomponent/canvas-minimap";
 import { FloatingEdge } from "../fcomponent/floating-edge";
 import { CanvasCard, type CanvasCardNode } from "../fcomponent/canvas-card";
 import type { PrefabProps } from "../fcomponent/prefab-registry";
@@ -134,7 +133,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
             }}>
             <CanvasSearch surfaceRef={canvasRef} nodes={nodes} visible={visible} select={selectSearchMatch} />
             {camera.loaded && <ReactFlow nodes={display.nodes} edges={display.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
-                defaultViewport={camera.camera} minZoom={0.01} maxZoom={2} onMoveEnd={camera.onMoveEnd}
+                proOptions={{ hideAttribution: true }} defaultViewport={camera.camera} minZoom={0.01} maxZoom={2} onMoveEnd={camera.onMoveEnd}
                 onNodeClick={(event, node) => {
                     if (!visible || node.data.record.hasDocument === false ||
                         (event.target as Element).closest("button, a, input, textarea, select, [contenteditable=true], .nodrag")) return;
@@ -149,11 +148,11 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
                 selectNodesOnDrag={false} deleteKeyCode={null} panOnDrag={[1, 2]} panActivationKeyCode="Space"
                 snapToGrid snapGrid={[CELL, CELL]} onNodesChange={onNodesChange}>
                 <Background variant={BackgroundVariant.Dots} gap={CELL} />
-                <CanvasControls minZoom={0.01} maxZoom={2} frameDetailScale={frameDetailScale} onFrameDetailChange={value => {
+                <CanvasControls canvasRef={canvasRef} onPanStart={camera.onMinimapStart} onPanEnd={camera.onMinimapEnd}
+                    minZoom={0.01} maxZoom={2} frameDetailScale={frameDetailScale} onFrameDetailChange={value => {
                     localStorage.setItem("okf-canvas-frame-detail", String(value));
                     setFrameDetailScale(value);
                 }} />
-                <CanvasMiniMap canvasRef={canvasRef} onPanStart={camera.onMinimapStart} onPanEnd={camera.onMinimapEnd} />
             </ReactFlow>}
         </div>
     </div>;

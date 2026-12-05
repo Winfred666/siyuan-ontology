@@ -1,0 +1,16 @@
+.okf-root .okf-canvas-tools {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: min(56px, 100%);
+    height: min(150px, 100%);
+    z-index: 5;
+    pointer-events: none;
+
+    &.has-minimap { width: min(251px, 100%); }
+    .react-flow__panel { opacity: 0; pointer-events: none; }
+    &[data-revealed="true"], &:has(:focus-visible) {
+        .react-flow__panel { opacity: 1; pointer-events: auto; }
+    }
+    .react-flow__controls-button:focus-visible { outline: 2px solid var(--canvas-primary); outline-offset: -2px; }
+}
