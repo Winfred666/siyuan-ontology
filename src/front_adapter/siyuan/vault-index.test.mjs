@@ -26,7 +26,7 @@ test('A2UI definitions alone select views while native types and filenames remai
     const body = JSON.parse(options.body);
     calls.push({ route, body });
     let result;
-    if (route === '/api/attr/getBlockAttrs') result = body.id === 'doc' ? { 'custom-type': 'project' } : body.id === 'empty' ? { 'custom-type': 'a2ui' } : {};
+    if (route === '/api/attr/getBlockAttrs') result = body.id === 'doc' ? { 'custom-ontology-type': 'project' } : body.id === 'empty' ? { 'custom-ontology-type': 'a2ui' } : {};
     else if (route === '/api/block/getBlockIndex') result = { later: 4, first: 2 }[body.id];
     else if (body.stmt.includes('FROM refs')) result = [{ source: 'doc', target: 'ordinary' }];
     else if (body.stmt.includes('FROM spans')) result = [];

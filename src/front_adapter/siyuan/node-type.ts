@@ -10,9 +10,9 @@ async function attributes<T>(route: "getBlockAttrs" | "setBlockAttrs", body: obj
 
 export async function readNodeType(id: string): Promise<string | undefined> {
     const attrs = await attributes<Record<string, string>>("getBlockAttrs", { id });
-    return attrs["custom-type"] || undefined;
+    return attrs["custom-ontology-type"] || undefined;
 }
 
 export async function writeNodeType(id: string, nodeType: string): Promise<void> {
-    await attributes("setBlockAttrs", { id, attrs: { "custom-type": nodeType.trim() } });
+    await attributes("setBlockAttrs", { id, attrs: { "custom-ontology-type": nodeType.trim() } });
 }

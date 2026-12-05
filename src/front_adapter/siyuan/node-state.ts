@@ -1,4 +1,4 @@
-const STATE_ATTRIBUTE = "custom-a2ui-state";
+const STATE_ATTRIBUTE = "custom-ontology-a2ui-state";
 const pending = new Map<string, Promise<unknown>>();
 
 function nodeRequest<T>(nodeId: string, action: () => Promise<T>): Promise<T> {

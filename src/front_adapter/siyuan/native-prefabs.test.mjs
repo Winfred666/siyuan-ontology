@@ -11,22 +11,22 @@ async function module(name) {
     return import(`data:text/javascript;base64,${Buffer.from(outputText.replaceAll('"./node-state"', JSON.stringify(new URL("./node-state.ts", import.meta.url).href))).toString("base64")}`);
 }
 
-test("custom-type reads and writes only native attributes", async t => {
+test("custom-ontology-type reads and writes only native attributes", async t => {
     const { readNodeType, writeNodeType } = await module("node-type");
     const calls = [];
     const original = globalThis.fetch;
     t.after(() => { globalThis.fetch = original; });
     globalThis.fetch = async (route, options) => {
         calls.push([route, JSON.parse(options.body)]);
-        return new Response(JSON.stringify({ code: 0, data: { "custom-type": "project" } }));
+        return new Response(JSON.stringify({ code: 0, data: { "custom-ontology-type": "project" } }));
     };
     assert.equal(await readNodeType("20261203042339-qq2264v"), "project");
     await writeNodeType("20261203042339-qq2264v", " person ");
     await writeNodeType("20261203042339-qq2264v", "");
     assert.deepEqual(calls, [
         ["/api/attr/getBlockAttrs", { id: "20261203042339-qq2264v" }],
-        ["/api/attr/setBlockAttrs", { id: "20261203042339-qq2264v", attrs: { "custom-type": "person" } }],
-        ["/api/attr/setBlockAttrs", { id: "20261203042339-qq2264v", attrs: { "custom-type": "" } }],
+        ["/api/attr/setBlockAttrs", { id: "20261203042339-qq2264v", attrs: { "custom-ontology-type": "person" } }],
+        ["/api/attr/setBlockAttrs", { id: "20261203042339-qq2264v", attrs: { "custom-ontology-type": "" } }],
     ]);
     globalThis.fetch = async () => new Response(JSON.stringify({ code: -1, msg: "Read only" }));
     await assert.rejects(writeNodeType("20261203042339-qq2264v", "project"), /Read only/);
