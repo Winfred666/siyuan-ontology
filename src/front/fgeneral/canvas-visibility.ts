@@ -7,9 +7,9 @@ export function intersectsViewport({ width, height, transform: [tx, ty, zoom] }:
     return left < width && top < height && left + bounds.width * zoom > 0 && top + bounds.height * zoom > 0;
 }
 
-export function frameContents(viewport: ViewportStore, bounds: Rect, detailScale = 1): boolean {
+export function frameContents(viewport: ViewportStore, bounds: Rect): boolean {
     return intersectsViewport(viewport, bounds) &&
-        bounds.width * viewport.transform[2] >= 320 * detailScale && bounds.height * viewport.transform[2] >= 180 * detailScale;
+        bounds.width * viewport.transform[2] >= 320 && bounds.height * viewport.transform[2] >= 180;
 }
 
 export function maskCanvas(nodes: CanvasCardNode[], edges: Edge[], expanded: ReadonlySet<string>) {

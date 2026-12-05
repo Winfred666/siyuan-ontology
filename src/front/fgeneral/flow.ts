@@ -3,8 +3,9 @@ import type { VaultGeometry, VaultGraph, VaultNode } from "../../contracts/vault
 import type { CanvasCardNode } from "../fcomponent/canvas-card";
 
 export const CELL = 20;
-const FRAME_PAD = 20;
-const FRAME_TOP = 52;
+export const FRAME_BODY_HEIGHT = 180;
+const FRAME_PAD = CELL;
+const FRAME_TOP = FRAME_BODY_HEIGHT + FRAME_PAD;
 
 function separateSiblings(nodes: CanvasCardNode[], pinned: ReadonlySet<string>) {
     const ordered = [...nodes].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) ||

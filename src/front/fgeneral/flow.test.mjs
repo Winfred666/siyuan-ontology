@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { layoutCanvas, projectGraph, nodeGeometry } from './flow.ts';
+import { layoutCanvas, projectGraph, nodeGeometry, FRAME_BODY_HEIGHT, CELL } from './flow.ts';
 
 const ports = { actions: { openNode() {}, openInTab() {} }, WebPortal() { return null; }, resize() {} };
 
-test('cards retain the resize minimum and frames derive their size from children without mutating saved geometry', () => {
+test('cards retain the resize minimum and frames reserve a body strip and derive their size from children without mutating saved geometry', () => {
   const graph = {
     nodes: [{ id: 'frame', label: 'Frame' }, { id: 'plain', label: 'Plain', parentId: 'frame' },
       { id: 'a2ui', label: 'Dashboard.a2ui', prefab: { type: 'a2ui', payload: '' } }],
@@ -19,6 +19,7 @@ test('cards retain the resize minimum and frames derive their size from children
   const frame = nodes.find(node => node.id === 'frame');
   const child = nodes.find(node => node.id === 'plain');
   assert.ok(frame.width >= child.position.x + child.width + 20);
+  assert.ok(child.position.y >= FRAME_BODY_HEIGHT + CELL);
   assert.ok(frame.height >= child.position.y + child.height + 20);
   assert.equal(nodes.find(node => node.id === 'frame').type, 'frame');
   assert.deepEqual(graph.geometry, before);
@@ -76,7 +77,7 @@ test('nested frames rebase upward moves without flipping world coordinates and s
   assert.equal(root.position.y + frame.position.y + sibling.position.y, 600 + 64 + 64);
   for (const [parent, children] of [[root, [frame]], [frame, [child, sibling]]]) {
     for (const child of children) {
-      assert.ok(child.position.x >= 20 && child.position.y >= 52);
+      assert.ok(child.position.x >= 20 && child.position.y >= FRAME_BODY_HEIGHT + CELL);
       assert.ok(parent.width >= child.position.x + child.width + 20);
       assert.ok(parent.height >= child.position.y + child.height + 20);
     }

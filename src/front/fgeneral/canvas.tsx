@@ -42,12 +42,8 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const camera = useCanvasCamera(graph, visible);
     const { search } = useCanvasSearch();
-    const [frameDetailScale, setFrameDetailScale] = useState(() => {
-        const saved = Number(localStorage.getItem("okf-canvas-frame-detail"));
-        return [.75, 1, 1.5].includes(saved) ? saved : 1;
-    });
     const highlighted = useMemo(() => nodes.map(node => ({ ...node, className: node.id === search.activeId ? "okf-canvas-match" : undefined })), [nodes, search.activeId]);
-    const display = useCanvasVisibility(highlighted, edges, frameDetailScale);
+    const display = useCanvasVisibility(highlighted, edges);
     const [error, setError] = useState("");
     const canvasRef = useRef<HTMLDivElement>(null);
     const currentNodes = useRef(nodes);
@@ -149,10 +145,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
                 selectNodesOnDrag={false} deleteKeyCode={null} panOnDrag={[1, 2]} panActivationKeyCode="Space"
                 snapToGrid snapGrid={[CELL, CELL]} onNodesChange={onNodesChange}>
                 <Background variant={BackgroundVariant.Dots} gap={CELL} />
-                <CanvasControls minZoom={0.01} maxZoom={2} frameDetailScale={frameDetailScale} onFrameDetailChange={value => {
-                    localStorage.setItem("okf-canvas-frame-detail", String(value));
-                    setFrameDetailScale(value);
-                }} />
+                <CanvasControls minZoom={0.01} maxZoom={2} />
                 <CanvasMiniMap canvasRef={canvasRef} onPanStart={camera.onMinimapStart} onPanEnd={camera.onMinimapEnd} />
             </ReactFlow>}
         </div>

@@ -6,7 +6,7 @@ import { nodeGeometry } from './flow.ts';
 const viewport = (zoom = 1, tx = 0, ty = 0) => ({ width: 1000, height: 600, transform: [tx, ty, zoom] });
 const bounds = { x: 10, y: 10, width: 640, height: 360 };
 
-test('frame detail requires intersection and both inclusive screen thresholds, not world dimensions', () => {
+test('automatic child disclosure requires intersection and both inclusive screen thresholds, not world dimensions', () => {
   assert.equal(frameContents(viewport(.5), bounds), true);
   assert.equal(frameContents(viewport(.499), bounds), false);
   assert.equal(frameContents(viewport(), { ...bounds, width: 319 }), false);
@@ -26,16 +26,6 @@ test('body intersection has no frame threshold and follows native pan/zoom and a
   assert.equal(intersectsViewport(viewport(1, -650), bounds), false);
   assert.equal(intersectsViewport(viewport(1, -649), bounds), true);
   assert.equal(intersectsViewport(viewport(1, 0, -370), bounds), false);
-});
-
-test('Frame detail uses one scale for earlier or later reveal without resizing frames', () => {
-  const before = structuredClone(bounds);
-  for (const scale of [.75, 1, 1.5]) {
-    assert.equal(frameContents(viewport(.5 * scale), bounds, scale), true);
-    assert.equal(frameContents(viewport(.5 * scale - .001), bounds, scale), false);
-    assert.equal(frameContents(viewport(.5 * scale, -1000), bounds, scale), false);
-  }
-  assert.deepEqual(bounds, before);
 });
 
 const node = (id, type = 'canvas', parentId) => ({

@@ -4,7 +4,7 @@ import type { VaultNode, VaultNodeGeometry, WebViewProps } from "../../contracts
 import { canOpenPrefabView, type PrefabActions, type PrefabProps } from "./prefab-registry";
 import { CardHeader } from "./card-header";
 import { CanvasBody } from "./canvas-body";
-import { FrameSummary } from "./frame-summary";
+import { FRAME_BODY_HEIGHT } from "../fgeneral/flow";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
 
 export type CanvasCardNode = Node<{
@@ -24,11 +24,11 @@ function CardHandles() {
             isConnectable={false} style={{ visibility: "hidden" }} />));
 }
 
-export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEditor, resize, host, masked = false, contentsVisible = false }, selected, dragging, type, width, height }: NodeProps<CanvasCardNode>) {
+export function CanvasCard({ data: { record, actions, WebPortal, DocumentEditor, resize, host, masked = false, contentsVisible = false }, selected, dragging, type, width, height }: NodeProps<CanvasCardNode>) {
     const view = canOpenPrefabView(record);
     const documentCard = type !== "frame" && record.hasDocument !== false && !view;
     const compact = (width ?? 280) < (documentCard ? 240 : 200) || (height ?? 160) < (documentCard ? 160 : 120);
-    const iconOnly = compact;
+    const iconOnly = type !== "frame" && compact;
     const [resizing, setResizing] = useState(false);
     const startResize = useCallback(() => setResizing(true), []);
     const endResize = useCallback<OnResizeEnd>((_, geometry) => {
@@ -40,13 +40,10 @@ export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEdi
         {type !== "frame" && <NodeResizer minWidth={160} minHeight={100} isVisible={selected}
             onResizeStart={startResize} onResizeEnd={endResize} />}
         <CardHandles />
-        {type === "frame"
-            ? contentsVisible ? <CardHeader node={record} mode="card" actions={actions} compact={compact} view={view} />
-                : <FrameSummary id={id} label={record.label} width={width ?? 320} />
-            : <>
-                {iconOnly && <CardHeader node={record} mode="card" actions={actions} compact view={view} />}
-                <CanvasBody iconOnly={iconOnly} masked={masked} host={host} node={record} mode="card" actions={actions}
-                    WebPortal={WebPortal} DocumentEditor={DocumentEditor} interactive={!compact && !masked && selected && !dragging && !resizing} />
-            </>}
+        <div className="okf-canvas-node-body" style={type === "frame" && contentsVisible ? { height: FRAME_BODY_HEIGHT } : undefined}>
+            {iconOnly && <CardHeader node={record} mode="card" actions={actions} compact view={view} />}
+            <CanvasBody iconOnly={iconOnly} masked={masked} host={host} node={record} mode="card" actions={actions}
+                WebPortal={WebPortal} DocumentEditor={DocumentEditor} interactive={(type === "frame" || !compact) && !masked && selected && !dragging && !resizing} />
+        </div>
     </div>;
 }
