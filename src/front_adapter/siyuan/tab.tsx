@@ -10,6 +10,7 @@ import { usePrefabs, type PrefabSettings } from "./settings";
 import { createDocumentEditor } from "./document-editor";
 import { resolveNodeIdFromText } from "./resolve-node-id";
 import { revealDocument } from "./document-navigation";
+import { registerCanvasDock } from "./canvas-dock";
 
 const TAB_TYPE = "okf_canvas";
 const GRAPH_ID = "graph_base";
@@ -44,6 +45,11 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings, host
             plugin.eventBus.off("loaded-protyle-static", activated);
         };
     };
+    const renderCanvas = (root: Root, visible: boolean) => root.render(
+        <NativeCanvas host={host} settings={settings} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
+            subscribeFocus={subscribeFocus} revealNode={revealNode} visible={visible}
+            resolveNodeIdFromText={resolveNodeIdFromText} />);
+    const dock = registerCanvasDock(plugin, renderCanvas);
     const destroy = (element: Element) => {
         const mounted = roots.get(element);
         mounted?.observer.disconnect();
@@ -61,10 +67,7 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings, host
             container.className = "okf-root okf-canvas-tab";
             this.element.append(container);
             const root = createRoot(container);
-            const render = () => root.render(<NativeCanvas host={host} settings={settings} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
-                subscribeFocus={subscribeFocus} revealNode={revealNode}
-                visible={this.tab.headElement.classList.contains("item--focus")}
-                resolveNodeIdFromText={resolveNodeIdFromText} />);
+            const render = () => renderCanvas(root, this.tab.headElement.classList.contains("item--focus"));
             const observer = new MutationObserver(render);
             observer.observe(this.tab.headElement, { attributes: true, attributeFilter: ["class"] });
             roots.set(this.element, { root, observer });
@@ -85,6 +88,7 @@ export function registerCanvasTab(plugin: Plugin, settings: PrefabSettings, host
     const topBar = plugin.addTopBar({ icon: "iconGraph", title: "Open OKF Canvas", position: "right", callback: () => { void open(); } });
     return { open, dispose() {
         active = false;
+        dock.dispose();
         cards.dispose();
         topBar.remove();
         for (const element of roots.keys()) destroy(element);

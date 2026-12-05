@@ -21,3 +21,13 @@
     color: var(--canvas-foreground);
     background: var(--canvas-background);
 }
+
+.okf-root.okf-canvas-dock {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+
+    > .okf-canvas-tab { flex: 1; height: auto; }
+}
