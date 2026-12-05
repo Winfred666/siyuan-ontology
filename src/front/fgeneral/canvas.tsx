@@ -3,7 +3,7 @@ import {
     Background, BackgroundVariant,
     ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, type OnNodesChange,
 } from "@xyflow/react";
-import type { BuiltinPrefabMetadata, VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
+import type { VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
 import { CELL, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
 import { useCanvasVisibility } from "./use-canvas-visibility";
@@ -23,7 +23,6 @@ const edgeTypes = { floating: FloatingEdge };
 
 export interface CanvasProps extends HostProps {
     graph: VaultGraphPort & CameraCallbacks;
-    prefabs?: readonly BuiltinPrefabMetadata[];
     WebPortal: ComponentType<WebViewProps>;
     DocumentEditor: PrefabProps["DocumentEditor"];
     // TODO: Promote this injected subscription signature to contracts with its owner.
@@ -38,7 +37,7 @@ export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSearchProvider><CanvasSurface {...props} /></CanvasSearchProvider></ReactFlowProvider>;
 }
 
-function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscribeFocus, revealNode, visible = true, resolveNodeIdFromText }: CanvasProps) {
+function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus, revealNode, visible = true, resolveNodeIdFromText }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const camera = useCanvasCamera(graph, visible);
@@ -96,7 +95,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscr
             const latest = ++request;
             try {
                 const projection = projectGraph(await graph.readGraph(), {
-                    actions: graph, WebPortal, DocumentEditor, host, prefabs, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
+                    actions: graph, WebPortal, DocumentEditor, host, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
                 });
                 if (!active || latest !== request) return;
                 const selected = new Set(currentNodes.current.filter(node => node.selected).map(node => node.id));
@@ -112,7 +111,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, prefabs, subscr
         const unsubscribe = graph.subscribe(() => { void refresh(); });
         void refresh();
         return () => { active = false; unsubscribe(); };
-    }, [graph, WebPortal, DocumentEditor, host, prefabs, saveGeometry]);
+    }, [graph, WebPortal, DocumentEditor, host, saveGeometry]);
 
     const selectSearchMatch = useCallback((id?: string) => {
         const next = currentNodes.current.map(node => ({ ...node, selected: node.id === id }));

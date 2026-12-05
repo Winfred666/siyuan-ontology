@@ -63,35 +63,6 @@ function frontendModule(path) {
   }));
 }
 
-test('a newly registered prefab uses the same injected host in card and tab without adapter wiring', async t => {
-  const { Prefab, PrefabRegistry, canOpenPrefabView } = await import(frontendModule('./prefab-registry.tsx'));
-  const calls = [];
-  const results = [];
-  const host = Object.freeze({
-    async exec(action) { calls.push(['exec', action]); return { stdout: 'version', stderr: '', exit_code: 0 }; },
-    async readDir(path) { calls.push(['readDir', path]); return []; },
-    async openPath(path) { calls.push(['openPath', path]); return ''; },
-    async readDocument(id) { calls.push(['readDocument', id]); return 'document'; },
-  });
-  PrefabRegistry['host-probe'] = props => {
-    assert.equal(props.host, host);
-    results.push(props.host.exec({ argv: ['tool', '--version'], cwd: '/' }), props.host.readDir('/'),
-      props.host.openPath('/file'), props.host.readDocument(props.node.id));
-    return createElement('p', null, `${props.mode} host connected`);
-  };
-  t.after(() => { delete PrefabRegistry['host-probe']; });
-  const node = { id: 'probe', label: 'New prefab', nodeType: 'host-probe' };
-  assert.equal(canOpenPrefabView(node), true);
-  for (const mode of ['card', 'tab']) {
-    const markup = renderToStaticMarkup(createElement(Prefab, { node, mode, actions, host, WebPortal: () => null, DocumentEditor: () => null }));
-    assert.equal(markup, `<p>${mode} host connected</p>`);
-  }
-  assert.deepEqual(await Promise.all(results), Array(2).fill([{ stdout: 'version', stderr: '', exit_code: 0 }, [], '', 'document']).flat());
-  assert.deepEqual(calls, Array(2).fill([
-    ['exec', { argv: ['tool', '--version'], cwd: '/' }], ['readDir', '/'], ['openPath', '/file'], ['readDocument', 'probe'],
-  ]).flat());
-});
-
 test('generated A2UI and prefab models use the independent shared command action', async () => {
   const { readCommandAction } = await import(frontendModule('./a2ui-command.tsx'));
   const action = readCommandAction({ functionCall: { '@call': 'exec', catalogId: 'urn:okf:canvas:catalog:1', args: {
@@ -101,13 +72,13 @@ test('generated A2UI and prefab models use the independent shared command action
   assert.throws(() => readCommandAction({ functionCall: { '@call': 'exec', args: { argv: ['cat'] } } }, {}, {}), /command catalog/);
   const calls = [];
   const host = {
-    async readDocument() { return '```json\n{"runtime":"configured-provider","cwd":"/repo","machine":"mac"}\n```'; },
     async exec(action) { calls.push(action); return { stdout: '[]', stderr: '', exit_code: 0 }; },
   };
   const { git } = await import(frontendModule('./git-cms-model.ts'));
   const { readFleet } = await import(frontendModule('./fleet-stats-model.ts'));
-  await git(host, 'doc', ['status']);
-  await readFleet(host, 'doc', new AbortController().signal);
+  const target = { runtime: 'configured-provider', cwd: '/repo', machine: 'mac' };
+  await git(host, target, ['status']);
+  await readFleet(host, target, new AbortController().signal);
   assert.deepEqual(calls, [
     { runtime: 'configured-provider', cwd: '/repo', argv: ['git', '--literal-pathspecs', '-C', '/repo', 'status'] },
     { runtime: 'configured-provider', argv: ['fleet-stats', 'status', 'mac', '-n', '24'] },

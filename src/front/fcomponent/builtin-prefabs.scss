@@ -1,11 +1,4 @@
 .okf-root {
-    .okf-prefab-manager { padding: 16px; max-width: 640px; }
-    .okf-prefab-manager h3 { margin-top: 0; }
-    .okf-prefab-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--canvas-border); }
-    .okf-prefab-row label, .okf-prefab-toolbar label { display: inline-flex; align-items: center; gap: 8px; }
-    .okf-builtin-card { box-sizing: border-box; border-radius: inherit; display: flex; flex-direction: column; gap: 8px; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
-    .okf-builtin-card > header { border-bottom: 1px solid var(--canvas-border); }
-    .okf-builtin-body { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
     .okf-prefab-summary { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
     .okf-prefab-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
     .okf-prefab-toolbar input:not([type="checkbox"]) { flex: 1; min-width: 140px; }
@@ -15,11 +8,7 @@
     .okf-git-files small { opacity: .7; }
     .okf-git-diff pre { overflow: auto; padding: 8px; border: 1px solid var(--canvas-border); white-space: pre; }
     .okf-fleet-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
-    .okf-fleet-card { gap: 0; }
-    .okf-fleet-card > .okf-card-header { flex-basis: 28px; gap: 4px; padding: 2px 4px; }
-    .okf-fleet-card > .okf-builtin-body { padding: 4px; overflow: hidden; }
     .okf-fleet-compact { height: 100%; }
-    .okf-fleet-card > .okf-card-header strong { font-weight: 400; }
     .okf-fleet-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; align-content: center; height: 100%; font-size: 11px; font-weight: 400; line-height: 16px; font-variant-numeric: tabular-nums; }
     .okf-fleet-reading { display: grid; grid-template-columns: 1ch minmax(0, 1fr); column-gap: 4px; align-items: baseline; min-width: 0; white-space: nowrap; }
     .okf-fleet-reading > :last-child { text-align: right; }

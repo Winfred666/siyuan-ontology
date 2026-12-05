@@ -1,6 +1,6 @@
 import { useCallback, useState, type ComponentType } from "react";
 import { Handle, NodeResizer, Position, type Node, type NodeProps, type OnResizeEnd } from "@xyflow/react";
-import type { BuiltinPrefabMetadata, VaultNode, VaultNodeGeometry, WebViewProps } from "../../contracts/vault-graph";
+import type { VaultNode, VaultNodeGeometry, WebViewProps } from "../../contracts/vault-graph";
 import { canOpenPrefabView, type PrefabActions, type PrefabProps } from "./prefab-registry";
 import { CardHeader } from "./card-header";
 import { CanvasBody } from "./canvas-body";
@@ -13,7 +13,6 @@ export type CanvasCardNode = Node<{
     WebPortal: ComponentType<WebViewProps>;
     DocumentEditor: PrefabProps["DocumentEditor"];
     host: HostCapabilities;
-    prefabs?: readonly BuiltinPrefabMetadata[];
     resize: (id: string, geometry: VaultNodeGeometry) => void;
     masked?: boolean;
     contentsVisible?: boolean;
@@ -25,11 +24,11 @@ function CardHandles() {
             isConnectable={false} style={{ visibility: "hidden" }} />));
 }
 
-export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEditor, resize, host, prefabs, masked = false, contentsVisible = false }, selected, dragging, type, width, height }: NodeProps<CanvasCardNode>) {
-    const view = canOpenPrefabView(record, prefabs);
+export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEditor, resize, host, masked = false, contentsVisible = false }, selected, dragging, type, width, height }: NodeProps<CanvasCardNode>) {
+    const view = canOpenPrefabView(record);
     const documentCard = type !== "frame" && record.hasDocument !== false && !view;
     const compact = (width ?? 280) < (documentCard ? 240 : 200) || (height ?? 160) < (documentCard ? 160 : 120);
-    const iconOnly = compact && !(view && record.nodeType === "fleet_stats");
+    const iconOnly = compact;
     const [resizing, setResizing] = useState(false);
     const startResize = useCallback(() => setResizing(true), []);
     const endResize = useCallback<OnResizeEnd>((_, geometry) => {
@@ -46,7 +45,7 @@ export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEdi
                 : <FrameSummary id={id} label={record.label} width={width ?? 320} />
             : <>
                 {iconOnly && <CardHeader node={record} mode="card" actions={actions} compact view={view} />}
-                <CanvasBody iconOnly={iconOnly} masked={masked} host={host} prefabs={prefabs} node={record} mode="card" actions={actions}
+                <CanvasBody iconOnly={iconOnly} masked={masked} host={host} node={record} mode="card" actions={actions}
                     WebPortal={WebPortal} DocumentEditor={DocumentEditor} interactive={!compact && !masked && selected && !dragging && !resizing} />
             </>}
     </div>;

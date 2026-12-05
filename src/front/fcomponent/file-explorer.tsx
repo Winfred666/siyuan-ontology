@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { HostProps } from "../../contracts/host-capabilities";
-import { readFileExplorerLocation, type FileExplorerLocation } from "./file-explorer-model";
+import type { FileExplorerLocation } from "./file-explorer-model";
 import { RuntimeTree, runtimePath } from "./runtime-tree";
 import { readFile } from "./runtime-files";
 import { usePrefabRead } from "./use-prefab-read";
@@ -22,7 +22,7 @@ function FilePreview({ host, runtime, cwd, path }: HostProps & { runtime: string
     </>;
 }
 
-function FileExplorer({ host, runtime, cwd, path, selectedFile, lines }: HostProps & FileExplorerLocation) {
+export function FileExplorer({ host, runtime, cwd, path, selectedFile, lines }: HostProps & FileExplorerLocation) {
     const tree = useRef<HTMLDivElement>(null);
     const back = useRef<HTMLButtonElement>(null);
     const [selected, setSelected] = useState<string | null>(selectedFile);
@@ -46,17 +46,4 @@ function FileExplorer({ host, runtime, cwd, path, selectedFile, lines }: HostPro
             </section>}
         </div>
     </div>;
-}
-
-export function FileExplorerCard({ nodeId, host }: HostProps & { nodeId: string }) {
-    const read = useCallback(async (id: string, signal: AbortSignal) => {
-        signal.throwIfAborted();
-        const location = await readFileExplorerLocation(host, id);
-        signal.throwIfAborted();
-        return location;
-    }, [host]);
-    const { data, error, loading } = usePrefabRead(nodeId, read);
-    if (loading) return <p role="status">Loading file explorer...</p>;
-    if (error) return <p role="alert">{error}</p>;
-    return data && <FileExplorer host={host} {...data} />;
 }

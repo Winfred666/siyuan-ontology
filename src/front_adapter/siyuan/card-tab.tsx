@@ -6,14 +6,12 @@ import type { VaultGraphPort } from "../../contracts/vault-graph";
 import { CardTab } from "../../front/fgeneral/card-tab";
 import { WebPortal } from "./web-portal";
 import { canOpenPrefabView, type PrefabProps } from "../../front/fcomponent/prefab-registry";
-import { usePrefabs, type PrefabSettings } from "./settings";
 
 const TAB_TYPE = "okf_card";
 
-function NativeCardTab({ nodeId, graph, settings, close, host, DocumentEditor }: HostProps & {
-    nodeId: string; graph: VaultGraphPort; settings: PrefabSettings; close: () => void; DocumentEditor: PrefabProps["DocumentEditor"];
+function NativeCardTab({ nodeId, graph, close, host, DocumentEditor }: HostProps & {
+    nodeId: string; graph: VaultGraphPort; close: () => void; DocumentEditor: PrefabProps["DocumentEditor"];
 }) {
-    const prefabs = usePrefabs(settings);
     const [ready, setReady] = useState(false);
     useEffect(() => {
         let active = true;
@@ -21,21 +19,20 @@ function NativeCardTab({ nodeId, graph, settings, close, host, DocumentEditor }:
         const check = async () => {
             const latest = ++request;
             try {
-                await settings.loaded;
                 const node = (await graph.readGraph()).nodes.find(node => node.id === nodeId);
                 if (!active || latest !== request) return;
-                if (!node || !canOpenPrefabView(node, settings.list())) close();
+                if (!node || !canOpenPrefabView(node)) close();
                 else setReady(true);
             } catch { if (active && latest === request) close(); }
         };
         const unsubscribe = graph.subscribe(() => { void check(); });
         void check();
         return () => { active = false; unsubscribe(); };
-    }, [nodeId, graph, settings, prefabs, close]);
-    return ready ? <CardTab nodeId={nodeId} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor} host={host} prefabs={prefabs} /> : null;
+    }, [nodeId, graph, close]);
+    return ready ? <CardTab nodeId={nodeId} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor} host={host} /> : null;
 }
 
-export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, settings: PrefabSettings, host: HostCapabilities, DocumentEditor: PrefabProps["DocumentEditor"]) {
+export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: HostCapabilities, DocumentEditor: PrefabProps["DocumentEditor"]) {
     let active = true;
     const views = new Map<Element, { nodeId: string; tab: Tab; root: Root; container: HTMLElement }>();
     const pending = new Set<string>();
@@ -71,7 +68,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, settings:
             const root = createRoot(container);
             views.set(this.element, { nodeId: data.nodeId, tab: this.tab, root, container });
             this.data = { nodeId: data.nodeId };
-            root.render(<NativeCardTab host={host} nodeId={data.nodeId} graph={graph} settings={settings} DocumentEditor={DocumentEditor} close={() => this.tab.close()} />);
+            root.render(<NativeCardTab host={host} nodeId={data.nodeId} graph={graph} DocumentEditor={DocumentEditor} close={() => this.tab.close()} />);
         },
         destroy() {
             destroy(this.element);
@@ -84,11 +81,10 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, settings:
             if (pending.has(nodeId)) return;
             pending.add(nodeId);
             void (async () => {
-                await settings.loaded;
                 const node = (await graph.readGraph()).nodes.find(node => node.id === nodeId);
                 if (!active) return;
                 if (!node) throw new Error("Node is no longer available.");
-                if (!canOpenPrefabView(node, settings.list())) {
+                if (!canOpenPrefabView(node)) {
                     if (node.hasDocument !== false) graph.openNode(nodeId);
                     return;
                 }

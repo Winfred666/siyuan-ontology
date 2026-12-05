@@ -1,5 +1,6 @@
 import type { HostCapabilities } from "../../contracts/host-capabilities";
-import { readPrefabTarget } from "./prefab-target";
+
+export interface GitTarget { runtime?: string; cwd: string }
 
 export interface GitFile {
     path: string;
@@ -13,10 +14,9 @@ export interface GitSnapshot {
     commits?: readonly { hash: string; message: string }[];
 }
 
-export async function git(host: HostCapabilities, nodeId: string, args: string[], signal?: AbortSignal, accept?: number[]): Promise<string> {
-    const target = await readPrefabTarget(host, nodeId);
+export async function git(host: HostCapabilities, target: GitTarget, args: string[], signal?: AbortSignal, accept?: number[]): Promise<string> {
     if (typeof target.cwd !== "string" || !target.cwd.startsWith("/")) {
-        throw new Error('Configure an absolute "cwd" in the document’s first JSON code block.');
+        throw new Error('Git requires an absolute "cwd".');
     }
     signal?.throwIfAborted();
     if (target.runtime !== undefined && typeof target.runtime !== "string") throw new Error('Expected a configured "runtime" name.');
@@ -42,26 +42,26 @@ function parseStatus(raw: string): Pick<GitSnapshot, "branch" | "files"> {
 
 const diffFlags = ["--no-ext-diff", "--no-textconv", "--no-color", "--no-renames"];
 
-export async function readGit(host: HostCapabilities, id: string, signal: AbortSignal): Promise<GitSnapshot> {
-    const raw = await git(host, id, ["status", "--porcelain=v1", "-z", "--branch", "--no-renames", "--untracked-files=all"], signal);
+export async function readGit(host: HostCapabilities, target: GitTarget, signal: AbortSignal): Promise<GitSnapshot> {
+    const raw = await git(host, target, ["status", "--porcelain=v1", "-z", "--branch", "--no-renames", "--untracked-files=all"], signal);
     const state = parseStatus(raw);
     const log = state.branch.startsWith("No commits yet on ") ? "" :
-        await git(host, id, ["log", "-20", "-z", "--format=%H%x00%s"], signal);
+        await git(host, target, ["log", "-20", "-z", "--format=%H%x00%s"], signal);
     const parts = log.split("\0");
     const commits = [];
     for (let i = 0; i + 1 < parts.length; i += 2) commits.push({ hash: parts[i], message: parts[i + 1] });
     return { ...state, commits };
 }
 
-export async function diffGit(host: HostCapabilities, id: string, file: GitFile, signal: AbortSignal): Promise<string> {
+export async function diffGit(host: HostCapabilities, target: GitTarget, file: GitFile, signal: AbortSignal): Promise<string> {
     if (file.status === "?") {
-        return git(host, id, ["diff", ...diffFlags, "--no-index", "--", "/dev/null", file.path], signal, [0, 1]);
+        return git(host, target, ["diff", ...diffFlags, "--no-index", "--", "/dev/null", file.path], signal, [0, 1]);
     }
-    return git(host, id, ["diff", ...diffFlags, ...(file.staged ? ["--cached"] : []), "--", file.path], signal);
+    return git(host, target, ["diff", ...diffFlags, ...(file.staged ? ["--cached"] : []), "--", file.path], signal);
 }
 
-export async function unstageGit(host: HostCapabilities, id: string, file: GitFile): Promise<void> {
-    const raw = await git(host, id, ["status", "--porcelain=v1", "-z", "--branch", "--no-renames"]);
-    await git(host, id, parseStatus(raw).branch.startsWith("No commits yet on ")
+export async function unstageGit(host: HostCapabilities, target: GitTarget, file: GitFile): Promise<void> {
+    const raw = await git(host, target, ["status", "--porcelain=v1", "-z", "--branch", "--no-renames"]);
+    await git(host, target, parseStatus(raw).branch.startsWith("No commits yet on ")
         ? ["rm", "--cached", "--", file.path] : ["restore", "--staged", "--", file.path]);
 }

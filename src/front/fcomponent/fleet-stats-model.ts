@@ -1,5 +1,6 @@
 import type { HostCapabilities } from "../../contracts/host-capabilities";
-import { readPrefabTarget } from "./prefab-target";
+
+export interface FleetTarget { runtime?: string; machine: string }
 
 export interface FleetPanel {
     title: string;
@@ -69,10 +70,9 @@ export function fleetHistory(input: unknown, name: string, now = Date.now()): Fl
     return { machine: name, status: `${stale ? "stale · " : ""}${status}`, detail, panels };
 }
 
-export async function readFleet(host: HostCapabilities, id: string, signal: AbortSignal): Promise<FleetSnapshot> {
-    const target = await readPrefabTarget(host, id);
+export async function readFleet(host: HostCapabilities, target: FleetTarget, signal: AbortSignal): Promise<FleetSnapshot> {
     if (typeof target.machine !== "string" || !target.machine.trim()) {
-        throw new Error('Configure "machine" in the document’s first JSON code block.');
+        throw new Error('FleetStats requires a nonempty "machine".');
     }
     signal.throwIfAborted();
     if (target.runtime !== undefined && typeof target.runtime !== "string") throw new Error('Expected a configured "runtime" name.');

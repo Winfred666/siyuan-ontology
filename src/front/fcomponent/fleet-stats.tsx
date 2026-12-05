@@ -3,7 +3,7 @@ import { IconButton } from "./icon-button";
 import { useCallback, useState } from "react";
 import type { PrefabRenderMode } from "../../contracts/vault-graph";
 import type { HostProps } from "../../contracts/host-capabilities";
-import { readFleet, type FleetPanel } from "./fleet-stats-model";
+import { readFleet, type FleetPanel, type FleetTarget } from "./fleet-stats-model";
 import { usePrefabRead } from "./use-prefab-read";
 
 function FleetSummary({ panels }: { panels: readonly FleetPanel[] }) {
@@ -40,9 +40,9 @@ function FleetMetric({ panel, history }: { panel: FleetPanel; history: boolean }
     </section>;
 }
 
-export function FleetStatsCard({ nodeId, mode, host }: HostProps & { nodeId: string; mode: PrefabRenderMode }) {
-    const read = useCallback((id: string, signal: AbortSignal) => readFleet(host, id, signal), [host]);
-    const { data, error, loading, refresh } = usePrefabRead(nodeId, read);
+export function FleetStatsCard({ mode, host, runtime, machine }: HostProps & FleetTarget & { mode: PrefabRenderMode }) {
+    const read = useCallback((_: string, signal: AbortSignal) => readFleet(host, { runtime, machine }, signal), [host, runtime, machine]);
+    const { data, error, loading, refresh } = usePrefabRead(machine, read);
     const [history, setHistory] = useState(true);
     return <section className={`okf-fleet-stats${mode === "card" ? " okf-fleet-compact" : ""}`} aria-label="Fleet statistics" aria-busy={loading}>
         {mode === "tab" && <div className="okf-prefab-toolbar">

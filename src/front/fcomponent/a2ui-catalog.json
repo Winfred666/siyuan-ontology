@@ -18,6 +18,33 @@
         "component": { "const": "CommandRun" }, "label": { "$ref": "#/$defs/text" },
         "disabled": { "$ref": "#/$defs/boolean" }, "result": { "$ref": "#/$defs/binding" }
       }
+    },
+    "Git": {
+      "type": "object", "required": ["component", "cwd"],
+      "properties": {
+        "component": {"const": "Git"},
+        "runtime": {"$ref": "#/$defs/text"},
+        "cwd": {"$ref": "#/$defs/text"}
+      }
+    },
+    "FileExplorer": {
+      "type": "object", "required": ["component", "runtime", "cwd"],
+      "properties": {
+        "component": {"const": "FileExplorer"},
+        "runtime": {"$ref": "#/$defs/text"},
+        "cwd": {"$ref": "#/$defs/text"},
+        "path": {"$ref": "#/$defs/text"},
+        "selectedFile": {"oneOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+        "lines": {"oneOf": [{"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 1, "maxItems": 2}, {"type": "null"}, {"$ref": "#/$defs/binding"}]}
+      }
+    },
+    "FleetStats": {
+      "type": "object", "required": ["component", "machine"],
+      "properties": {
+        "component": {"const": "FleetStats"},
+        "runtime": {"$ref": "#/$defs/text"},
+        "machine": {"$ref": "#/$defs/text"}
+      }
     }
   },
   "$defs": {
@@ -32,7 +59,7 @@
         "argv": { "$ref": "#/$defs/textList" }, "stdin": { "$ref": "#/$defs/text" }, "stream": { "$ref": "#/$defs/boolean" }
       }
     },
-    "anyComponent": { "oneOf": [{ "$ref": "#/components/WebView" }, { "$ref": "#/components/CommandRun" }] },
+    "anyComponent": { "oneOf": [{ "$ref": "#/components/WebView" }, { "$ref": "#/components/CommandRun" }, { "$ref": "#/components/Git" }, { "$ref": "#/components/FileExplorer" }, { "$ref": "#/components/FleetStats" }] },
     "anyFunction": { "$ref": "#/functions/exec" }
   },
   "functions": {
