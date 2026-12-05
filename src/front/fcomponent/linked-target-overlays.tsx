@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { ReactFlow, ReactFlowProvider, ViewportPortal, getStraightPath, useInternalNode, useNodesState, useReactFlow, useShallow, useViewportStore, type Edge, type NodeTypes, type Viewport } from "@xyflow/react";
-import { isCompactCard, type CanvasCardNode } from "./canvas-card";
+import type { CanvasCardNode } from "./canvas-card";
 import { CANVAS_INTERACTION, CARD_MIN, CELL } from "../fgeneral/flow";
 import { linkedTargets } from "../fgeneral/linked-targets";
 
@@ -12,8 +12,7 @@ export function LinkedTargetOverlays({ activeId, nodes, edges, nodeTypes }: { ac
     const [x, y, zoom] = viewport.transform;
     const width = active.width ?? CARD_MIN.width, height = active.height ?? CARD_MIN.height;
     const cx = active.internals.positionAbsolute.x + width / 2, cy = active.internals.positionAbsolute.y + height / 2;
-    const face = active.type !== "frame" && isCompactCard(active.data.record, active.type, width, height) ? CARD_MIN : { width, height };
-    const radius = Math.min(Math.max(face.width, face.height) / 2 + CARD_MIN.width / 2 + 4 * CELL,
+    const radius = Math.min(Math.max(width, height) / 2 + CARD_MIN.width / 2 + 4 * CELL,
         Math.max(CARD_MIN.width, (Math.min(viewport.width, viewport.height) / 2 - 8) / zoom - CARD_MIN.width / 2));
     const initial = targets.map((target, index): CanvasCardNode => {
         const angle = Math.PI / 4 + index * 2 * Math.PI / targets.length;

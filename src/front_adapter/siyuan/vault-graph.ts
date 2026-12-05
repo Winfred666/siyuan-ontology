@@ -19,31 +19,35 @@ function geometryOnly(value: unknown): VaultGeometry {
 }
 
 export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["openInTab"], isActive = () => true): VaultGraphPort & ReturnType<typeof createCanvasCamera> {
-    const loaded = plugin.loadData(GEOMETRY_KEY).then((value: unknown) => geometryOnly(value));
+    let geometry: VaultGeometry = {}, committed: VaultGeometry = {};
+    const loaded = plugin.loadData(GEOMETRY_KEY).then((value: unknown) => {
+        committed = geometryOnly(value);
+        geometry = { ...committed, ...geometry };
+    });
+    let index: ReturnType<typeof readVaultIndex> | undefined;
     let writes = Promise.resolve();
     return {
         ...createCanvasCamera(plugin),
         async readGraph() {
-            await writes;
-            const [graph, geometry] = await Promise.all([readVaultIndex(), loaded]);
-            return { ...graph, geometry };
+            const [graph] = await Promise.all([index ??= readVaultIndex(), loaded]);
+            return { ...graph, geometry: { ...geometry } };
         },
         saveGeometry(updates) {
+            Object.assign(geometry, geometryOnly(updates));
             const saved = writes.then(async () => {
-                const geometry = await loaded;
-                const valid = geometryOnly(updates);
-                if (!Object.entries(valid).some(([id, next]) => {
+                await loaded;
+                if (!Object.entries(geometry).some(([id, next]) => {
                     if (!next) return false;
-                    const current = geometry[id];
+                    const current = committed[id];
                     return !current || current.x !== next.x || current.y !== next.y ||
                         current.width !== next.width || current.height !== next.height;
                 })) return;
-                const next = { ...geometry, ...valid };
+                const next = { ...geometry };
                 const result: unknown = await plugin.saveData(GEOMETRY_KEY, next);
                 if (result && typeof result === "object" && "code" in result && result.code !== 0) {
                     throw new Error("Could not save node geometry.");
                 }
-                Object.assign(geometry, next);
+                committed = next;
             });
             writes = saved.catch(() => {});
             return saved;
@@ -51,6 +55,7 @@ export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["open
         subscribe(listener) {
             let timer: ReturnType<typeof setTimeout> | undefined;
             const refresh = () => {
+                index = undefined;
                 clearTimeout(timer);
                 timer = setTimeout(listener, 100);
             };

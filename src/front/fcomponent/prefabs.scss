@@ -5,16 +5,19 @@
     .okf-card-header { box-sizing: border-box; display: flex; flex: 0 0 36px; align-items: center; gap: 8px; width: 100%; max-height: 100%; min-width: 0; padding: 4px 8px; overflow: hidden; font-size: 12px; }
     .okf-document-body { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
     .okf-card-content { width: 100%; height: 100%; }
+    .okf-canvas-card { position: relative; }
+    .okf-card-glyph { position: absolute; inset: 0; z-index: 1; }
+    .okf-card-glyph .okf-icon-card { container-type: size; }
+    .okf-card-glyph .okf-document-icon { width: min(70cqw, 70cqh); height: min(70cqw, 70cqh); }
     .okf-icon-card { position: relative; height: 100%; justify-content: center; overflow: visible; }
     .okf-icon-card .okf-search-icon-title { position: absolute; top: 100%; left: 50%; width: max-content; max-width: none; margin-top: 4px; transform: translateX(-50%); text-align: center; overflow: visible; text-overflow: clip; }
     .okf-canvas-card, .okf-canvas-frame { cursor: pointer; }
-    .okf-canvas-card[data-compact] { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
-    .okf-canvas-card > .react-flow__resize-control { z-index: 1; }
-    .okf-canvas-card[data-hovering] { padding: 0; background: #dff2ff; border-color: #87cefa; color: #245978; }
+    .okf-canvas-card > .react-flow__resize-control { z-index: 2; }
+    .okf-canvas-card[data-hovering] { padding: 0; background: color-mix(in srgb, var(--canvas-primary) 12%, var(--canvas-background)); border-color: var(--canvas-primary); color: var(--canvas-foreground); }
     .okf-linked-overlay { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
     .okf-linked-overlay .react-flow__pane, .okf-linked-overlay .react-flow__pane::before { pointer-events: none; }
     .okf-linked-connections { position: absolute; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
-    .okf-linked-connections path { fill: none; stroke: #87cefa; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .okf-linked-connections path { fill: none; stroke: var(--canvas-primary); stroke-width: 1.5; stroke-dasharray: 4 4; }
     .okf-linked-neighbor { position: absolute; pointer-events: auto; }
     .okf-icon-card .okf-card-actions { position: absolute; right: 4px; top: 4px; opacity: 0; }
     .okf-icon-card:hover .okf-card-actions, .okf-icon-card:focus-within .okf-card-actions { opacity: 1; }

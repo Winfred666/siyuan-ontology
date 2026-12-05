@@ -3,7 +3,7 @@ import { useInternalNode, useOptionsStore, useViewportStore } from "@xyflow/reac
 import { intersectsViewport } from "../fgeneral/canvas-visibility";
 import { Prefab, type PrefabProps } from "./prefab-registry";
 
-export function CanvasBody({ iconOnly, masked, ...props }: PrefabProps & { iconOnly: boolean; masked: boolean }) {
+export function CanvasBody({ detail, masked, ...props }: PrefabProps & { detail: number; masked: boolean }) {
     const node = useInternalNode(props.node.id);
     const ready = useOptionsStore(state => !!state.panZoom && !state.fitViewQueued);
     const visible = useViewportStore(viewport => !!node && ready && intersectsViewport(viewport, {
@@ -12,10 +12,10 @@ export function CanvasBody({ iconOnly, masked, ...props }: PrefabProps & { iconO
         height: node.height ?? node.measured.height ?? 0,
     }));
     const [visited, setVisited] = useState(false);
-    const mount = visited || (visible && !iconOnly && !masked);
+    const mount = visited || (visible && detail > 0 && !masked);
     if (mount && !visited) setVisited(true);
-    return <div className="okf-card-content" hidden={iconOnly || masked} inert={masked}
-        data-body-mounted={mount}>
-        {mount && <Prefab {...props} interactive={!!props.interactive && !iconOnly && !masked} />}
+    return <div className="okf-card-content" hidden={detail === 0 || masked} inert={detail < 1 || masked}
+        style={{ opacity: detail }} data-body-mounted={mount}>
+        {mount && <Prefab {...props} interactive={!!props.interactive && detail === 1 && !masked} />}
     </div>;
 }

@@ -49,7 +49,6 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     const [error, setError] = useState("");
     const canvasRef = useRef<HTMLDivElement>(null);
     const currentNodes = useRef(nodes);
-    const writes = useRef(Promise.resolve());
     const flow = useReactFlow<CanvasCardNode>();
     const focusNode = useEffectEvent((id: string, explicit = false) => {
         const surface = canvasRef.current;
@@ -81,7 +80,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
         currentNodes.current = next;
         setNodes(next);
         const geometry = nodeGeometry(next, new Set(next.map(node => node.id)));
-        writes.current = writes.current.then(() => graph.saveGeometry(geometry))
+        void graph.saveGeometry(geometry)
             .then(() => { setError(""); }, error => { setError(String(error instanceof Error ? error.message : error)); });
     }, [graph]);
 
@@ -90,23 +89,31 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
         let request = 0;
         const refresh = async () => {
             const latest = ++request;
+            const before = new Map(currentNodes.current.map(node => [node.id, node]));
             try {
-                await writes.current;
                 const snapshot = await graph.readGraph();
+                if (!active || latest !== request) return;
+                const edited = new Set(currentNodes.current.filter(node => {
+                    const previous = before.get(node.id);
+                    return node.dragging || node.resizing || previous && (node.position.x !== previous.position.x || node.position.y !== previous.position.y ||
+                        node.width !== previous.width || node.height !== previous.height);
+                }).map(node => node.id));
+                snapshot.geometry = { ...snapshot.geometry, ...nodeGeometry(currentNodes.current, edited) };
                 const projection = projectGraph(snapshot, {
                     actions: graph, WebPortal, DocumentEditor, host, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
                 });
-                if (!active || latest !== request) return;
                 const missing = new Set(projection.nodes.filter(node => !snapshot.geometry[node.id]).map(node => node.id));
                 if (missing.size) {
                     const geometry = nodeGeometry(projection.nodes, missing);
-                    const saved = writes.current.then(() => graph.saveGeometry(geometry));
-                    writes.current = saved.catch(() => {});
-                    await saved;
-                    if (!active || latest !== request) return;
+                    void graph.saveGeometry(geometry).catch(error => setError(String(error instanceof Error ? error.message : error)));
                 }
-                const selected = new Set(currentNodes.current.filter(node => node.selected).map(node => node.id));
-                for (const node of projection.nodes) node.selected = selected.has(node.id);
+                const current = new Map(currentNodes.current.map(node => [node.id, node]));
+                for (const node of projection.nodes) {
+                    const previous = current.get(node.id);
+                    node.selected = previous?.selected ?? false;
+                    node.dragging = previous?.dragging;
+                    node.resizing = previous?.resizing;
+                }
                 currentNodes.current = projection.nodes;
                 setNodes(projection.nodes);
                 setEdges(projection.edges);
@@ -118,7 +125,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
         const unsubscribe = graph.subscribe(() => { void refresh(); });
         void refresh();
         return () => { active = false; unsubscribe(); };
-    }, [graph, WebPortal, DocumentEditor, host, saveGeometry]);
+    }, [graph, WebPortal, DocumentEditor, host, saveGeometry, visible]);
 
     const selectSearchMatch = useCallback((id?: string) => {
         setActiveNodeId(id);
