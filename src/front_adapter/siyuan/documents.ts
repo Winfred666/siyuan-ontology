@@ -1,5 +1,5 @@
 import { openInputDialog, type IEventBusMap, type Plugin } from "siyuan";
-import { readNodeType, writeNodeType } from "./node-type";
+import { readNodeMetadata, writeNodeType } from "./node-type";
 
 const BLOCK_ID = /^\d{14}-[a-z0-9]{7}$/i;
 
@@ -18,7 +18,7 @@ export function registerDocumentMenu(plugin: Pick<Plugin, "eventBus">, reportErr
             icon: "iconEdit", label: "Set node type",
             click: async () => {
                 try {
-                    const value = await readNodeType(ids[0]);
+                    const { nodeType: value } = await readNodeMetadata(ids[0]);
                     if (!active) return;
                     openInputDialog({
                         title: "Set node type", label: "Semantic type (empty clears it)", value: value ?? "",

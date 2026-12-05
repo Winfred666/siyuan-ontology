@@ -10,7 +10,8 @@
     .okf-card-glyph .okf-icon-card { container-type: size; }
     .okf-card-glyph .okf-document-icon { width: min(70cqw, 70cqh); height: min(70cqw, 70cqh); }
     .okf-icon-card { position: relative; height: 100%; justify-content: center; overflow: visible; }
-    .okf-icon-card .okf-search-icon-title { position: absolute; top: 100%; left: 50%; width: max-content; max-width: none; margin-top: 4px; transform: translateX(-50%); text-align: center; overflow: visible; text-overflow: clip; }
+    .okf-icon-caption { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: visible; }
+    .okf-icon-card .okf-search-icon-title { position: absolute; top: 100%; left: 50%; width: max-content; max-width: none; margin-top: 4px; transform: translateX(-50%); text-align: center; font-weight: normal; overflow: visible; text-overflow: clip; }
     .okf-canvas-card, .okf-canvas-frame { cursor: pointer; }
     .okf-canvas-card > .react-flow__resize-control { z-index: 2; }
     .okf-canvas-card[data-hovering] { padding: 0; background: color-mix(in srgb, var(--canvas-primary) 12%, var(--canvas-background)); border-color: var(--canvas-primary); color: var(--canvas-foreground); }

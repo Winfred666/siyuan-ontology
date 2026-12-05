@@ -17,7 +17,10 @@ const moduleUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toS
 const dynamicIcon = moduleUrl(`import { createElement } from ${JSON.stringify(import.meta.resolve('react'))};
 export { iconNames } from ${JSON.stringify(import.meta.resolve('lucide-react/dynamic'))};
 export const DynamicIcon = ({name, size, ...props}) => createElement('svg', {...props, 'data-icon': name, width: size});`);
-const { CardHeader } = await import(frontendModule('./card-header.tsx'));
+const { CardHeader: Header } = await import(frontendModule('./card-header.tsx'));
+const { DocumentIconRenderer } = await import(frontendModule('./document-icon.tsx'));
+const NativeDocumentIcon = ({icon, size, className}) => createElement('svg', { 'data-native-icon': icon ?? 'native-default', width: size, className });
+const CardHeader = props => createElement(DocumentIconRenderer, { value: NativeDocumentIcon }, createElement(Header, props));
 const actions = { openNode() {}, openInTab() {}, async copyNodeUri() {} };
 
 test('every compact card keeps its name while the shared neighbor header reuses Jump and copy', () => {
@@ -39,7 +42,7 @@ for (const mode of ['card', 'tab']) {
     }));
     assert.equal((markup.match(/<button /g) ?? []).length, 2);
     assert.equal((markup.match(/<svg /g) ?? []).length, 3);
-    assert.match(markup, /data-node-type="hardware"/);
+    assert.match(markup, /data-native-icon="native-default"/);
     assert.match(markup, /title="Open original document" aria-label="Open original document"/);
     assert.match(markup, /title="Copy document link" aria-label="Copy document link"/);
     assert.doesNotMatch(markup, /Open in tab|Fullscreen|okf-canvas-link/);
@@ -98,7 +101,7 @@ test('generated A2UI and prefab models use the independent shared command action
 });
 
 const svgPath = 'M12 2 22 20H2Z';
-test('WebView normal and compact faces use Link, two named overrides or standard SvgPath', () => {
+test('WebView normal and compact faces use native icons unless a named or SvgPath override is set', () => {
   for (const compact of [false, true]) for (const icon of [undefined, 'globe', 'book-open', { svgPath }]) {
     const payload = [{ version: '1.0', createSurface: { surfaceId: 'web', catalogId: 'urn:okf:canvas:catalog:1',
       components: [{ id: 'root', component: 'WebView', url: 'https://example.org', ...(icon === undefined ? {} : { icon }) }],
@@ -107,7 +110,8 @@ test('WebView normal and compact faces use Link, two named overrides or standard
       node: { id: 'web', label: 'WebView', prefab: { type: 'a2ui', payload } }, mode: 'card', actions, compact,
     }));
     if (typeof icon === 'object') assert.ok(markup.includes(`viewBox="0 0 24 24" width="${compact ? 40 : 18}"`) && markup.includes(`<path d="${svgPath}"`));
-    else assert.match(markup, new RegExp(`data-icon="${icon ?? 'link'}" width="${compact ? 40 : 18}"`));
+    else if (icon) assert.match(markup, new RegExp(`data-icon="${icon}" width="${compact ? 40 : 18}"`));
+    else assert.match(markup, /data-native-icon="native-default"/);
   }
 });
 

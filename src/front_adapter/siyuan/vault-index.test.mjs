@@ -26,7 +26,7 @@ test('A2UI definitions alone select views while native types and filenames remai
     const body = JSON.parse(options.body);
     calls.push({ route, body });
     let result;
-    if (route === '/api/attr/getBlockAttrs') result = body.id === 'doc' ? { 'custom-ontology-type': 'project' } : body.id === 'empty' ? { 'custom-ontology-type': 'a2ui' } : {};
+    if (route === '/api/attr/getBlockAttrs') result = body.id === 'doc' ? { 'custom-ontology-type': 'project', icon: '1f680' } : body.id === 'empty' ? { 'custom-ontology-type': 'a2ui' } : {};
     else if (route === '/api/block/getBlockIndex') result = { later: 4, first: 2 }[body.id];
     else if (body.stmt.includes('FROM refs')) result = [{ source: 'doc', target: 'ordinary' }];
     else if (body.stmt.includes('FROM spans')) result = [];
@@ -36,7 +36,7 @@ test('A2UI definitions alone select views while native types and filenames remai
     return Response.json({ code: 0, data: result });
   });
   const graph = await readVaultIndex();
-  assert.deepEqual(graph.nodes.find(node => node.id === 'doc'), { id: 'doc', label: 'Dashboard', parentId: 'parent', nodeType: 'project', prefab: { type: 'a2ui', payload: first } });
+  assert.deepEqual(graph.nodes.find(node => node.id === 'doc'), { id: 'doc', label: 'Dashboard', parentId: 'parent', nodeType: 'project', icon: '1f680', prefab: { type: 'a2ui', payload: first } });
   assert.equal(graph.nodes.find(node => node.id === 'empty').prefab, undefined);
   assert.equal(graph.nodes.find(node => node.id === 'ordinary').prefab, undefined);
   assert.ok(graph.edges.some(edge => edge.id === 'hierarchy:parent:doc'));

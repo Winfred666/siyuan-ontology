@@ -1,3 +1,5 @@
+import { DocumentIconRenderer } from "../../front/fcomponent/document-icon";
+import { NativeDocumentIcon } from "./document-icon";
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
@@ -51,9 +53,9 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
                 if (menuActive()) showMessage(reason instanceof Error ? reason.message : String(reason), 5000, "error");
             });
         };
-        root.render(<Canvas host={host} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
+        root.render(<DocumentIconRenderer value={NativeDocumentIcon}><Canvas host={host} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
             subscribeFocus={subscribeFocus} revealNode={revealNode} visible={visible} openDocumentMenu={openDocumentMenu}
-            resolveNodeIdFromText={resolveNodeIdFromText} />);
+            resolveNodeIdFromText={resolveNodeIdFromText} /></DocumentIconRenderer>);
     };
     const dock = registerCanvasDock(plugin, renderCanvas);
     const destroy = (element: Element) => {

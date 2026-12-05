@@ -1,3 +1,5 @@
+import { DocumentIconRenderer } from "../../front/fcomponent/document-icon";
+import { NativeDocumentIcon } from "./document-icon";
 import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, showMessage, type Plugin, type Tab } from "siyuan";
@@ -68,7 +70,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: Hos
             const root = createRoot(container);
             views.set(this.element, { nodeId: data.nodeId, tab: this.tab, root, container });
             this.data = { nodeId: data.nodeId };
-            root.render(<NativeCardTab host={host} nodeId={data.nodeId} graph={graph} DocumentEditor={DocumentEditor} close={() => this.tab.close()} />);
+            root.render(<DocumentIconRenderer value={NativeDocumentIcon}><NativeCardTab host={host} nodeId={data.nodeId} graph={graph} DocumentEditor={DocumentEditor} close={() => this.tab.close()} /></DocumentIconRenderer>);
         },
         destroy() {
             destroy(this.element);

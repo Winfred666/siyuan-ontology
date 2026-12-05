@@ -1,5 +1,5 @@
 import type { VaultEdge, VaultNode } from "../../contracts/vault-graph";
-import { readNodeType } from "./node-type";
+import { readNodeMetadata } from "./node-type";
 import { readA2UISurfaces } from "../../front/fcomponent/a2ui-model";
 
 interface DocumentRow { id: string; content: string; box: string; path: string }
@@ -58,9 +58,9 @@ export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: Vau
         const parentPath = doc.path.slice(0, doc.path.lastIndexOf("/")) + ".sy";
         const parentId = paths.get(doc.box + parentPath);
         add("hierarchy", parentId, doc.id);
-        const nodeType = await readNodeType(doc.id);
+        const metadata = await readNodeMetadata(doc.id);
         const payload = await firstPayload(codes.filter(block => block.root_id === doc.id));
-        return { id: doc.id, label: doc.content, parentId, nodeType,
+        return { id: doc.id, label: doc.content, parentId, ...metadata,
             prefab: payload === undefined ? undefined : { type: "a2ui", payload } };
     }));
     for (const ref of [...references, ...markdownLinks]) add("reference", ref.source, ref.target);

@@ -12,7 +12,7 @@ async function module(name) {
 }
 
 test("custom-ontology-type reads and writes only native attributes", async t => {
-    const { readNodeType, writeNodeType } = await module("node-type");
+    const { readNodeMetadata, writeNodeType } = await module("node-type");
     const calls = [];
     const original = globalThis.fetch;
     t.after(() => { globalThis.fetch = original; });
@@ -20,7 +20,7 @@ test("custom-ontology-type reads and writes only native attributes", async t => 
         calls.push([route, JSON.parse(options.body)]);
         return new Response(JSON.stringify({ code: 0, data: { "custom-ontology-type": "project" } }));
     };
-    assert.equal(await readNodeType("20261203042339-qq2264v"), "project");
+    assert.deepEqual(await readNodeMetadata("20261203042339-qq2264v"), { nodeType: "project", icon: undefined });
     await writeNodeType("20261203042339-qq2264v", " person ");
     await writeNodeType("20261203042339-qq2264v", "");
     assert.deepEqual(calls, [

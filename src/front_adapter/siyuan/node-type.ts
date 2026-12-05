@@ -8,9 +8,9 @@ async function attributes<T>(route: "getBlockAttrs" | "setBlockAttrs", body: obj
     return result.data;
 }
 
-export async function readNodeType(id: string): Promise<string | undefined> {
+export async function readNodeMetadata(id: string) {
     const attrs = await attributes<Record<string, string>>("getBlockAttrs", { id });
-    return attrs["custom-ontology-type"] || undefined;
+    return { nodeType: attrs["custom-ontology-type"] || undefined, icon: attrs.icon };
 }
 
 export async function writeNodeType(id: string, nodeType: string): Promise<void> {

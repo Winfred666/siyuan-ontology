@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { PrefabProps } from "./prefab-registry";
 import { Folder, GitBranch, FileCode, Link, Maximize2, Minimize2, SquareArrowOutUpRight } from "lucide-react";
 import { NodeSearchTitle } from "./canvas-search-text";
-import { DocumentIcon } from "./document-icon";
+import { DocumentIconRenderer } from "./document-icon";
 import { renderA2UIIcon } from "./a2ui-icon";
 import { readA2UISurfaces, resolveData } from "./a2ui-model";
 import catalog from "./a2ui-catalog.json";
 
 export function CardHeader({ node, mode, actions, view = node.prefab?.type === "a2ui", compact = false, homeFrame }: Pick<PrefabProps, "node" | "mode" | "actions"> & { view?: boolean; compact?: boolean; homeFrame?: string }) {
+    const DocumentIcon = useContext(DocumentIconRenderer);
     const payload = node.prefab?.type === "a2ui" ? node.prefab.payload : undefined;
     const icon = useMemo(() => {
         if (payload === undefined) return;
@@ -24,6 +25,7 @@ export function CardHeader({ node, mode, actions, view = node.prefab?.type === "
             const value = root.icon;
             const name = value && typeof value === "object" && !Array.isArray(value) && "@path" in value && typeof value["@path"] === "string"
                 ? resolveData(data, value["@path"]) : value;
+            if (name === undefined || name === null || name === "") return;
             return renderA2UIIcon(name, compact ? 40 : 18, "okf-document-icon", "link");
         } catch { return undefined; }
     }, [payload, compact]);
@@ -60,9 +62,12 @@ export function CardHeader({ node, mode, actions, view = node.prefab?.type === "
         } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
     };
     const openLabel = homeFrame === undefined ? "Open original document" : "Jump";
-    return <header className={`okf-card-header${compact ? " okf-icon-card" : ""}`} ref={header} title={homeFrame ? `${node.label}\nHome frame: ${homeFrame}` : compact ? node.label : undefined}>
-        {icon ?? <DocumentIcon nodeType={node.nodeType} className="okf-document-icon" size={compact ? 40 : 18} />}
+    const heading = <>
+        {icon ?? <DocumentIcon icon={node.icon} className="okf-document-icon" size={compact ? 40 : 18} />}
         <NodeSearchTitle id={node.id} label={node.label} compact={compact} />
+    </>;
+    return <header className={`okf-card-header${compact ? " okf-icon-card" : ""}`} ref={header} title={homeFrame ? `${node.label}\nHome frame: ${homeFrame}` : compact ? node.label : undefined}>
+        {compact ? <span className="okf-icon-caption">{heading}</span> : heading}
         <span className="okf-card-actions nodrag nopan" onPointerDown={event => event.stopPropagation()}
             onClick={event => event.stopPropagation()}>
             {hasDocument && <><button type="button" className="okf-card-icon"
