@@ -32,10 +32,10 @@ export function maskCanvas(nodes: CanvasCardNode[], edges: Edge[], expanded: Rea
             return {
                 ...node,
                 data: { ...node.data, masked: hidden, contentsVisible: !hidden && expanded.has(node.id) },
-                ...(hidden && {
+                ...((hidden || (node.type === "frame" && expanded.has(node.id))) && {
                     selected: false, draggable: false, selectable: false, focusable: false,
-                    style: { ...node.style, visibility: "hidden" as const, pointerEvents: "none" as const },
-                    domAttributes: { ...node.domAttributes, "aria-hidden": true },
+                    style: { ...node.style, pointerEvents: "none" as const, ...(hidden && { visibility: "hidden" as const }) },
+                    ...(hidden && { domAttributes: { ...node.domAttributes, "aria-hidden": true } }),
                 }),
             };
         }),

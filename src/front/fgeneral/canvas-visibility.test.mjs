@@ -70,14 +70,19 @@ test('a collapsed ancestor masks every depth even when the nested frame itself r
     nodeGeometry(nodes, new Set(nodes.map(node => node.id))));
 });
 
-test('expansion restores original interaction flags without changing geometry or requiring parent-first input', () => {
+test('expanded frames become background, collapsed frames and child cards keep their interaction and geometry', () => {
   const original = nodes.toReversed().map(node => node.id === 'doc' ? { ...node, draggable: false } : node);
   const collapsed = maskCanvas(original, edges, new Set(['root']));
   assert.equal(collapsed.nodes.find(node => node.id === 'nested').data.masked, false);
   assert.equal(collapsed.nodes.find(node => node.id === 'nested').data.contentsVisible, false);
+  assert.equal(collapsed.nodes.find(node => node.id === 'nested').draggable, undefined);
   assert.equal(collapsed.nodes.find(node => node.id === 'doc').data.masked, true);
   const display = maskCanvas(original, edges, new Set(['root', 'nested']));
   assert.ok(display.nodes.every(node => !node.data.masked));
+  for (const frame of display.nodes.filter(node => node.type === 'frame')) {
+    assert.deepEqual([frame.selected, frame.selectable, frame.draggable, frame.focusable], [false, false, false, false]);
+    assert.deepEqual(frame.style, { pointerEvents: 'none' });
+  }
   assert.equal(display.nodes.find(node => node.id === 'doc').draggable, false);
   assert.equal(display.nodes.find(node => node.id === 'doc').selectable, undefined);
   assert.deepEqual(display.edges.map(edge => edge.id), ['rootcard', 'local']);
