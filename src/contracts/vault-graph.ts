@@ -15,6 +15,7 @@ export type BuiltinPrefabMetadata = {
 export interface VaultNode {
     id: string;
     label: string;
+    icon?: string;
     nodeType?: string;
     hasDocument?: boolean;
     parentId?: string;
