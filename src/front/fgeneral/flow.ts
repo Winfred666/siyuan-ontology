@@ -1,8 +1,14 @@
-import { MarkerType, type Edge } from "@xyflow/react";
+import { MarkerType, SelectionMode, type Edge } from "@xyflow/react";
 import type { VaultGeometry, VaultGraph, VaultNode } from "../../contracts/vault-graph";
 import type { CanvasCardNode } from "../fcomponent/canvas-card";
 
 export const CELL = 20;
+export const CARD_MIN = { width: 60, height: 60 };
+export const CANVAS_INTERACTION = {
+    nodesConnectable: false, edgesFocusable: false, selectNodesOnDrag: false, deleteKeyCode: null,
+    selectionOnDrag: true, selectionMode: SelectionMode.Partial, selectionKeyCode: null, multiSelectionKeyCode: "Shift",
+    panOnDrag: false, panActivationKeyCode: "Space", snapToGrid: true, snapGrid: [CELL, CELL] as [number, number],
+};
 const FRAME_PAD = 20;
 const FRAME_TOP = 52;
 
@@ -80,10 +86,10 @@ export function projectGraph(graph: VaultGraph, ports: Omit<CanvasCardNode["data
             const saved = graph.geometry[record.id];
             const width = direct.length
                 ? Math.max(320, ...direct.map(node => node.position.x + node.width! + FRAME_PAD))
-                : Math.max(160, saved?.width ?? (record.prefab?.type === "a2ui" ? 480 : 160));
+                : Math.max(CARD_MIN.width, saved?.width ?? (record.prefab?.type === "a2ui" ? 480 : CARD_MIN.width));
             const height = direct.length
                 ? Math.max(180, ...direct.map(node => node.position.y + node.height! + FRAME_PAD))
-                : Math.max(100, saved?.height ?? (record.prefab?.type === "a2ui" ? 320 : 100));
+                : Math.max(CARD_MIN.height, saved?.height ?? (record.prefab?.type === "a2ui" ? 320 : CARD_MIN.height));
             const node: CanvasCardNode = {
                 id: record.id, type: direct.length ? "frame" : "canvas", parentId,
                 data: { record, ...ports }, position: { x: saved?.x ?? 0, y: saved?.y ?? 0 }, width, height,
@@ -114,7 +120,7 @@ export function projectGraph(graph: VaultGraph, ports: Omit<CanvasCardNode["data
 export function nodeGeometry(nodes: CanvasCardNode[], ids: Set<string>): VaultGeometry {
     return Object.fromEntries(nodes.filter(node => ids.has(node.id)).map(node => [node.id, {
         x: Math.round(node.position.x), y: Math.round(node.position.y),
-        width: Math.round(node.width ?? node.measured?.width ?? 280),
-        height: Math.round(node.height ?? node.measured?.height ?? 160),
+        width: Math.round(node.width ?? node.measured?.width ?? CARD_MIN.width),
+        height: Math.round(node.height ?? node.measured?.height ?? CARD_MIN.height),
     }]));
 }

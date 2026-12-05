@@ -20,6 +20,18 @@ export const DynamicIcon = ({name, size, ...props}) => createElement('svg', {...
 const { CardHeader } = await import(frontendModule('./card-header.tsx'));
 const actions = { openNode() {}, openInTab() {}, async copyNodeUri() {} };
 
+test('every compact card keeps its name while the shared neighbor header reuses Jump and copy', () => {
+  for (const homeFrame of [undefined, 'Home']) {
+    const markup = renderToStaticMarkup(createElement(CardHeader, {
+      node: { id: 'node', label: 'Always named' }, mode: 'card', actions, compact: true, homeFrame,
+    }));
+    assert.match(markup, /<strong[^>]*>Always named<\/strong>/);
+    assert.ok(markup.includes(`aria-label="${homeFrame ? 'Jump' : 'Open original document'}"`));
+    assert.match(markup, /aria-label="Copy document link"/);
+    if (homeFrame) assert.match(markup, /Home frame: Home/);
+  }
+});
+
 for (const mode of ['card', 'tab']) {
   test(`${mode} plain document header exposes editor and standard link only`, () => {
     const markup = renderToStaticMarkup(createElement(CardHeader, {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { frameContents, intersectsViewport, maskCanvas } from './canvas-visibility.ts';
 import { nodeGeometry } from './flow.ts';
+import { linkedTargets } from './linked-targets.ts';
 
 const viewport = (zoom = 1, tx = 0, ty = 0) => ({ width: 1000, height: 600, transform: [tx, ty, zoom] });
 const bounds = { x: 10, y: 10, width: 640, height: 360 };
@@ -50,6 +51,16 @@ const edges = [
   { id: 'rootcard', source: 'outside', target: 'outside2' }, { id: 'local', source: 'doc', target: 'sibling' },
   { id: 'frames', source: 'root', target: 'nested' },
 ];
+
+test('temporary neighbors reuse originals, deduplicate cross-folder links and require the active selection', () => {
+  assert.deepEqual(linkedTargets(nodes, edges), []);
+  assert.deepEqual(linkedTargets(nodes, edges, 'doc').map(node => node.id), ['peer']);
+  assert.deepEqual(linkedTargets(nodes, [...edges, ...edges], 'doc').map(node => node.id), ['peer']);
+  assert.deepEqual(linkedTargets(nodes, edges, 'outside').map(node => node.id), ['nested']);
+  assert.deepEqual(linkedTargets(nodes.map(node => ({ ...node, selected: false })), edges, 'doc'), []);
+  assert.deepEqual(linkedTargets(maskCanvas(nodes, edges, new Set()).nodes, edges, 'doc'), []);
+  assert.equal(linkedTargets(nodes, edges, 'doc')[0], nodes.find(node => node.id === 'peer'));
+});
 
 test('a collapsed ancestor masks every depth even when the nested frame itself reaches the threshold', () => {
   const before = structuredClone(nodes);

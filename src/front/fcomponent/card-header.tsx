@@ -7,7 +7,7 @@ import { renderA2UIIcon } from "./a2ui-icon";
 import { readA2UISurfaces, resolveData } from "./a2ui-model";
 import catalog from "./a2ui-catalog.json";
 
-export function CardHeader({ node, mode, actions, view = node.prefab?.type === "a2ui", compact = false }: Pick<PrefabProps, "node" | "mode" | "actions"> & { view?: boolean; compact?: boolean }) {
+export function CardHeader({ node, mode, actions, view = node.prefab?.type === "a2ui", compact = false, homeFrame }: Pick<PrefabProps, "node" | "mode" | "actions"> & { view?: boolean; compact?: boolean; homeFrame?: string }) {
     const payload = node.prefab?.type === "a2ui" ? node.prefab.payload : undefined;
     const icon = useMemo(() => {
         if (payload === undefined) return;
@@ -59,13 +59,14 @@ export function CardHeader({ node, mode, actions, view = node.prefab?.type === "
             setError("");
         } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
     };
-    return <header className={`okf-card-header${compact ? " okf-icon-card" : ""}`} ref={header} title={compact ? node.label : undefined}>
+    const openLabel = homeFrame === undefined ? "Open original document" : "Jump";
+    return <header className={`okf-card-header${compact ? " okf-icon-card" : ""}`} ref={header} title={homeFrame ? `${node.label}\nHome frame: ${homeFrame}` : compact ? node.label : undefined}>
         {icon ?? <DocumentIcon nodeType={node.nodeType} className="okf-document-icon" size={compact ? 40 : 18} />}
         <NodeSearchTitle id={node.id} label={node.label} compact={compact} />
         <span className="okf-card-actions nodrag nopan" onPointerDown={event => event.stopPropagation()}
             onClick={event => event.stopPropagation()}>
             {hasDocument && <><button type="button" className="okf-card-icon"
-                title="Open original document" aria-label="Open original document"
+                title={openLabel} aria-label={openLabel}
                 onClick={() => { void openOriginal(); }}>
                 <FileCode aria-hidden="true" />
             </button>

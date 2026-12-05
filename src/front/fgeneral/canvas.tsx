@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentType } from "react";
 import {
     Background, BackgroundVariant,
-    ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, type OnNodesChange,
+    ReactFlow, ReactFlowProvider, useReactFlow, type OnNodesChange,
 } from "@xyflow/react";
 import type { VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
-import { CELL, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
+import { CANVAS_INTERACTION, CELL, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
 import { useCanvasVisibility } from "./use-canvas-visibility";
 import { CanvasControls } from "../fcomponent/canvas-controls";
@@ -13,6 +13,7 @@ import { CanvasSearch } from "../fcomponent/canvas-search";
 import { useCanvasCamera, type CameraCallbacks } from "./canvas-camera";
 import { FloatingEdge } from "../fcomponent/floating-edge";
 import { CanvasCard, type CanvasCardNode } from "../fcomponent/canvas-card";
+import { LinkedTargetOverlays } from "../fcomponent/linked-target-overlays";
 import type { PrefabProps } from "../fcomponent/prefab-registry";
 import type { HostProps } from "../../contracts/host-capabilities";
 import "../design_token/canvas.scss";
@@ -40,6 +41,7 @@ export function Canvas(props: CanvasProps) {
 function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus, revealNode, openDocumentMenu, visible = true, resolveNodeIdFromText }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
+    const [activeNodeId, setActiveNodeId] = useState<string>();
     const camera = useCanvasCamera(graph, visible);
     const { search } = useCanvasSearch();
     const [frameDetailScale, setFrameDetailScale] = useState(() => {
@@ -53,14 +55,13 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     const currentNodes = useRef(nodes);
     const writes = useRef(Promise.resolve());
     const flow = useReactFlow<CanvasCardNode>();
-    const lastFocusedId = useRef<string | undefined>(undefined);
     const focusNode = useEffectEvent((id: string, explicit = false) => {
         const surface = canvasRef.current;
         if (!visible || !flow.viewportInitialized || !surface?.checkVisibility({ visibilityProperty: true }) ||
             !surface.clientWidth || !surface.clientHeight) return;
         const node = flow.getInternalNode(id);
-        if (!node || node.hidden || (!explicit && lastFocusedId.current === id)) return;
-        lastFocusedId.current = id;
+        if (!node || node.hidden || (!explicit && activeNodeId === id && currentNodes.current.some(item => item.id === id && item.selected))) return;
+        setActiveNodeId(id);
         const next = currentNodes.current.map(item => ({ ...item, selected: item.id === id }));
         currentNodes.current = next;
         setNodes(next);
@@ -124,6 +125,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     }, [graph, WebPortal, DocumentEditor, host, saveGeometry]);
 
     const selectSearchMatch = useCallback((id?: string) => {
+        setActiveNodeId(id);
         const next = currentNodes.current.map(node => ({ ...node, selected: node.id === id }));
         currentNodes.current = next;
         setNodes(next);
@@ -154,19 +156,20 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
             {camera.loaded && <ReactFlow nodes={display.nodes} edges={display.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
                 proOptions={{ hideAttribution: true }} defaultViewport={camera.camera} minZoom={0.01} maxZoom={2} onMoveEnd={camera.onMoveEnd}
                 onNodeClick={(event, node) => {
-                    if (!visible || node.data.record.hasDocument === false ||
+                    if (!visible) return;
+                    setActiveNodeId(node.id);
+                    if (node.data.record.hasDocument === false ||
                         (event.target as Element).closest("button, a, input, textarea, select, [contenteditable=true], .nodrag")) return;
                     revealNode?.(node.id);
                 }}
+                onPaneClick={() => setActiveNodeId(undefined)} onSelectionStart={() => setActiveNodeId(undefined)}
                 onNodeDragStop={(_, node, moved) => saveGeometry(nodeGeometry(currentNodes.current,
                     new Set([node.id, ...moved.map(item => item.id)])))}
                 onSelectionDragStop={(_, moved) => saveGeometry(nodeGeometry(currentNodes.current,
                     new Set(moved.map(item => item.id))))}
-                nodesConnectable={false} edgesFocusable={false}
-                selectionOnDrag selectionMode={SelectionMode.Partial} selectionKeyCode={null} multiSelectionKeyCode="Shift"
-                selectNodesOnDrag={false} deleteKeyCode={null} panOnDrag={false} panActivationKeyCode="Space"
-                snapToGrid snapGrid={[CELL, CELL]} onNodesChange={onNodesChange}>
+                {...CANVAS_INTERACTION} onNodesChange={onNodesChange}>
                 <Background variant={BackgroundVariant.Dots} gap={CELL} />
+                {visible && <LinkedTargetOverlays key={activeNodeId} activeId={activeNodeId} nodes={display.nodes} edges={edges} nodeTypes={nodeTypes} />}
                 <CanvasControls canvasRef={canvasRef} onPanStart={camera.onMinimapStart} onPanEnd={camera.onMinimapEnd}
                     minZoom={0.01} maxZoom={2} frameDetailScale={frameDetailScale} onFrameDetailChange={value => {
                     localStorage.setItem("okf-canvas-frame-detail", String(value));

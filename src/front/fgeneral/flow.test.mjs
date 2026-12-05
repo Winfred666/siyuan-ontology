@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { layoutCanvas, projectGraph, nodeGeometry } from './flow.ts';
+import { CARD_MIN, layoutCanvas, projectGraph, nodeGeometry } from './flow.ts';
 
 const ports = { actions: { openNode() {}, openInTab() {} }, WebPortal() { return null; }, resize() {} };
 
@@ -13,8 +13,8 @@ test('cards retain the resize minimum and frames derive their size from children
   const before = structuredClone(graph.geometry);
   const { nodes } = projectGraph(graph, ports);
   for (const node of nodes.filter(node => node.type !== 'frame')) {
-    assert.equal(node.width, 160);
-    assert.equal(node.height, 100);
+    assert.equal(node.width, CARD_MIN.width);
+    assert.equal(node.height, CARD_MIN.height);
   }
   const frame = nodes.find(node => node.id === 'frame');
   const child = nodes.find(node => node.id === 'plain');
@@ -26,10 +26,11 @@ test('cards retain the resize minimum and frames derive their size from children
 });
 
 test('non-view leaves default to the minimum while saved geometry and A2UI defaults are unchanged', () => {
+  assert.deepEqual(CARD_MIN, { width: 60, height: 60 });
   const geometry = { saved: { x: 30, y: 40, width: 500, height: 350 } };
   const { nodes } = projectGraph({ nodes: [{ id: 'saved', label: 'Saved' }, { id: 'plain', label: 'Plain' },
     { id: 'a2ui', label: 'Dashboard.a2ui', prefab: { type: 'a2ui', payload: '' } }], edges: [], geometry }, ports);
-  for (const [id, width, height] of [['saved', 500, 350], ['plain', 160, 100], ['a2ui', 480, 320]]) {
+  for (const [id, width, height] of [['saved', 500, 350], ['plain', 60, 60], ['a2ui', 480, 320]]) {
     const node = nodes.find(node => node.id === id);
     assert.equal(node.width, width);
     assert.equal(node.height, height);
@@ -94,7 +95,7 @@ test('new frame nodes get isolated bottom-right positions before projection, pre
   const before = structuredClone(graph);
   const { nodes } = projectGraph(graph, ports);
   assert.deepEqual(nodes.find(n => n.id === 'a-new').position, { x: 540, y: 320 });
-  assert.deepEqual(nodes.find(n => n.id === 'b-new').position, { x: 720, y: 440 });
+  assert.deepEqual(nodes.find(n => n.id === 'b-new').position, { x: 620, y: 400 });
   assert.deepEqual(nodes.find(n => n.id === 'z-old').position, { x: 320.5, y: 180.5 });
   assert.deepEqual(nodes.find(n => n.id === 'frame').position, { x: 800.25, y: -200.75 });
   assert.deepEqual(projectGraph({ ...graph, nodes: [...graph.nodes].reverse() }, ports).nodes, nodes);

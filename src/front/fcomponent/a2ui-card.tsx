@@ -118,7 +118,7 @@ export function A2UICard(props: PrefabProps) {
         catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
     }, [payload]);
     return <div className="okf-a2ui-card">
-        <CardHeader node={node} mode={mode} actions={actions} />
+        <CardHeader node={node} mode={mode} actions={actions} homeFrame={props.homeFrame} />
         <div className="okf-a2ui-content">
             {result.error ? <A2UIError error={result.error} /> : result.surfaces &&
                 <PersistentCard key={`${node.id}:${JSON.stringify(payload)}`} {...props} surfaces={result.surfaces} />}

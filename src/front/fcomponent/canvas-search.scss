@@ -16,6 +16,5 @@
     }
     .okf-canvas-search-text { background: color-mix(in srgb, var(--canvas-primary) 20%, var(--canvas-surface)); color: var(--canvas-on-surface); }
     .okf-canvas-search-text.active { background: var(--canvas-primary); color: var(--canvas-background); }
-    .okf-card-header .okf-search-icon-title { position: absolute; bottom: 4px; left: 4px; right: 4px; text-align: center; background: var(--canvas-surface); }
     .okf-canvas-match > :is(.okf-canvas-card, .okf-canvas-frame) { outline: 3px solid var(--canvas-primary); outline-offset: 2px; }
 }

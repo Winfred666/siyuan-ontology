@@ -19,11 +19,12 @@ export interface PrefabProps extends HostProps {
     WebPortal: ComponentType<WebViewProps>;
     DocumentEditor: ComponentType<DocumentEditorProps>;
     interactive?: boolean;
+    homeFrame?: string;
 }
 
-function DefaultVaultCard({ node, mode, actions, DocumentEditor, interactive = true }: PrefabProps) {
+function DefaultVaultCard({ node, mode, actions, DocumentEditor, interactive = true, homeFrame }: PrefabProps) {
     return <div className="okf-vault-card">
-        <CardHeader node={node} mode={mode} actions={actions} view={false} />
+        <CardHeader node={node} mode={mode} actions={actions} view={false} homeFrame={homeFrame} />
         {node.hasDocument !== false && <div className="okf-document-body nodrag nopan nowheel">
             <DocumentEditor nodeId={node.id} interactive={interactive} />
         </div>}

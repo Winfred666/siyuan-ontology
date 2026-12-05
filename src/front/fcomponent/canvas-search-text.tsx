@@ -30,7 +30,6 @@ export function NodeSearchTitle({ id, label, compact }: { id: string; label: str
     const { search } = useCanvasSearch();
     const term = search.query.trim().toLowerCase();
     const matches = term ? [...new Set([label, id])].filter(text => text.toLowerCase().includes(term)) : [];
-    if (compact && !matches.length) return null;
     return <strong title={matches.length ? matches.join(" · ") : label} className={compact ? "okf-search-icon-title" : undefined}>
         {matches.length ? matches.map((text, index) => <span key={text}>{index > 0 && " · "}
             <SearchText text={text} term={term} active={search.activeId === id} />
