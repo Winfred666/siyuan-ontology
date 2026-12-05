@@ -31,3 +31,20 @@
 
     > .okf-canvas-tab { flex: 1; height: auto; }
 }
+
+.okf-root {
+    --openui-background: var(--canvas-surface);
+    --openui-foreground: var(--canvas-background);
+    --openui-sunk: var(--b3-theme-surface-light);
+    --openui-text-neutral-primary: var(--canvas-foreground);
+    --openui-text-neutral-secondary: var(--canvas-on-surface);
+    --openui-border-default: var(--canvas-border);
+    --openui-border-interactive: var(--canvas-border);
+    --openui-border-interactive-selected: var(--canvas-primary);
+    --openui-highlight: color-mix(in srgb, currentColor 10%, transparent);
+    --openui-text-success-primary: var(--b3-card-success-color);
+    --openui-text-alert-primary: var(--b3-card-warning-color);
+    --openui-text-danger-primary: var(--canvas-error);
+    --openui-success-background: color-mix(in srgb, var(--openui-text-success-primary) 18%, transparent);
+    --openui-danger-background: color-mix(in srgb, var(--openui-text-danger-primary) 18%, transparent);
+}

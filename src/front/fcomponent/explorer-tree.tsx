@@ -1,7 +1,8 @@
-import { ChevronDown, ChevronRight, File, FilePlus, Folder, FolderOpen, FolderPlus } from 'lucide-react';
+import { ChevronDown, ChevronRight, FilePlus, FolderPlus } from 'lucide-react';
 import { ContextMenu } from '@base-ui/react/context-menu';
 import { Tree, type NodeRendererProps, type RowRendererProps, type TreeApi } from 'react-arborist';
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { FileIcon } from './file-icon';
 import { errorMessage } from './runtime-files';
 import './explorer-tree.scss';
 
@@ -63,11 +64,10 @@ function NameInput({ node }: Pick<NodeRendererProps<ExplorerEntry>, 'node'>) {
 
 function Entry({ node, style }: NodeRendererProps<ExplorerEntry>) {
   const Arrow = node.isOpen ? ChevronDown : ChevronRight;
-  const Icon = node.isInternal ? node.isOpen ? FolderOpen : Folder : File;
   return <div className="okf-explorer-entry" style={style} title={node.data.name}
     onClick={() => { if (node.isInternal && !node.isEditing) node.toggle(); }}>
     <span className="okf-explorer-arrow" aria-hidden="true">{node.isInternal && <Arrow size={14} />}</span>
-    <Icon size={16} aria-hidden="true" />
+    <FileIcon folder={node.isInternal ? node.isOpen ? 'open' : 'closed' : undefined} />
     {node.isEditing ? <NameInput node={node} /> : <span className="okf-explorer-name">{node.data.name}</span>}
   </div>;
 }
@@ -88,10 +88,10 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
 }) {
   const pane = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLDivElement>(null);
-  const menuContainer = useRef<HTMLDialogElement>(null);
+  const menuContainer = useRef<HTMLElement>(null);
   const bindTrigger = useCallback((element: HTMLDivElement | null) => {
     trigger.current = element;
-    menuContainer.current = element?.closest('dialog') ?? null;
+    menuContainer.current = element?.closest<HTMLElement>('.okf-root') ?? null;
   }, []);
   const tree = useRef<TreeApi<ExplorerEntry>>(null);
   const syncing = useRef(false);

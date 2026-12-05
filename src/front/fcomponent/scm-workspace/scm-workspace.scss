@@ -1,0 +1,59 @@
+.okf-root {
+.scm-commit, .scm-toolbar { display: flex; gap: var(--openui-space-xs); }
+.scm-commit input { flex: 1; min-width: 0; height: var(--okf-row-height); border: 1px solid var(--openui-border-interactive); color: inherit; background: var(--openui-foreground); font: inherit; }
+.scm-workspace h3 { margin: 0; font: var(--openui-text-label-default-heavy); }
+.scm-card { container: scm / inline-size; display: grid; grid-template-rows: auto minmax(0, 1fr); flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.scm-card[hidden] { display: none; }
+.scm-workspace { display: grid; grid-template-columns: var(--scm-list-width, 40%) 6px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.scm-sidebar, .scm-diff { min-width: 0; min-height: 0; overflow: hidden auto; }
+.scm-sidebar :is(.expand-list-trigger, h3) { font-size: 12px; }
+.scm-files .scm-stage-action { flex: none; width: 18px; height: 18px; }
+.scm-files .scm-stage-action svg { width: 12px; height: 12px; }
+.scm-branch .file-counts { white-space: nowrap; }
+.scm-toolbar { flex-wrap: wrap; margin-block: 2px; border-block-end: 1px solid var(--openui-border-default); }
+.scm-history { position: relative; }
+.scm-history-row { min-width: 0; }
+.scm-graph { position: absolute; inset: 0 auto auto 0; pointer-events: none; fill: none; stroke-width: 1.5; }
+.scm-toolbar button:hover { background: var(--openui-highlight); }
+.scm-history-row button:focus-visible { outline-offset: -2px; }
+.scm-commit-label { display: flex; align-items: center; gap: var(--openui-space-xs); min-width: 0; }
+.scm-commit-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scm-commit-hover-position { z-index: 30; }
+.scm-commit-hover-position[data-anchor-hidden] { visibility: hidden; }
+.scm-commit-hover { max-width: min(320px, var(--available-width)); padding: var(--openui-space-m); overflow-wrap: anywhere;
+  color: var(--openui-text-neutral-primary); background: var(--openui-foreground); border: 1px solid var(--openui-border-default);
+  border-radius: var(--openui-radius-s); box-shadow: var(--openui-shadow-m); user-select: text; }
+.scm-splitter { cursor: ew-resize; touch-action: none; user-select: none; border-inline-end: 1px solid var(--openui-border-default); }
+.scm-splitter:is(:hover, :active, :focus-visible) { background: var(--openui-border-interactive-selected); }
+.scm-diff { display: flex; flex-direction: column; grid-column: 3; padding-inline-start: var(--openui-space-s); }
+.scm-pane-heading { display: flex; align-items: start; gap: var(--openui-space-xs); }
+.scm-pane-heading h3 { flex: 1; min-width: 0; }
+.scm-pane-heading button { flex: none; }
+.scm-file-bar { flex: none; position: sticky; top: 0; background: var(--openui-foreground); border-block-end: 1px solid var(--openui-border-default); }
+.scm-file-bar h3, .scm-file-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scm-file-meta { color: var(--openui-text-neutral-secondary); font: 12px/var(--okf-row-height) var(--openui-font-code); }
+.scm-diff-body { flex: 1; min-height: 0; }
+.scm-diff-body > :is(.cm-editor, .cm-mergeView) { height: 100%; }
+.scm-diff-body .cm-editor { color: var(--openui-text-neutral-primary); background: var(--openui-foreground); }
+.scm-diff-body .cm-scroller { font: 12px/var(--okf-row-height) var(--openui-font-code); }
+.scm-diff-body .cm-editor .cm-gutters { color: var(--openui-text-neutral-secondary); background: var(--openui-background); border-color: var(--openui-border-default); }
+.scm-diff-body .cm-mergeViewEditor + .cm-mergeViewEditor { border-inline-start: 1px solid var(--openui-border-default); }
+.scm-diff-body .cm-editor.cm-merge-b .cm-changedLine { background: var(--openui-success-background); }
+.scm-diff-body .cm-editor.cm-merge-a .cm-changedLine,
+.scm-diff-body .cm-editor .cm-deletedChunk { background: var(--openui-danger-background); }
+.scm-diff-body .cm-editor .cm-collapsedLines { color: var(--openui-text-neutral-secondary); background: var(--openui-background); }
+@container scm (width < 520px) {
+  .scm-workspace { grid-template-columns: minmax(0, 1fr); }
+  .scm-splitter,
+  .scm-workspace:not([data-diff-open="true"]) .scm-diff,
+  .scm-workspace[data-diff-open="true"] .scm-sidebar { display: none; }
+  .scm-diff { grid-column: 1; padding-inline-start: 0; }
+}
+
+.scm-checkouts { overflow: auto; }
+.scm-checkouts button.workspace-row { height: auto; min-height: var(--okf-row-height); }
+.scm-checkouts .workspace-row > span { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+.scm-checkouts > .expand-list-content > div { display: flex; flex-direction: column; }
+.scm-checkouts button[aria-pressed="true"] { background: var(--openui-highlight); }
+
+}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PrefabProps } from "./prefab-registry";
-import { FileCode, Link, Maximize2, Minimize2, SquareArrowOutUpRight } from "lucide-react";
+import { Folder, GitBranch, FileCode, Link, Maximize2, Minimize2, SquareArrowOutUpRight } from "lucide-react";
 import { NodeSearchTitle } from "./canvas-search-text";
 import { DocumentIcon } from "./document-icon";
 import { renderA2UIIcon } from "./a2ui-icon";
@@ -15,7 +15,12 @@ export function CardHeader({ node, mode, actions, view = node.prefab?.type === "
             const surfaces = readA2UISurfaces(payload);
             const [{ components, data, catalogId }] = surfaces;
             const root = components.get("root");
-            if (surfaces.length !== 1 || root?.component !== "WebView" || (root["@catalogId"] ?? catalogId) !== catalog.catalogId) return;
+            if (surfaces.length !== 1 || !root || (root["@catalogId"] ?? catalogId) !== catalog.catalogId) return;
+            if (root.component === "Git" || root.component === "FileExplorer") {
+                const Icon = root.component === "Git" ? GitBranch : Folder;
+                return <Icon size={compact ? 24 : 18} className="okf-document-icon" aria-hidden="true" />;
+            }
+            if (root.component !== "WebView") return;
             const value = root.icon;
             const name = value && typeof value === "object" && !Array.isArray(value) && "@path" in value && typeof value["@path"] === "string"
                 ? resolveData(data, value["@path"]) : value;

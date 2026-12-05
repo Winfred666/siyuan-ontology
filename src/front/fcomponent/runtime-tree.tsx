@@ -1,3 +1,5 @@
+import { FileExplorerSkeleton } from './prefab-skeleton';
+import { hasFileDraft } from './file-drafts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HostCapabilities } from '../../contracts/host-capabilities';
 import { atOrBelow, childPath, ExplorerTree, parentPath, type ExplorerEntry } from './explorer-tree';
@@ -19,7 +21,7 @@ export function RuntimeTree({ host, runtime, cwd, path, selected, onOpen }: {
     const controller = new AbortController();
     reads.current.set(directory, controller);
     try {
-      const contents = await listFiles(host, runtime, cwd, directory);
+      const contents = await listFiles(host, runtime, cwd, directory, controller.signal);
       if (!controller.signal.aborted) {
         setFolders(prior => ({ ...prior, [directory]: contents }));
         setError('');
@@ -65,7 +67,7 @@ export function RuntimeTree({ host, runtime, cwd, path, selected, onOpen }: {
   }, [root, folders]);
 
   return <ExplorerTree entries={entries} rootPath={root} label="Runtime files"
-    loading={!Object.prototype.hasOwnProperty.call(folders, root) && !error ? <p role="status">Loading runtime files...</p> : undefined} loadError={error}
+    loading={!Object.prototype.hasOwnProperty.call(folders, root) && !error ? <FileExplorerSkeleton /> : undefined} loadError={error}
     selected={selected ? entryId(runtimePath(selected)) : undefined} revealed={revealed} onOpen={entry => onOpen(entry.path)}
     onToggle={(id, open) => {
       const directory = id.slice('path:'.length);
@@ -80,6 +82,7 @@ export function RuntimeTree({ host, runtime, cwd, path, selected, onOpen }: {
       const parent = parentPath(entry.path) || root;
       const target = runtimePath(childPath(parent, checkEntryName(name)));
       if (selected && atOrBelow(runtimePath(selected), entry.path)) throw new Error('Close the open file before renaming');
+      if (hasFileDraft(runtime, cwd, entry.path) || hasFileDraft(runtime, cwd, target)) throw new Error('Save unsaved files before renaming');
       await renameEntry(host, runtime, cwd, entry.path, target);
       for (const [directory, request] of reads.current) {
         if (atOrBelow(directory, entry.path)) { request.abort(); reads.current.delete(directory); }

@@ -20,11 +20,12 @@
       }
     },
     "Git": {
-      "type": "object", "required": ["component", "cwd"],
+      "type": "object", "required": ["component"], "anyOf": [{"required": ["cwd"]}, {"required": ["checkouts"]}],
       "properties": {
-        "component": {"const": "Git"},
-        "runtime": {"$ref": "#/$defs/text"},
-        "cwd": {"$ref": "#/$defs/text"}
+        "component": {"const": "Git"}, "runtime": {"$ref": "#/$defs/text"}, "cwd": {"$ref": "#/$defs/text"},
+        "checkouts": {"oneOf": [{"type": "array", "items": {"type": "object", "required": ["runtime", "cwd"], "properties": {"runtime": {"type": "string"}, "cwd": {"type": "string"}}}}, {"$ref": "#/$defs/binding"}]},
+        "selectedFile": {"oneOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+        "lines": {"oneOf": [{"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 1, "maxItems": 2}, {"type": "null"}, {"$ref": "#/$defs/binding"}]}
       }
     },
     "FileExplorer": {

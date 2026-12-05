@@ -11,9 +11,7 @@ import { hydrateDataModel, mergeNodeState } from "./a2ui-state-model";
 import { useNodeState } from "./use-node-state";
 import { BoundControl } from "./a2ui-controls";
 import { A2UIError } from "./a2ui-error";
-import { GitCmsCard } from "./git-cms";
-import { FileExplorer } from "./file-explorer";
-import { readFileExplorerLocation } from "./file-explorer-model";
+import { RuntimePrefab } from "./runtime-prefab";
 import { FleetStatsCard } from "./fleet-stats";
 import "./a2ui.scss";
 import "./builtin-prefabs.scss";
@@ -53,16 +51,9 @@ function SurfaceView({ surface, model, write, WebPortal, interactive, host, mode
                         {commandRun ? textValue(component.label ?? "Run command", model, data) : render(component.child as string, branch, scopePath)}
                     </CommandButton>
                 </div>;
-            } else if (component.component === "Git" && catalogId === catalog.catalogId) {
-                content = <div style={style} inert={!interactive}><GitCmsCard host={host} mode={mode}
-                    runtime={component.runtime === undefined ? undefined : textValue(component.runtime, model, data)}
-                    cwd={textValue(component.cwd, model, data)} /></div>;
-            } else if (component.component === "FileExplorer" && catalogId === catalog.catalogId) {
-                content = <div style={style} inert={!interactive}><FileExplorer host={host} {...readFileExplorerLocation({
-                    runtime: textValue(component.runtime, model, data), cwd: textValue(component.cwd, model, data),
-                    path: component.path === undefined ? "." : textValue(component.path, model, data),
-                    selectedFile: evaluate(component.selectedFile ?? null, model, data), lines: evaluate(component.lines ?? null, model, data),
-                })} /></div>;
+            } else if (["Git", "FileExplorer"].includes(component.component) && catalogId === catalog.catalogId) {
+                content = <RuntimePrefab component={component} model={model} data={data} scopePath={scopePath}
+                    write={write} host={host} interactive={interactive} />;
             } else if (component.component === "FleetStats" && catalogId === catalog.catalogId) {
                 content = <div style={style} inert={!interactive}><FleetStatsCard host={host} mode={mode}
                     runtime={component.runtime === undefined ? undefined : textValue(component.runtime, model, data)}
@@ -100,7 +91,7 @@ function SurfaceView({ surface, model, write, WebPortal, interactive, host, mode
             return <div key={id} className="okf-a2ui-component" style={{ display: "contents" }}>{content}</div>;
         } catch (error) { return <A2UIError key={id} error={error} />; }
     };
-    return <form className="okf-a2ui-surface" onSubmit={event => event.preventDefault()}>{render("root", new Set())}</form>;
+    return <div className="okf-a2ui-surface">{render("root", new Set())}</div>;
 }
 
 function PersistentCard({ surfaces, ...props }: PrefabProps & { surfaces: A2UISurface[] }) {

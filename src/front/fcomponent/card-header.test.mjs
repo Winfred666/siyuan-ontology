@@ -98,3 +98,35 @@ test('WebView normal and compact faces use Link, two named overrides or standard
     else assert.match(markup, new RegExp(`data-icon="${icon ?? 'link'}" width="${compact ? 40 : 18}"`));
   }
 });
+
+
+test('SCM and explorer use the original GitBranch and Folder on card, tab and compact faces', () => {
+  for (const [component, icon] of [['Git', 'git-branch'], ['FileExplorer', 'folder']]) {
+    for (const mode of ['card', 'tab']) for (const compact of [false, true]) {
+      const payload = [{ version: '1.0', createSurface: { surfaceId: component, catalogId: 'urn:okf:canvas:catalog:1',
+        components: [{ id: 'root', component, runtime: 'mac', cwd: '/repo' }],
+      } }];
+      const markup = renderToStaticMarkup(createElement(CardHeader, {
+        node: { id: component, label: component, prefab: { type: 'a2ui', payload } }, mode, actions, compact,
+      }));
+      assert.ok(markup.includes('lucide-' + icon));
+      assert.ok(markup.includes(`width="${compact ? 24 : 18}"`));
+      assert.doesNotMatch(markup, /data-node-type/);
+    }
+  }
+});
+
+
+test('invalid runtime-prefab locations remain visible A2UI errors', async () => {
+  const { RuntimePrefab } = await import(frontendModule('./runtime-prefab.tsx'));
+  for (const component of [
+    { id: 'root', component: 'FileExplorer', cwd: '/repo' },
+    { id: 'root', component: 'FileExplorer', runtime: 'mac', cwd: '/repo', path: null },
+    { id: 'root', component: 'Git', checkouts: null },
+  ]) {
+    const markup = renderToStaticMarkup(createElement(RuntimePrefab, {
+      component, model: {}, data: {}, scopePath: '', write() {}, host: {}, interactive: true,
+    }));
+    assert.match(markup, /role="alert"/);
+  }
+});
