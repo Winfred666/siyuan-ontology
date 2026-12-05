@@ -29,11 +29,13 @@ export function maskCanvas(nodes: CanvasCardNode[], edges: Edge[], expanded: Rea
     return {
         nodes: nodes.map(node => {
             const hidden = masked.has(node.id);
+            const background = node.type === "frame" && expanded.has(node.id);
             return {
                 ...node,
                 data: { ...node.data, masked: hidden, contentsVisible: !hidden && expanded.has(node.id) },
-                ...((hidden || (node.type === "frame" && expanded.has(node.id))) && {
-                    selected: false, draggable: false, selectable: false, focusable: false,
+                ...(background && { dragHandle: ".okf-card-header" }),
+                ...((hidden || background) && {
+                    selected: false, draggable: hidden ? false : node.draggable, selectable: false, focusable: false,
                     style: { ...node.style, pointerEvents: "none" as const, ...(hidden && { visibility: "hidden" as const }) },
                     ...(hidden && { domAttributes: { ...node.domAttributes, "aria-hidden": true } }),
                 }),

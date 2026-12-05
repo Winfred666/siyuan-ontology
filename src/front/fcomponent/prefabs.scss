@@ -47,6 +47,6 @@
     .okf-a2ui-text { white-space: pre-wrap; overflow-wrap: anywhere; }
     .okf-a2ui-caption { font-size: 11px; opacity: .7; }
     .okf-canvas-frame { box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); background: color-mix(in srgb, var(--canvas-surface) 35%, transparent); }
-    .okf-canvas-frame .okf-card-actions { pointer-events: auto; }
+    .okf-canvas-frame > .okf-card-header { pointer-events: auto; }
     .react-flow__node.selected .okf-canvas-frame { outline: 2px solid var(--canvas-primary); }
 }
