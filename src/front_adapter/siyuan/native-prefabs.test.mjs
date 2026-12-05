@@ -8,7 +8,7 @@ async function module(name) {
     const { outputText } = ts.transpileModule(source, {
         compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
     });
-    return import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+    return import(`data:text/javascript;base64,${Buffer.from(outputText.replaceAll('"./node-state"', JSON.stringify(new URL("./node-state.ts", import.meta.url).href))).toString("base64")}`);
 }
 
 test("custom-type reads and writes only native attributes", async t => {
@@ -52,7 +52,7 @@ test("one command action forwards only shared fields without configured defaults
     const notifications = [];
     const host = (await module("host-capabilities")).createHostCapabilities("test-plugin", message => notifications.push(message));
     assert.ok(Object.isFrozen(host));
-    assert.deepEqual(Object.keys(host).sort(), ["exec", "openPath", "readDir", "readDocument"]);
+    assert.deepEqual(Object.keys(host).sort(), ["exec", "getNodeState", "openPath", "readDir", "readDocument", "setNodeState"]);
     const original = globalThis.fetch;
     t.after(() => { globalThis.fetch = original; });
     const calls = [];

@@ -2,6 +2,8 @@ import type * as FS from "node:fs";
 import type * as Path from "node:path";
 import type { CommandAction, CommandEvent, CommandResult, HostCapabilities } from "../../contracts/host-capabilities";
 
+import { getNodeState, setNodeState } from "./node-state";
+
 type Shell = { openPath(path: string): Promise<string> };
 
 function nativeModule<T>(name: string): T {
@@ -95,6 +97,7 @@ export function createCommandAction(pluginName: string, notifyError: (message: s
 
 export function createHostCapabilities(pluginName: string, notifyError: (message: string) => void): HostCapabilities {
     return Object.freeze({
+        ...{ getNodeState, setNodeState },
         exec: createCommandAction(pluginName, notifyError),
         async readDir(folder) {
             const fs = nativeModule<typeof FS>("node:fs");
