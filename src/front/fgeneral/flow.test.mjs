@@ -25,11 +25,11 @@ test('cards retain the resize minimum and frames derive their size from children
   assert.deepEqual(Object.keys(nodeGeometry(nodes, new Set(['plain'])).plain).sort(), ['height', 'width', 'x', 'y']);
 });
 
-test('normal saved geometry and existing default card sizes are unchanged', () => {
+test('non-view leaves default to the minimum while saved geometry and A2UI defaults are unchanged', () => {
   const geometry = { saved: { x: 30, y: 40, width: 500, height: 350 } };
   const { nodes } = projectGraph({ nodes: [{ id: 'saved', label: 'Saved' }, { id: 'plain', label: 'Plain' },
     { id: 'a2ui', label: 'Dashboard.a2ui', prefab: { type: 'a2ui', payload: '' } }], edges: [], geometry }, ports);
-  for (const [id, width, height] of [['saved', 500, 350], ['plain', 280, 160], ['a2ui', 480, 320]]) {
+  for (const [id, width, height] of [['saved', 500, 350], ['plain', 160, 100], ['a2ui', 480, 320]]) {
     const node = nodes.find(node => node.id === id);
     assert.equal(node.width, width);
     assert.equal(node.height, height);
@@ -94,7 +94,7 @@ test('new frame nodes get isolated bottom-right positions before projection, pre
   const before = structuredClone(graph);
   const { nodes } = projectGraph(graph, ports);
   assert.deepEqual(nodes.find(n => n.id === 'a-new').position, { x: 540, y: 320 });
-  assert.deepEqual(nodes.find(n => n.id === 'b-new').position, { x: 840, y: 500 });
+  assert.deepEqual(nodes.find(n => n.id === 'b-new').position, { x: 720, y: 440 });
   assert.deepEqual(nodes.find(n => n.id === 'z-old').position, { x: 320.5, y: 180.5 });
   assert.deepEqual(nodes.find(n => n.id === 'frame').position, { x: 800.25, y: -200.75 });
   assert.deepEqual(projectGraph({ ...graph, nodes: [...graph.nodes].reverse() }, ports).nodes, nodes);

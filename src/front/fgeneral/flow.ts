@@ -80,10 +80,10 @@ export function projectGraph(graph: VaultGraph, ports: Omit<CanvasCardNode["data
             const saved = graph.geometry[record.id];
             const width = direct.length
                 ? Math.max(320, ...direct.map(node => node.position.x + node.width! + FRAME_PAD))
-                : Math.max(160, saved?.width ?? (record.prefab?.type === "a2ui" ? 480 : 280));
+                : Math.max(160, saved?.width ?? (record.prefab?.type === "a2ui" ? 480 : 160));
             const height = direct.length
                 ? Math.max(180, ...direct.map(node => node.position.y + node.height! + FRAME_PAD))
-                : Math.max(100, saved?.height ?? (record.prefab?.type === "a2ui" ? 320 : 160));
+                : Math.max(100, saved?.height ?? (record.prefab?.type === "a2ui" ? 320 : 100));
             const node: CanvasCardNode = {
                 id: record.id, type: direct.length ? "frame" : "canvas", parentId,
                 data: { record, ...ports }, position: { x: saved?.x ?? 0, y: saved?.y ?? 0 }, width, height,
