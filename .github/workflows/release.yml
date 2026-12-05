@@ -1,19 +1,39 @@
-name: Create Release on Tag Push
+name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        required: true
+        type: choice
+        options: [rolling, milestone]
+        default: rolling
+      tag:
+        description: "Milestone only: existing v<x.y.z> tag matching package versions"
+        required: false
+        type: string
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ inputs.channel == 'rolling' && 'rolling' || inputs.tag }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout release source
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.channel == 'milestone' && format('refs/tags/{0}', inputs.tag) || 'main' }}
+          fetch-depth: 0
+
+      - name: Record source revision
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -25,47 +45,64 @@ jobs:
           registry-url: "https://registry.npmjs.org"
           cache: pnpm
 
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@v9
+        with:
+          version: "0.11.16"
+          python-version: "3.12"
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Validate release version
-        shell: bash
+      - name: Validate aligned versions
+        env:
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+          MILESTONE_TAG: ${{ inputs.tag }}
         run: |
-          tag_version="${GITHUB_REF_NAME#v}"
-          package_version="$(node -p "require('./package.json').version")"
-          plugin_version="$(node -p "require('./plugin.json').version")"
-
-          if [[ "$GITHUB_REF_NAME" != v* || -z "$tag_version" ]]; then
-            echo "Invalid release tag: $GITHUB_REF_NAME (expected v<version>)"
-            exit 1
+          if [ "$RELEASE_CHANNEL" = milestone ]; then
+            node scripts/check_release.mjs "$MILESTONE_TAG"
+            git merge-base --is-ancestor HEAD origin/main
+          else
+            node scripts/check_release.mjs
           fi
-
-          if [[ "$tag_version" != "$package_version" ]]; then
-            echo "Tag version ($tag_version) does not match package.json ($package_version)"
-            exit 1
-          fi
-
-          if [[ "$tag_version" != "$plugin_version" ]]; then
-            echo "Tag version ($tag_version) does not match plugin.json ($plugin_version)"
-            exit 1
-          fi
-
-          echo "Release version validated: $tag_version"
 
       - name: Check source
         run: pnpm test
 
-      - name: Build production package
-        run: |
-          pnpm build
-          cd dist
-          zip -r ../package.zip ./*
+      - name: Build and test installable package
+        run: pnpm build && pnpm check:package
 
-      - name: Release
+      - name: Move rolling tag to tested main commit
+        if: inputs.channel == 'rolling'
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          git tag --force rolling "$SOURCE_SHA"
+          git push --force origin refs/tags/rolling
+
+      - name: Refresh rolling prerelease
+        if: inputs.channel == 'rolling'
         uses: ncipollo/release-action@v1
         with:
+          tag: rolling
+          name: Rolling Pre-Release
+          body: "Main commit ${{ steps.source.outputs.sha }}. Manually requested development build."
           allowUpdates: true
+          replacesArtifacts: true
           artifactErrorsFailBuild: true
-          artifacts: "package.zip"
-          token: ${{ secrets.GITHUB_TOKEN }}
+          artifacts: package.zip
+          prerelease: true
+          makeLatest: false
+
+      - name: Publish milestone release
+        if: inputs.channel == 'milestone'
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ inputs.tag }}
+          name: ${{ inputs.tag }}
+          allowUpdates: false
+          artifactErrorsFailBuild: true
+          artifacts: package.zip
           prerelease: false
+          makeLatest: true
+          generateReleaseNotes: true

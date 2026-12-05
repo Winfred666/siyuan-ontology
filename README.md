@@ -5,6 +5,17 @@ A SiYuan plugin with an embedded React Flow canvas. Uses SiYuan's native tab and
 - [Native kernel plugin SDK](docs/kernel-plugin.md)
 - [Plugin lifecycle](docs/plugin-lifecycle.md)
 
+## Install
+
+Download `package.zip` from [Releases](https://github.com/Winfred666/siyuan-ontology-canvas/releases). Extract the archive directly into `{workspace}/data/plugins/ontology/` and enable **OKF Ontology Canvas** in the downloaded plugins tab. The package includes frontend, `kernel.js` and `runtime/`; no source checkout or Node installation is needed.
+
+- [Companion startup and desktop/Docker connections](docs/companion.md)
+- Official [SiYuan setup](https://github.com/siyuan-note/siyuan#-download-setup), [plugin packaging](https://github.com/siyuan-note/plugin-sample#package) and [Docker hosting](https://github.com/siyuan-note/siyuan#docker-hosting).
+
+## Releases
+
+Manually run **Release** with `channel=rolling` for current `main`, or `channel=milestone` and an existing `v<x.y.z>` main tag. Run `pnpm update-version <x.y.z>` before tagging. Pushes never publish releases. For Bazaar, follow the [official instructions](https://github.com/siyuan-note/bazaar#submitting-a-bazaar-package).
+
 ## Develop
 
 Use Node 24+ and the pinned pnpm version. Run `pnpm install --frozen-lockfile`, `pnpm test` and `pnpm build`. Install the generated `dist/` using SiYuan's plugin workflow. `pnpm dev` watches frontend and kernel builds.

@@ -1,6 +1,6 @@
 {
-  "name": "plugin-sample-vite-svelte",
-  "author": "frostime",
+  "name": "ontology",
+  "author": "Winfred666",
   "url": "https://github.com/Winfred666/siyuan-ontology-canvas",
   "version": "0.5.1",
   "minAppVersion": "3.8.5",
@@ -45,16 +45,10 @@
   },
   "icon": "icon.png",
   "preview": "preview.png",
-  "funding": {
-    "openCollective": "",
-    "patreon": "",
-    "github": "",
-    "custom": [
-      "https://ld246.com/sponsor"
-    ]
-  },
   "keywords": [
-    "sample",
-    "示例"
+    "ontology",
+    "canvas",
+    "本体",
+    "画布"
   ]
 }

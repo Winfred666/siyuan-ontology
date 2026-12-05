@@ -36,7 +36,7 @@ export default defineConfig(buildTarget === "kernel" ? {
 
         lib: {
             entry: resolve(import.meta.dirname, "src/back_adapter/siyuan/index.ts"),
-            name: "KernelPluginSample",
+            name: "OntologyKernel",
             fileName: () => "kernel.js",
             formats: ["iife"],
         },

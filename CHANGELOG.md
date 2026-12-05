@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Publish manually requested rolling prereleases and version-aligned milestone packages.
+- Use the `ontology` identity and ship a standalone Python companion with startup guidance.
+
 ## v0.5.1 2026-09-01
 
 * [Document optional marketplace images and package README assets for offline use](https://github.com/siyuan-note/siyuan/issues/19056)

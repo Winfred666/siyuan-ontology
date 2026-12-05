@@ -1,11 +1,11 @@
 {
-  "name": "plugin-sample-vite-svelte",
+  "name": "ontology",
   "version": "0.5.1",
   "type": "module",
   "description": "SiYuan ontology canvas plugin built with React and Vite",
-  "repository": "",
-  "homepage": "",
-  "author": "frostime",
+  "repository": "https://github.com/Winfred666/siyuan-ontology-canvas",
+  "homepage": "https://github.com/Winfred666/siyuan-ontology-canvas#readme",
+  "author": "Winfred666",
   "license": "MIT",
   "packageManager": "pnpm@11.4.0",
   "engines": {
@@ -30,7 +30,8 @@
     "build:runtime": "node scripts/build_runtime.mjs",
     "check:runtime": "uv run --project scripts/runtime --locked ruff check src/back",
     "runtime:dev": "uv run --project scripts/runtime --frozen --no-dev python -B -m uvicorn --app-dir src back.command_runtime:app --host 127.0.0.1",
-    "runtime:serve": "uv run --project dist/runtime --frozen --no-dev python -B -m uvicorn --app-dir dist/runtime back.command_runtime:app --host 127.0.0.1"
+    "runtime:serve": "uv run --project dist/runtime --frozen --no-dev python -B -m uvicorn --app-dir dist/runtime back.command_runtime:app --host 127.0.0.1",
+    "check:package": "node scripts/check_package.mjs"
   },
   "devDependencies": {
     "@types/livereload": "^0.9.5",
