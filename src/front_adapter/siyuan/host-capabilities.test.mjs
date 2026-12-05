@@ -10,7 +10,7 @@ const source = await readFile(new URL("./host-capabilities.ts", import.meta.url)
 const { outputText } = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
 });
-const { createHostCapabilities } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { createHostCapabilities } = await import(`data:text/javascript;base64,${Buffer.from(outputText.replaceAll('"./node-state"', JSON.stringify(new URL("./node-state.ts", import.meta.url).href))).toString("base64")}`);
 const require = createRequire(import.meta.url);
 
 test("local browser lists real directories first, distinguishes empty/error, and opens through the native shell", async t => {
