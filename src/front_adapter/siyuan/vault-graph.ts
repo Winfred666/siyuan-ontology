@@ -20,19 +20,33 @@ function geometryOnly(value: unknown): VaultGeometry {
 
 export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["openInTab"], isActive = () => true): VaultGraphPort & ReturnType<typeof createCanvasCamera> {
     const loaded = plugin.loadData(GEOMETRY_KEY).then((value: unknown) => geometryOnly(value));
+    let writes = Promise.resolve();
     return {
         ...createCanvasCamera(plugin),
         async readGraph() {
+            await writes;
             const [graph, geometry] = await Promise.all([readVaultIndex(), loaded]);
             return { ...graph, geometry };
         },
-        async saveGeometry(updates) {
-            const geometry = await loaded;
-            Object.assign(geometry, geometryOnly(updates));
-            const result: unknown = await plugin.saveData(GEOMETRY_KEY, { ...geometry });
-            if (result && typeof result === "object" && "code" in result && result.code !== 0) {
-                throw new Error("Could not save node geometry.");
-            }
+        saveGeometry(updates) {
+            const saved = writes.then(async () => {
+                const geometry = await loaded;
+                const valid = geometryOnly(updates);
+                if (!Object.entries(valid).some(([id, next]) => {
+                    if (!next) return false;
+                    const current = geometry[id];
+                    return !current || current.x !== next.x || current.y !== next.y ||
+                        current.width !== next.width || current.height !== next.height;
+                })) return;
+                const next = { ...geometry, ...valid };
+                const result: unknown = await plugin.saveData(GEOMETRY_KEY, next);
+                if (result && typeof result === "object" && "code" in result && result.code !== 0) {
+                    throw new Error("Could not save node geometry.");
+                }
+                Object.assign(geometry, next);
+            });
+            writes = saved.catch(() => {});
+            return saved;
         },
         subscribe(listener) {
             let timer: ReturnType<typeof setTimeout> | undefined;

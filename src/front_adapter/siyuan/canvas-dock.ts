@@ -1,7 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import type { Plugin } from "siyuan";
 
-export function registerCanvasDock(plugin: Plugin, renderCanvas: (root: Root, visible: boolean) => void) {
+export function registerCanvasDock(plugin: Plugin, renderCanvas: (root: Root, visible: boolean, container: HTMLElement) => void) {
     let active = true;
     const views = new Map<Element, { root: Root; observer: ResizeObserver; render: () => void }>();
     const destroy = (element: Element) => {
@@ -36,7 +36,7 @@ export function registerCanvasDock(plugin: Plugin, renderCanvas: (root: Root, vi
             const root = createRoot(container);
             const render = () => {
                 if (active) renderCanvas(root, container.checkVisibility({ visibilityProperty: true }) &&
-                    container.clientWidth > 0 && container.clientHeight > 0);
+                    container.clientWidth > 0 && container.clientHeight > 0, container);
             };
             const observer = new ResizeObserver(render);
             views.set(this.element, { root, observer, render });

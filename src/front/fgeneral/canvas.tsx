@@ -27,6 +27,7 @@ export interface CanvasProps extends HostProps {
     // TODO: Promote this injected subscription signature to contracts with its owner.
     subscribeFocus?: (listener: (id: string) => void) => () => void;
     revealNode?: (id: string) => void;
+    openDocumentMenu?: (id: string, position: { x: number; y: number }) => void;
     /** Hidden notifications are ignored, not replayed on becoming visible. */
     visible?: boolean;
     resolveNodeIdFromText?: ResolveNodeIdFromText;
@@ -36,7 +37,7 @@ export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSearchProvider><CanvasSurface {...props} /></CanvasSearchProvider></ReactFlowProvider>;
 }
 
-function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus, revealNode, visible = true, resolveNodeIdFromText }: CanvasProps) {
+function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus, revealNode, openDocumentMenu, visible = true, resolveNodeIdFromText }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const camera = useCanvasCamera(graph, visible);
@@ -93,10 +94,20 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
         const refresh = async () => {
             const latest = ++request;
             try {
-                const projection = projectGraph(await graph.readGraph(), {
+                await writes.current;
+                const snapshot = await graph.readGraph();
+                const projection = projectGraph(snapshot, {
                     actions: graph, WebPortal, DocumentEditor, host, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
                 });
                 if (!active || latest !== request) return;
+                const missing = new Set(projection.nodes.filter(node => !snapshot.geometry[node.id]).map(node => node.id));
+                if (missing.size) {
+                    const geometry = nodeGeometry(projection.nodes, missing);
+                    const saved = writes.current.then(() => graph.saveGeometry(geometry));
+                    writes.current = saved.catch(() => {});
+                    await saved;
+                    if (!active || latest !== request) return;
+                }
                 const selected = new Set(currentNodes.current.filter(node => node.selected).map(node => node.id));
                 for (const node of projection.nodes) node.selected = selected.has(node.id);
                 currentNodes.current = projection.nodes;
@@ -127,6 +138,14 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     return <div className="okf-canvas">
         {(error || camera.error) && <div className="okf-canvas-error" role="alert">{error || camera.error}</div>}
         <div className="okf-canvas-surface" ref={canvasRef} tabIndex={0} aria-label="Canvas"
+            onContextMenuCapture={event => {
+                const element = (event.target as Element).closest<HTMLElement>(".react-flow__node");
+                const node = currentNodes.current.find(node => node.id === element?.dataset.id);
+                if (!visible || !openDocumentMenu || !node || node.data.record.hasDocument === false) return;
+                event.preventDefault();
+                event.stopPropagation();
+                openDocumentMenu(node.id, { x: event.clientX, y: event.clientY });
+            }}
             onPointerDown={event => {
                 if (!(event.target as Element).closest('button, a, input, textarea, select, [contenteditable], [data-canvas-editor]'))
                     canvasRef.current?.focus({ preventScroll: true });

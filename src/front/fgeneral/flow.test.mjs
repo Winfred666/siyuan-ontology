@@ -85,3 +85,30 @@ test('nested frames rebase upward moves without flipping world coordinates and s
     geometry: nodeGeometry(next, new Set(next.map(n => n.id))) };
   assert.deepEqual(nodeGeometry(projectGraph(graph, ports).nodes, new Set(next.map(n => n.id))), graph.geometry);
 });
+
+test('new frame nodes get isolated bottom-right positions before projection, preserve saved nodes and persist', () => {
+  const graph = { nodes: [{ id: 'frame', label: 'Frame' }, ...['a-new', 'b-new', 'z-old'].map(id =>
+    ({ id, label: id, parentId: 'frame' }))], edges: [], geometry: {
+    frame: { x: 800.25, y: -200.75, width: 600, height: 400 }, 'z-old': { x: 320.5, y: 180.5, width: 180, height: 100 },
+  } };
+  const before = structuredClone(graph);
+  const { nodes } = projectGraph(graph, ports);
+  assert.deepEqual(nodes.find(n => n.id === 'a-new').position, { x: 540, y: 320 });
+  assert.deepEqual(nodes.find(n => n.id === 'b-new').position, { x: 840, y: 500 });
+  assert.deepEqual(nodes.find(n => n.id === 'z-old').position, { x: 320.5, y: 180.5 });
+  assert.deepEqual(nodes.find(n => n.id === 'frame').position, { x: 800.25, y: -200.75 });
+  assert.deepEqual(projectGraph({ ...graph, nodes: [...graph.nodes].reverse() }, ports).nodes, nodes);
+  const linked = { ...graph, edges: [{ id: 'reference:a-new:z-old', source: 'a-new', target: 'z-old' }] };
+  assert.deepEqual(projectGraph(linked, ports).nodes, nodes);
+  const geometry = { ...graph.geometry, ...nodeGeometry(nodes, new Set(['a-new', 'b-new'])) };
+  assert.deepEqual(projectGraph({ ...graph, geometry }, ports).nodes, nodes);
+  assert.deepEqual(graph, before);
+});
+
+test('root documents use the same fixed bottom-right rule and an empty frame starts below its header', () => {
+  const graph = { nodes: ['a-new', 'z-old'].map(id => ({ id, label: id })), edges: [],
+    geometry: { 'z-old': { x: 500, y: 620, width: 280, height: 160 } } };
+  assert.deepEqual(projectGraph(graph, ports).nodes.find(n => n.id === 'a-new').position, { x: 800, y: 800 });
+  const empty = { nodes: [{ id: 'frame', label: 'Frame' }, { id: 'child', label: 'Child', parentId: 'frame' }], edges: [], geometry: {} };
+  assert.deepEqual(projectGraph(empty, ports).nodes.find(n => n.id === 'child').position, { x: 20, y: 60 });
+});

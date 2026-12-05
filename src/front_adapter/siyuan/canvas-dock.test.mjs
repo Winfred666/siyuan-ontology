@@ -39,7 +39,7 @@ test("native dock owns placement and lifecycle while reusing the canvas renderer
     };
     let options;
     const dock = registerCanvasDock({ addDock(value) { options = value; } },
-        (root, visible) => renders.push({ root, visible }));
+        (root, visible, container) => renders.push({ root, visible, container }));
     assert.equal(options.type, "okf_canvas_dock");
     assert.deepEqual(options.config, { position: "LeftBottom", size: { width: 320, height: 0 },
         icon: "iconGraph", title: "OKF Canvas", show: true });
@@ -48,6 +48,7 @@ test("native dock owns placement and lifecycle while reusing the canvas renderer
     assert.equal(renders.at(-1).visible, true);
     assert.match(element.children[0].innerHTML, /data-type="min"/);
     const container = roots[0].container;
+    assert.equal(renders.at(-1).container, container);
     container.clientHeight = 0;
     observers[0].callback();
     assert.equal(renders.at(-1).visible, false);

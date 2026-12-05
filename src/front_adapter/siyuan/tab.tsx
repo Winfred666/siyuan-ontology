@@ -10,6 +10,7 @@ import { createDocumentEditor } from "./document-editor";
 import { resolveNodeIdFromText } from "./resolve-node-id";
 import { revealDocument } from "./document-navigation";
 import { registerCanvasDock } from "./canvas-dock";
+import { createDocumentContextMenu } from "./document-context-menu";
 
 const TAB_TYPE = "okf_canvas";
 const GRAPH_ID = "graph_base";
@@ -17,6 +18,7 @@ const GRAPH_ID = "graph_base";
 export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
     let active = true;
     const roots = new Map<Element, { root: Root; observer: MutationObserver }>();
+    const menus = new WeakMap<Root, ReturnType<typeof createDocumentContextMenu>>();
     const DocumentEditor = createDocumentEditor(plugin.app);
     const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
     const cards = registerCardTab(plugin, graph, host, DocumentEditor);
@@ -39,10 +41,20 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
             plugin.eventBus.off("loaded-protyle-static", activated);
         };
     };
-    const renderCanvas = (root: Root, visible: boolean) => root.render(
-        <Canvas host={host} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
-            subscribeFocus={subscribeFocus} revealNode={revealNode} visible={visible}
+    const renderCanvas = (root: Root, visible: boolean, container: HTMLElement) => {
+        const menuActive = () => active && container.isConnected && container.checkVisibility({ visibilityProperty: true }) &&
+            container.clientWidth > 0 && container.clientHeight > 0;
+        const documentMenu = menus.get(root) ?? createDocumentContextMenu(menuActive);
+        menus.set(root, documentMenu);
+        const openDocumentMenu = (id: string, position: { x: number; y: number }) => {
+            void documentMenu(id, position).catch(reason => {
+                if (menuActive()) showMessage(reason instanceof Error ? reason.message : String(reason), 5000, "error");
+            });
+        };
+        root.render(<Canvas host={host} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
+            subscribeFocus={subscribeFocus} revealNode={revealNode} visible={visible} openDocumentMenu={openDocumentMenu}
             resolveNodeIdFromText={resolveNodeIdFromText} />);
+    };
     const dock = registerCanvasDock(plugin, renderCanvas);
     const destroy = (element: Element) => {
         const mounted = roots.get(element);
@@ -61,7 +73,7 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
             container.className = "okf-root okf-canvas-tab";
             this.element.append(container);
             const root = createRoot(container);
-            const render = () => renderCanvas(root, this.tab.headElement.classList.contains("item--focus"));
+            const render = () => renderCanvas(root, this.tab.headElement.classList.contains("item--focus"), container);
             const observer = new MutationObserver(render);
             observer.observe(this.tab.headElement, { attributes: true, attributeFilter: ["class"] });
             roots.set(this.element, { root, observer });

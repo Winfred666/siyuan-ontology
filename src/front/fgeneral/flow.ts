@@ -31,12 +31,12 @@ function separateSiblings(nodes: CanvasCardNode[], pinned: ReadonlySet<string>) 
     }
 }
 
-export function layoutCanvas(nodes: CanvasCardNode[], edits: VaultGeometry = {}): CanvasCardNode[] {
+export function layoutCanvas(nodes: CanvasCardNode[], edits: VaultGeometry = {}, pinnedIds: Iterable<string> = Object.keys(edits)): CanvasCardNode[] {
     const updated = nodes.map(node => {
         const { x = node.position.x, y = node.position.y, width = node.width!, height = node.height! } = edits[node.id] ?? {};
         return { ...node, position: { x, y }, width, height };
     });
-    const pinned = new Set(Object.keys(edits));
+    const pinned = new Set(pinnedIds);
     const children = new Map<string | undefined, CanvasCardNode[]>();
     for (const node of updated) {
         const siblings = children.get(node.parentId) ?? [];
@@ -74,7 +74,6 @@ export function projectGraph(graph: VaultGraph, ports: Omit<CanvasCardNode["data
     }
     const layout = (parentId?: string): CanvasCardNode[] => {
         const siblings = children.get(parentId) ?? [];
-        const columns = Math.max(1, Math.ceil(Math.sqrt(siblings.length)));
         const groups = siblings.map(record => {
             const descendants = layout(record.id);
             const direct = descendants.filter(node => node.parentId === record.id);
@@ -91,20 +90,21 @@ export function projectGraph(graph: VaultGraph, ports: Omit<CanvasCardNode["data
             };
             return { node, descendants, saved };
         });
-        const widths = Array.from({ length: columns }, (_, column) =>
-            Math.max(0, ...groups.filter((_, index) => index % columns === column).map(group => group.node.width!)));
-        const rowHeights = Array.from({ length: Math.ceil(groups.length / columns) }, (_, row) =>
-            Math.max(0, ...groups.slice(row * columns, (row + 1) * columns).map(group => group.node.height!)));
-        return groups.flatMap(({ node, descendants, saved }, index) => {
-            if (!saved) node.position = {
-                x: (parentId ? FRAME_PAD : 0) + widths.slice(0, index % columns).reduce((sum, width) => sum + width + 40, 0),
-                y: (parentId ? FRAME_TOP : 0) + rowHeights.slice(0, Math.floor(index / columns)).reduce((sum, height) => sum + height + 40, 0),
-            };
+        const placed = groups.filter(group => group.saved).map(({ node }) => node);
+        let nextX = Math.max(parentId ? FRAME_PAD : 0, ...placed.map(node => node.position.x + node.width! + CELL));
+        let nextY = Math.max(parentId ? FRAME_TOP : 0, ...placed.map(node => node.position.y + node.height! + CELL));
+        return groups.flatMap(({ node, descendants, saved }) => {
+            if (!saved) {
+                // TODO: Improve new-card positioning, especially first-link attraction/drag toward its neighbor.
+                node.position = { x: Math.ceil(nextX / CELL) * CELL, y: Math.ceil(nextY / CELL) * CELL };
+                nextX = node.position.x + node.width! + CELL;
+                nextY = node.position.y + node.height! + CELL;
+            }
             return [node, ...descendants];
         });
     };
     return {
-        nodes: layoutCanvas(layout()),
+        nodes: layoutCanvas(layout(), {}, Object.keys(graph.geometry)),
         edges: graph.edges.filter(edge => !edge.id.startsWith("hierarchy:")).map(edge => ({
             ...edge, type: "floating", markerEnd: { type: MarkerType.ArrowClosed },
         })),
