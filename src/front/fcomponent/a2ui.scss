@@ -15,3 +15,24 @@
     .okf-a2ui-error, .okf-a2ui-field [role="alert"] { padding: 4px; border-left: 2px solid var(--canvas-primary); overflow-wrap: anywhere; }
     .okf-a2ui-command button { color: var(--canvas-foreground); background: var(--canvas-surface); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); padding: 4px 8px; cursor: pointer; }
 }
+
+.okf-root .okf-a2ui-inline {
+    position: relative; height: auto; min-height: 32px;
+    color: var(--canvas-foreground); background: var(--canvas-background);
+    .okf-a2ui-actions {
+        position: absolute; top: 4px; right: 4px; z-index: 2; display: flex; gap: 2px;
+        opacity: 0; pointer-events: none; background: var(--canvas-background); border-radius: var(--canvas-radius);
+    }
+    &:hover, &:focus-within {
+        .okf-a2ui-actions { opacity: 1; pointer-events: auto; }
+    }
+    .okf-a2ui-source-editor { display: flex; height: 300px; }
+    .okf-a2ui-source-editor :is(pre, textarea) {
+        box-sizing: border-box; margin: 0; padding: 32px 8px 8px; line-height: 1.5; font-size: 13px;
+        font-family: var(--canvas-code-font, monospace); font-weight: var(--canvas-code-weight, 400);
+        color: inherit; background: var(--canvas-surface); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius);
+    }
+    .okf-a2ui-source-editor pre { flex: none; overflow: hidden; text-align: right; user-select: none; }
+    .okf-a2ui-source-editor textarea { flex: 1; min-width: 0; resize: none; white-space: pre; overflow: auto; overflow-wrap: normal; word-break: normal; }
+    .okf-a2ui-webview { min-height: 240px; }
+}

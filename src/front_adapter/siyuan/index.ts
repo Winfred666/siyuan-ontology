@@ -1,4 +1,5 @@
 import { Plugin, showMessage } from "siyuan";
+import { registerA2UIBlocks } from "./a2ui-block";
 import { registerCanvasTab } from "./tab";
 import { registerDocumentMenu } from "./documents";
 import { registerDocumentDrag } from "./document-drag";
@@ -18,6 +19,7 @@ export default class OntologyCanvasPlugin extends Plugin {
         void debounceSettings.loaded.catch(reason => error(String(reason)));
         this.setting = createNativeSettings(debounceSettings);
         this.canvas = registerCanvasTab(this, host);
+        registerA2UIBlocks(this, host, this.canvas.openInTab);
         this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));
         this.disposeDrag = registerDocumentDrag();
     }

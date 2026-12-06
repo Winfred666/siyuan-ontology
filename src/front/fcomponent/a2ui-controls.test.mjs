@@ -58,6 +58,8 @@ test('server rendering waits for host state hydration instead of creating transi
         getNodeState() { assert.fail('No side effects during server rendering'); }, setNodeState() { assert.fail('No writes during rendering'); } },
       actions: {}, WebPortal: () => null });
     assert.match(markup, /Loading saved state/);
+    assert.doesNotMatch(markup, /Reset/);
+    assert.equal(markup.includes("<header "), mode === "card");
     assert.doesNotMatch(markup, /<form |value="text"/);
   }
 });

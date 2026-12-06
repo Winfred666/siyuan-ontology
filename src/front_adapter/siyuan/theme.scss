@@ -7,6 +7,8 @@
     --canvas-surface: var(--b3-theme-surface);
     --canvas-on-surface: var(--b3-theme-on-surface);
     --canvas-primary: var(--b3-theme-primary);
+    --canvas-code-font: var(--b3-font-family-editor-code, var(--b3-font-family-code));
+    --canvas-code-weight: var(--b3-font-weight-editor-code, 400);
 }
 
 .okf-root.okf-card-tab {

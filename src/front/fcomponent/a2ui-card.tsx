@@ -20,7 +20,9 @@ const BASIC_CATALOG = "https://a2ui.org/specification/v1_0/catalogs/basic/catalo
 const alignment: Record<string, string> = { start: "flex-start", end: "flex-end", center: "center", stretch: "stretch",
     spaceAround: "space-around", spaceBetween: "space-between", spaceEvenly: "space-evenly" };
 
-function SurfaceView({ surface, model, write, WebPortal, interactive, host, mode }: PrefabProps & {
+type A2UIContentProps = Pick<PrefabProps, "node" | "mode" | "host" | "WebPortal" | "interactive">;
+
+function SurfaceView({ surface, model, write, WebPortal, interactive, host, mode }: A2UIContentProps & {
     surface: A2UISurface; model: A2UIValue; write: (path: string, value: A2UIValue) => void;
 }) {
     const render = (id: string, ancestors: Set<string>, scopePath = ""): ReactNode => {
@@ -94,7 +96,7 @@ function SurfaceView({ surface, model, write, WebPortal, interactive, host, mode
     return <div className="okf-a2ui-surface">{render("root", new Set())}</div>;
 }
 
-function PersistentCard({ surfaces, ...props }: PrefabProps & { surfaces: A2UISurface[] }) {
+function PersistentCard({ surfaces, ...props }: A2UIContentProps & { surfaces: A2UISurface[] }) {
     const state = useNodeState(props.node.id, props.host.getNodeState, props.host.setNodeState);
     const interactive = props.interactive ?? props.mode === "tab";
     return <>
@@ -107,18 +109,22 @@ function PersistentCard({ surfaces, ...props }: PrefabProps & { surfaces: A2UISu
     </>;
 }
 
-export function A2UICard(props: PrefabProps) {
-    const { node, mode, actions } = props;
+export function A2UIContent(props: A2UIContentProps) {
+    const { node } = props;
     const payload = node.prefab?.payload ?? "";
     const result = useMemo(() => {
         try { return { surfaces: readA2UISurfaces(payload).map(surface => ({ ...surface, data: hydrateDataModel(surface.data) })) }; }
         catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
     }, [payload]);
+    return <div className="okf-a2ui-content">
+        {result.error ? <A2UIError error={result.error} /> : result.surfaces &&
+            <PersistentCard key={`${node.id}:${JSON.stringify(payload)}`} {...props} surfaces={result.surfaces} />}
+    </div>;
+}
+
+export function A2UICard(props: PrefabProps) {
     return <div className="okf-a2ui-card">
-        {mode !== "tab" && <CardHeader node={node} mode={mode} actions={actions} homeFrame={props.homeFrame} />}
-        <div className="okf-a2ui-content">
-            {result.error ? <A2UIError error={result.error} /> : result.surfaces &&
-                <PersistentCard key={`${node.id}:${JSON.stringify(payload)}`} {...props} surfaces={result.surfaces} />}
-        </div>
+        {props.mode !== "tab" && <CardHeader node={props.node} mode={props.mode} actions={props.actions} homeFrame={props.homeFrame} />}
+        <A2UIContent {...props} />
     </div>;
 }

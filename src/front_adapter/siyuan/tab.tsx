@@ -96,7 +96,7 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
         catch { if (active) showMessage("Could not open canvas.", 5000, "error"); }
     };
     const topBar = plugin.addTopBar({ icon: "iconGraph", title: "Open OKF Canvas", position: "right", callback: () => { void open(); } });
-    return { open, dispose() {
+    return { open, openInTab: cards.openInTab, dispose() {
         active = false;
         dock.dispose();
         cards.dispose();

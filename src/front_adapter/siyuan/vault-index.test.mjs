@@ -90,3 +90,36 @@ test('failed native reads do not silently replace a prefab with empty content', 
   t.mock.method(globalThis, 'fetch', async () => Response.json({ code: -1, msg: 'index unavailable' }));
   await assert.rejects(readVaultIndex(), /index unavailable/);
 });
+
+test('native custom blocks and code fences share ordered raw payload selection without conversion', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(`CREATE TABLE blocks (id TEXT, root_id TEXT, type TEXT, content TEXT, box TEXT, path TEXT, markdown TEXT);
+    CREATE TABLE refs (root_id TEXT, def_block_root_id TEXT);
+    CREATE TABLE spans (root_id TEXT, type TEXT, markdown TEXT);`);
+  const payload = text => JSON.stringify({ version: '1.0', createSurface: { surfaceId: 'main',
+    components: [{ id: 'root', component: 'Text', text }] } });
+  const raw = payload('native') + '\n' + JSON.stringify({ version: '1.0', updateDataModel: { surfaceId: 'main', value: { text: 'authored' } } }) + '\n';
+  const insert = db.prepare('INSERT INTO blocks VALUES (?, ?, ?, ?, ?, ?, ?)');
+  insert.run('doc', 'doc', 'd', 'Document', 'box', '/doc.sy', '');
+  insert.run('native', 'doc', 'custom', raw, 'box', '', ';;;ontology/a2ui\n' + raw + ';;;');
+  insert.run('other', 'doc', 'custom', payload('other plugin'), 'box', '', ';;;other/a2ui\n' + payload('other plugin') + '\n;;;');
+  insert.run('invalid', 'doc', 'custom', 'broken json', 'box', '', ';;;ontology/a2ui\nbroken json\n;;;');
+  insert.run('code', 'doc', 'c', payload('code'), 'box', '', '```json\n' + payload('code') + '\n```');
+  let nativeFirst = true;
+  t.mock.method(globalThis, 'fetch', async (route, options) => {
+    const body = JSON.parse(options.body);
+    if (route === '/api/query/sql') return Response.json({ code: 0, data: db.prepare(body.stmt).all() });
+    if (route === '/api/block/getBlockIndex') return Response.json({ code: 0, data: (body.id === 'native') === nativeFirst ? 1 : 2 });
+    assert.equal(route, '/api/attr/getBlockAttrs');
+    return Response.json({ code: 0, data: {} });
+  });
+  assert.equal((await readVaultIndex()).nodes[0].prefab.payload, raw);
+  nativeFirst = false;
+  assert.equal((await readVaultIndex()).nodes[0].prefab.payload, payload('code'));
+  nativeFirst = true;
+  const edited = payload('source reloaded');
+  db.prepare('UPDATE blocks SET content = ?, markdown = ? WHERE id = ?').run(edited, ';;;ontology/a2ui\n' + edited + '\n;;;', 'native');
+  assert.equal((await readVaultIndex()).nodes[0].prefab.payload, edited);
+  assert.equal(db.prepare("SELECT content FROM blocks WHERE id = 'code'").get().content, payload('code'));
+});
