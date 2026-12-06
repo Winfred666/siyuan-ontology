@@ -11,6 +11,8 @@ import { CardTab } from "../../front/fgeneral/card-tab";
 import { WebPortal } from "./web-portal";
 import { canOpenPrefabView, type PrefabProps } from "../../front/fcomponent/prefab-registry";
 
+import { observeDocumentTab } from "./document-focus";
+
 const TAB_TYPE = "okf_card";
 
 function NativeCardTab({ nodeId, graph, close, host, DocumentEditor }: HostProps & {
@@ -36,9 +38,9 @@ function NativeCardTab({ nodeId, graph, close, host, DocumentEditor }: HostProps
     return ready ? <CardTab nodeId={nodeId} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor} host={host} /> : null;
 }
 
-export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: HostCapabilities, DocumentEditor: PrefabProps["DocumentEditor"]) {
+export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: HostCapabilities, DocumentEditor: PrefabProps["DocumentEditor"], activateDocument: (id: string) => void) {
     let active = true;
-    const views = new Map<Element, { nodeId: string; tab: Tab; root: Root; container: HTMLElement }>();
+    const views = new Map<Element, { nodeId: string; tab: Tab; root: Root; container: HTMLElement; disposeFocus: () => void }>();
     const pending = new Set<string>();
     const find = (nodeId: string) => [...views.values()].find(view => view.nodeId === nodeId);
     const focus = (tab: Tab) => tab.parent.switchTab(tab.headElement);
@@ -46,6 +48,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: Hos
         const view = views.get(element);
         if (!view) return;
         views.delete(element);
+        view.disposeFocus();
         view.root.unmount();
         view.container.remove();
     };
@@ -70,7 +73,9 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: Hos
             container.className = "okf-root okf-card-tab";
             this.element.append(container);
             const root = createRoot(container);
-            views.set(this.element, { nodeId: data.nodeId, tab: this.tab, root, container });
+            const nodeId = data.nodeId;
+            const disposeFocus = observeDocumentTab(this.tab, () => { if (active) activateDocument(nodeId); });
+            views.set(this.element, { nodeId, tab: this.tab, root, container, disposeFocus });
             this.data = { nodeId: data.nodeId };
             root.render(<DocumentIconRenderer value={NativeDocumentIcon}><DocumentLinkDrag value={dragNodeUris}><NativeCardTab host={host} nodeId={data.nodeId} graph={graph} DocumentEditor={DocumentEditor} close={() => this.tab.close()} /></DocumentLinkDrag></DocumentIconRenderer>);
         },

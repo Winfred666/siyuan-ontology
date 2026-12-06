@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentType } from "react";
 import {
     Background, BackgroundVariant,
-    ReactFlow, ReactFlowProvider, useReactFlow, type OnNodesChange,
+    ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, type OnNodesChange,
 } from "@xyflow/react";
 import type { VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
 import { CANVAS_INTERACTION, CELL, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
@@ -12,6 +12,7 @@ import { CanvasControls } from "../fcomponent/canvas-controls";
 import { CanvasSearchProvider, useCanvasSearch } from "../fcomponent/canvas-search-text";
 import { CanvasSearch } from "../fcomponent/canvas-search";
 import { useCanvasCamera, type CameraCallbacks } from "./canvas-camera";
+import { focusCanvasNodes } from "./canvas-focus";
 import { FloatingEdge } from "../fcomponent/floating-edge";
 import { CanvasCard, type CanvasCardNode } from "../fcomponent/canvas-card";
 import { LinkedTargetOverlays } from "../fcomponent/linked-target-overlays";
@@ -30,7 +31,6 @@ export interface CanvasProps extends HostProps {
     subscribeFocus?: (listener: (id: string) => void) => () => void;
     revealNode?: (id: string) => void;
     openDocumentMenu?: (id: string, position: { x: number; y: number }) => void;
-    /** Hidden notifications are ignored, not replayed on becoming visible. */
     visible?: boolean;
     resolveNodeIdFromText?: ResolveNodeIdFromText;
 }
@@ -51,29 +51,41 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     const canvasRef = useRef<HTMLDivElement>(null);
     const currentNodes = useRef(nodes);
     const flow = useReactFlow<CanvasCardNode>();
-    const focusNode = useEffectEvent((id: string, explicit = false) => {
+    const nodesReady = useNodesInitialized();
+    const pendingFocus = useRef<string | undefined>(undefined);
+    const focusNode = useCallback((id: string) => {
         const surface = canvasRef.current;
         if (!visible || !flow.viewportInitialized || !surface?.checkVisibility({ visibilityProperty: true }) ||
-            !surface.clientWidth || !surface.clientHeight) return;
+            !surface.clientWidth || !surface.clientHeight) return false;
         const node = flow.getInternalNode(id);
-        if (!node || node.hidden || (!explicit && activeNodeId === id && currentNodes.current.some(item => item.id === id && item.selected))) return;
+        if (!node || node.hidden) return false;
         setActiveNodeId(id);
         const next = currentNodes.current.map(item => ({ ...item, selected: item.id === id }));
         currentNodes.current = next;
         setNodes(next);
-        const bounds = flow.getNodesBounds([id]);
-        void flow.setCenter(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2,
-            { zoom: flow.getZoom(), duration: 300 });
-    });
+        void focusCanvasNodes(flow, [id]);
+        return true;
+    }, [flow, visible]);
 
-    useEffect(() => subscribeFocus?.(focusNode), [subscribeFocus]);
+    const followNode = useEffectEvent((id: string) => {
+        pendingFocus.current = focusNode(id) ? undefined : id;
+    });
+    useEffect(() => {
+        if (visible) return subscribeFocus?.(followNode);
+    }, [subscribeFocus, visible]);
+    useEffect(() => {
+        if (visible && nodesReady && pendingFocus.current) followNode(pendingFocus.current);
+    }, [visible, nodesReady, flow.viewportInitialized]);
 
     useEffect(() => {
         const surface = canvasRef.current;
         if (!visible || !resolveNodeIdFromText || !surface) return;
-        return listenForCanvasPaste(surface.ownerDocument, () =>
-            surface.checkVisibility({ visibilityProperty: true }) && !!surface.clientWidth && !!surface.clientHeight,
-        resolveNodeIdFromText, id => focusNode(id, true));
+        return listenForCanvasPaste(surface.ownerDocument, () => {
+            const focused = surface.ownerDocument.activeElement?.closest(".okf-canvas-surface");
+            return (!focused || focused === surface) && surface.checkVisibility({ visibilityProperty: true }) &&
+                !!surface.clientWidth && !!surface.clientHeight;
+        },
+        resolveNodeIdFromText, followNode);
     }, [visible, resolveNodeIdFromText]);
 
     const selectedNodeIds = useEffectEvent(() => display.nodes.filter(node => node.selected).map(node => node.data.record.id));
@@ -137,11 +149,12 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     }, [graph, WebPortal, DocumentEditor, host, saveGeometry, visible]);
 
     const selectSearchMatch = useCallback((id?: string) => {
-        setActiveNodeId(id);
+        if (id) { focusNode(id); return; }
+        setActiveNodeId(undefined);
         const next = currentNodes.current.map(node => ({ ...node, selected: node.id === id }));
         currentNodes.current = next;
         setNodes(next);
-    }, []);
+    }, [focusNode]);
 
     const onNodesChange: OnNodesChange<CanvasCardNode> = changes => {
         const next = changes.applyTo(currentNodes.current);

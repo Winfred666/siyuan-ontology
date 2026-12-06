@@ -1,3 +1,4 @@
+import { focusCanvasNodes } from "./canvas-focus";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNodesInitialized, useReactFlow, type Viewport } from "@xyflow/react";
 
@@ -26,7 +27,7 @@ export function useCanvasCamera({ loadCamera, saveCamera, flushCamera }: CameraC
     useEffect(() => {
         if (!loaded || !visible || !nodesReady || !flow.viewportInitialized || initialized.current || initializing.current) return;
         initializing.current = true;
-        void (camera ? flow.setViewport(camera) : flow.fitView()).then(() => {
+        void (camera ? flow.setViewport(camera) : focusCanvasNodes(flow)).then(() => {
             initialized.current = true;
             initializing.current = false;
         });

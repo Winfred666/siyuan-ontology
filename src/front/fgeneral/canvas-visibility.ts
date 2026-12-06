@@ -35,7 +35,7 @@ export function maskCanvas(nodes: CanvasCardNode[], edges: Edge[], expanded: Rea
                 data: { ...node.data, masked: hidden || !visible, contentsVisible: !hidden && expanded.has(node.id) },
                 ...(background && { dragHandle: ".okf-card-header" }),
                 ...((hidden || background) && {
-                    selected: false, draggable: hidden ? false : node.draggable, selectable: false, focusable: false,
+                    selected: hidden ? false : node.selected, draggable: hidden ? false : node.draggable, selectable: false, focusable: false,
                     style: { ...node.style, pointerEvents: "none" as const, ...(hidden && { visibility: "hidden" as const }) },
                     ...(hidden && { domAttributes: { ...node.domAttributes, "aria-hidden": true } }),
                 }),

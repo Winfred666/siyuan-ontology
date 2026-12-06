@@ -47,7 +47,6 @@ export function CanvasSearch({ surfaceRef, nodes, visible, select }: {
             setResult({ origin, current: id ? matches.indexOf(id) + 1 : 0, total: matches.length });
             setSearch({ query, activeId: id });
             select(id);
-            if (id) void flow.fitView({ nodes: [{ id }], padding: 0.2, maxZoom: 2, duration: 300 });
         }}>
         <input ref={input} autoFocus type="search" aria-label="Search canvas nodes" placeholder="Find nodes"
             title="Press Enter to search the graph or find the next match" value={query} onChange={event => {

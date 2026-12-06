@@ -1,3 +1,4 @@
+import { focusCanvasNodes } from "../fgeneral/canvas-focus";
 import { ControlButton, Controls, useReactFlow, useViewport } from "@xyflow/react";
 import { Map, Maximize, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
@@ -8,7 +9,8 @@ export function CanvasControls({ minZoom, maxZoom, canvasRef, onPanStart, onPanE
     minZoom: number; maxZoom: number;
     canvasRef: RefObject<HTMLDivElement | null>; onPanStart: () => void; onPanEnd: () => void;
 }) {
-    const { zoomIn, zoomOut, fitView } = useReactFlow();
+    const flow = useReactFlow();
+    const { zoomIn, zoomOut } = flow;
     const { zoom } = useViewport();
     const toolsRef = useRef<HTMLDivElement>(null);
     const [minimapOpen, setMinimapOpen] = useState(false);
@@ -41,7 +43,7 @@ export function CanvasControls({ minZoom, maxZoom, canvasRef, onPanStart, onPanE
         <ControlButton className="react-flow__controls-zoomout" title="Zoom out" aria-label="Zoom out"
             disabled={zoom <= minZoom} onClick={() => { void zoomOut(); }}><Minus aria-hidden="true" /></ControlButton>
         <ControlButton className="react-flow__controls-fitview" title="Fit view" aria-label="Fit view"
-            onClick={() => { void fitView(); }}><Maximize aria-hidden="true" /></ControlButton>
+            onClick={() => { void focusCanvasNodes(flow); }}><Maximize aria-hidden="true" /></ControlButton>
         <ControlButton title="Toggle minimap" aria-label="Toggle minimap" aria-expanded={minimapOpen}
             onClick={() => setMinimapOpen(open => !open)}><Map aria-hidden="true" /></ControlButton>
         </Controls>
