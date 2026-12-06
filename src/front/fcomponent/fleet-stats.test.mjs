@@ -65,3 +65,35 @@ test('tab retains every metric, history graphs, details and controls', () => {
   }
   assert.match(markup, /Sample 2026-12-04T16:00:00Z/);
 });
+
+const { DocumentIconRenderer } = await import(frontendModule('./document-icon.tsx'));
+const { openuiIconView } = await import(frontendModule('./openui-library.tsx'));
+const renderIcon = element => renderToStaticMarkup(createElement(DocumentIconRenderer, {
+  value: ({ icon, size, className }) => createElement('svg', { 'data-native-icon': icon, width: size, className }),
+}, element));
+
+test('FleetStatsCard compact shows machine name next to 12px device icon above readings', () => {
+  setData(populated);
+  const markup = renderIcon(createElement(FleetStatsCard, { machine: 'mac', mode: 'card', compact: true, icon: 'computer', host: {} }));
+  assert.deepEqual(labels(markup), ['Memory: 42.1%', 'Disk: 61.2%', 'GPU: 33.3%', 'CPU: 12.3%']);
+  assert.match(markup, /<div class="okf-fleet-device"><svg data-native-icon="computer" width="12"[^>]*><\/svg><span class="okf-fleet-machine">mac<\/span><\/div><div class="okf-fleet-summary">/);
+});
+
+test('openuiIconView renders standalone and stacked FleetStats and falls back to default icon for non-compact prefabs', () => {
+  setData(populated);
+  for (const source of ['root = FleetStats("mac", "aliyun")', 'root = Stack([Text("Ignored"), FleetStats("mac", "aliyun"), FileExplorer("mac", "/")])']) {
+    const markup = renderIcon(openuiIconView({ id: 'node', label: 'Device', icon: 'computer', prefab: { type: 'openui', blockId: 'b', source } }, {}));
+    assert.deepEqual(labels(markup), ['Memory: 42.1%', 'Disk: 61.2%', 'GPU: 33.3%', 'CPU: 12.3%']);
+    assert.match(markup, /data-native-icon="computer" width="12"/);
+    assert.match(markup, />mac</);
+    assert.doesNotMatch(markup, /Ignored|Loading files/);
+  }
+  assert.equal(openuiIconView({ id: 'plain', label: 'Plain', icon: 'computer' }, {}), undefined);
+  for (const source of ['root = FileExplorer("mac", "/")', 'root = Stack([FileExplorer("mac", "/")])', 'root = Text("FleetStats(mac)")', 'root = Stack([Text("FleetStats(mac)")])']) {
+    const markup = renderIcon(openuiIconView({ id: 'node', label: 'Other', icon: 'computer', prefab: { type: 'openui', blockId: 'other', source } }, {}));
+    assert.deepEqual(labels(markup), []);
+    assert.match(markup, /data-native-icon="computer" width="40"/);
+    assert.doesNotMatch(markup, /okf-fleet-stats|Loading files/);
+    assert.doesNotMatch(markup, /<div(?![^>]*\bhidden\b)[^>]*class="okf-compact-content"/);
+  }
+});

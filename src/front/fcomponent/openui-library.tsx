@@ -1,8 +1,11 @@
-import { createLibrary, defineComponent, reactive, useStateField } from "@openuidev/react-lang";
-import { lazy, Suspense, useContext } from "react";
+import { createLibrary, defineComponent, reactive, Renderer, useStateField, type ParseResult } from "@openuidev/react-lang";
+import { lazy, Suspense, useContext, useState, type ReactNode } from "react";
 import { z } from "zod/v4";
+import type { HostCapabilities } from "../../contracts/host-capabilities";
+import type { VaultNode } from "../../contracts/vault-graph";
 import { CommandButton, type CommandOutput } from "./command-button";
-import { useRuntimeHost } from "./runtime-host";
+import { DocumentIconRenderer } from "./document-icon";
+import { RuntimeHostProvider, useRuntimeHost } from "./runtime-host";
 import { OpenUIEnvironment } from "./openui-environment";
 import { FleetStatsCard } from "./fleet-stats";
 import { FileExplorerSkeleton } from "./prefab-skeleton";
@@ -62,10 +65,40 @@ const FleetStats = defineComponent({ name: "FleetStats", description: "Machine m
 }), component: ({ props }) => {
     const host = useRuntimeHost();
     const environment = useContext(OpenUIEnvironment)!;
-    return <FleetStatsCard {...props} host={host} mode={environment.mode} />;
+    return <FleetStatsCard {...props} host={host} mode={environment.mode} compact={environment.compact} icon={environment.icon} />;
 } });
 const Stack = defineComponent({ name: "Stack", description: "Vertical prefab layout", props: z.object({
     children: z.array(z.union([Text.ref, Input.ref, WebView.ref, CommandRun.ref, FileExplorer.ref, Git.ref, FleetStats.ref])),
 }), component: ({ props, renderNode }) => <div className="okf-openui-stack">{renderNode(props.children)}</div> });
 
 export const openuiLibrary = createLibrary({ root: "Stack", components: [Stack, Text, Input, WebView, CommandRun, FileExplorer, Git, FleetStats] });
+
+const compactLibrary = createLibrary({ root: "Stack", components: [Stack, FleetStats] });
+const EmptyPortal = () => null;
+const ignoreErrors = () => {};
+
+function hasCompactView(result: ParseResult | null): boolean {
+    const root = result?.root;
+    if (!root) return false;
+    return root.typeName !== "Stack" || (Array.isArray(root.props.children) && root.props.children.length > 0);
+}
+
+function CompactOpenUI({ source, icon, host }: { source: string; icon?: string; host: HostCapabilities }) {
+    const DocumentIcon = useContext(DocumentIconRenderer);
+    const [hasView, setHasView] = useState<boolean>();
+    return <>
+        {hasView !== false && <RuntimeHostProvider host={host}>
+            <OpenUIEnvironment value={{ WebPortal: EmptyPortal, mode: "card", interactive: false, compact: true, icon }}>
+                <Renderer library={compactLibrary} response={source} onParseResult={result => setHasView(hasCompactView(result))} onError={ignoreErrors}>
+                    <Renderer.Content className="okf-compact-content" hidden={!hasView} />
+                </Renderer>
+            </OpenUIEnvironment>
+        </RuntimeHostProvider>}
+        {hasView !== true && <DocumentIcon icon={icon} className="okf-document-icon" size={40} />}
+    </>;
+}
+
+export function openuiIconView(node: VaultNode, host: HostCapabilities): ReactNode {
+    if (node.prefab?.type !== "openui") return undefined;
+    return <CompactOpenUI key={node.prefab.source} source={node.prefab.source} icon={node.icon} host={host} />;
+}

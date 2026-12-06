@@ -1,8 +1,9 @@
-import { type ComponentType } from "react";
+import { type ComponentType, type ReactNode } from "react";
 import type { PrefabRenderMode, VaultGraphPort, VaultNode, WebViewProps } from "../../contracts/vault-graph";
 import { OpenUICard } from "./openui-card";
+import { openuiIconView } from "./openui-library";
 import { CardHeader } from "./card-header";
-import type { HostProps } from "../../contracts/host-capabilities";
+import type { HostCapabilities, HostProps } from "../../contracts/host-capabilities";
 import "./prefabs.scss";
 
 export type PrefabActions = Pick<VaultGraphPort, "openNode" | "openInTab">;
@@ -33,6 +34,10 @@ function DefaultVaultCard({ node, mode, actions, DocumentEditor, interactive = t
 
 export function canOpenPrefabView(node: VaultNode): boolean {
     return node.prefab?.type === "openui";
+}
+
+export function prefabIconView(node: VaultNode, host: HostCapabilities): ReactNode {
+    return canOpenPrefabView(node) ? openuiIconView(node, host) : undefined;
 }
 
 export function Prefab(props: PrefabProps) {

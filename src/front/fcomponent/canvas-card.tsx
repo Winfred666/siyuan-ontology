@@ -1,9 +1,9 @@
-import { useCallback, useContext, useState, type ComponentType } from "react";
+import { useCallback, useContext, useMemo, useState, type ComponentType } from "react";
 import { Handle, NodeResizer, Position, useReactFlow, type Node, type NodeProps, type OnResizeEnd } from "@xyflow/react";
 import type { VaultNode, VaultNodeGeometry, WebViewProps } from "../../contracts/vault-graph";
-import { canOpenPrefabView, type PrefabActions, type PrefabProps } from "./prefab-registry";
+import { canOpenPrefabView, prefabIconView, type PrefabActions, type PrefabProps } from "./prefab-registry";
 import { CardHeader } from "./card-header";
-import { CanvasBody } from "./canvas-body";
+import { CanvasBody, useNodeVisible } from "./canvas-body";
 import { FrameSummary } from "./frame-summary";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
 import { CARD_MIN } from "../fgeneral/flow";
@@ -37,6 +37,9 @@ export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEdi
     const documentCard = record.hasDocument !== false && !view;
     const detail = Math.max(0, Math.min(1, ((width ?? CARD_MIN.width) - (documentCard ? 160 : 120)) / 80,
         ((height ?? CARD_MIN.height) - (documentCard ? 100 : 60)) / 60));
+    const compact = detail < 1;
+    const visible = useNodeVisible(id);
+    const iconView = useMemo(() => compact && visible && !masked ? prefabIconView(record, host) : undefined, [compact, visible, masked, record, host]);
     const [resizing, setResizing] = useState(false);
     const startResize = useCallback(() => setResizing(true), []);
     const endResize = useCallback<OnResizeEnd>((_, geometry) => {
@@ -54,9 +57,9 @@ export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEdi
                 : <FrameSummary id={id} label={record.label} width={width ?? 320} />
             : <>
                 <div className="okf-card-glyph" hidden={detail === 1} style={{ opacity: 1 - detail }}>
-                    <CardHeader node={record} mode="card" actions={actions} compact view={view} homeFrame={homeFrame} />
+                    <CardHeader node={record} mode="card" actions={actions} compact view={view} homeFrame={homeFrame} iconView={iconView} />
                 </div>
-                <CanvasBody detail={detail} masked={masked} host={host} node={record} mode="card" actions={actions} homeFrame={homeFrame}
+                <CanvasBody detail={detail} masked={masked} visible={visible} host={host} node={record} mode="card" actions={actions} homeFrame={homeFrame}
                     WebPortal={WebPortal} DocumentEditor={DocumentEditor} interactive={!masked && selected && !dragging && !resizing} />
             </>}
     </div></DocumentLinkDrag>;

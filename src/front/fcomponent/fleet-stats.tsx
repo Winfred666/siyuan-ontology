@@ -1,9 +1,10 @@
 import { History, RefreshCw } from "lucide-react";
 import { IconButton } from "./icon-button";
-import { useCallback, useState } from "react";
+import { useCallback, useContext, useState } from "react";
 import type { PrefabRenderMode } from "../../contracts/vault-graph";
 import type { HostProps } from "../../contracts/host-capabilities";
 import { readFleet, type FleetPanel, type FleetTarget } from "./fleet-stats-model";
+import { DocumentIconRenderer } from "./document-icon";
 import { usePrefabRead } from "./use-prefab-read";
 
 function FleetSummary({ panels }: { panels: readonly FleetPanel[] }) {
@@ -40,11 +41,16 @@ function FleetMetric({ panel, history }: { panel: FleetPanel; history: boolean }
     </section>;
 }
 
-export function FleetStatsCard({ mode, host, runtime, machine }: HostProps & FleetTarget & { mode: PrefabRenderMode }) {
+export function FleetStatsCard({ mode, host, runtime, machine, compact, icon }: HostProps & FleetTarget & { mode: PrefabRenderMode; compact?: boolean; icon?: string }) {
+    const DocumentIcon = useContext(DocumentIconRenderer);
     const read = useCallback((_: string, signal: AbortSignal) => readFleet(host, { runtime, machine }, signal), [host, runtime, machine]);
     const { data, error, loading, refresh } = usePrefabRead(machine, read);
     const [history, setHistory] = useState(true);
-    return <section className={`okf-fleet-stats${mode === "card" ? " okf-fleet-compact" : ""}`} aria-label="Fleet statistics" aria-busy={loading}>
+    return <section className={`okf-fleet-stats${mode === "card" ? " okf-fleet-compact" : ""}${compact ? " okf-fleet-icon-view" : ""}`} aria-label="Fleet statistics" aria-busy={loading}>
+        {compact && <div className="okf-fleet-device">
+            <DocumentIcon icon={icon} size={12} className="okf-fleet-device-icon" />
+            <span className="okf-fleet-machine">{machine}</span>
+        </div>}
         {mode === "tab" && <div className="okf-prefab-toolbar">
             <IconButton label="Refresh fleet" disabled={loading} onClick={refresh}><RefreshCw aria-hidden="true" /></IconButton>
             <IconButton label="Show history" aria-pressed={history} onClick={() => setHistory(!history)}><History aria-hidden="true" /></IconButton>
