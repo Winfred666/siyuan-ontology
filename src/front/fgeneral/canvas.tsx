@@ -46,7 +46,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     const camera = useCanvasCamera(graph, visible);
     const { search } = useCanvasSearch();
     const highlighted = useMemo(() => nodes.map(node => ({ ...node, className: node.id === search.activeId ? "okf-canvas-match" : undefined })), [nodes, search.activeId]);
-    const display = useCanvasVisibility(highlighted, edges);
+    const display = useCanvasVisibility(highlighted, edges, visible);
     const [error, setError] = useState("");
     const canvasRef = useRef<HTMLDivElement>(null);
     const currentNodes = useRef(nodes);
@@ -166,7 +166,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
                     canvasRef.current?.focus({ preventScroll: true });
             }}>
             <CanvasSearch surfaceRef={canvasRef} nodes={nodes} visible={visible} select={selectSearchMatch} />
-            {camera.loaded && <ReactFlow nodes={display.nodes} edges={display.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+            {camera.loaded && <ReactFlow onlyRenderVisibleElements nodes={display.nodes} edges={display.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
                 proOptions={{ hideAttribution: true }} defaultViewport={camera.camera} minZoom={0.01} maxZoom={2} onMoveEnd={camera.onMoveEnd}
                 onNodeClick={(event, node) => {
                     if (!visible) return;

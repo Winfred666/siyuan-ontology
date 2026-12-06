@@ -38,7 +38,7 @@ function PreviewGraph({ initial, activeId, center, nodeTypes, viewport }: {
             })[0]} />)}
         </svg></ViewportPortal>
         <div className="okf-linked-overlay" data-linked-source={activeId}>
-            <ReactFlowProvider><ReactFlow nodes={nodes} nodeTypes={nodeTypes} onNodesChange={onNodesChange}
+            <ReactFlowProvider><ReactFlow onlyRenderVisibleElements nodes={nodes} nodeTypes={nodeTypes} onNodesChange={onNodesChange}
                 {...CANVAS_INTERACTION} viewport={viewport} minZoom={0.01} maxZoom={2} style={{ background: "transparent" }}
                 onMove={(_, next) => {
                     if (next.x !== viewport.x || next.y !== viewport.y || next.zoom !== viewport.zoom) void flow.setViewport(next);

@@ -12,7 +12,7 @@ export function frameContents(viewport: ViewportStore, bounds: Rect): boolean {
         bounds.width * viewport.transform[2] >= 320 && bounds.height * viewport.transform[2] >= 180;
 }
 
-export function maskCanvas(nodes: CanvasCardNode[], edges: Edge[], expanded: ReadonlySet<string>) {
+export function maskCanvas(nodes: CanvasCardNode[], edges: Edge[], expanded: ReadonlySet<string>, visible = true) {
     const byId = new Map(nodes.map(node => [node.id, node]));
     const masked = new Set<string>();
     for (const node of nodes) {
@@ -32,7 +32,7 @@ export function maskCanvas(nodes: CanvasCardNode[], edges: Edge[], expanded: Rea
             const background = node.type === "frame" && expanded.has(node.id);
             return {
                 ...node,
-                data: { ...node.data, masked: hidden, contentsVisible: !hidden && expanded.has(node.id) },
+                data: { ...node.data, masked: hidden || !visible, contentsVisible: !hidden && expanded.has(node.id) },
                 ...(background && { dragHandle: ".okf-card-header" }),
                 ...((hidden || background) && {
                     selected: false, draggable: hidden ? false : node.draggable, selectable: false, focusable: false,
