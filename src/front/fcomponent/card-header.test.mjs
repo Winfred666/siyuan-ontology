@@ -21,30 +21,30 @@ const { CardHeader: Header } = await import(frontendModule('./card-header.tsx'))
 const { DocumentIconRenderer } = await import(frontendModule('./document-icon.tsx'));
 const NativeDocumentIcon = ({icon, size, className}) => createElement('svg', { 'data-native-icon': icon ?? 'native-default', width: size, className });
 const CardHeader = props => createElement(DocumentIconRenderer, { value: NativeDocumentIcon }, createElement(Header, props));
-const actions = { openNode() {}, openInTab() {}, async copyNodeUri() {} };
+const actions = { openNode() {}, openInTab() {} };
 
-test('every compact card keeps its name while the shared neighbor header reuses Jump and copy', () => {
+test('every compact card keeps its name while the shared neighbor header reuses Jump without a copy button', () => {
   for (const homeFrame of [undefined, 'Home']) {
     const markup = renderToStaticMarkup(createElement(CardHeader, {
       node: { id: 'node', label: 'Always named' }, mode: 'card', actions, compact: true, homeFrame,
     }));
     assert.match(markup, /<strong[^>]*>Always named<\/strong>/);
     assert.ok(markup.includes(`aria-label="${homeFrame ? 'Jump' : 'Open original document'}"`));
-    assert.match(markup, /aria-label="Copy document link"/);
+    assert.doesNotMatch(markup, /Copy document link/);
     if (homeFrame) assert.match(markup, /Home frame: Home/);
   }
 });
 
 for (const mode of ['card', 'tab']) {
-  test(`${mode} plain document header exposes editor and standard link only`, () => {
+  test(`${mode} plain document header exposes only the editor action`, () => {
     const markup = renderToStaticMarkup(createElement(CardHeader, {
       node: { id: 'node', label: 'Hardware document', nodeType: 'hardware' }, mode, actions,
     }));
-    assert.equal((markup.match(/<button /g) ?? []).length, 2);
-    assert.equal((markup.match(/<svg /g) ?? []).length, 3);
+    assert.equal((markup.match(/<button /g) ?? []).length, 1);
+    assert.equal((markup.match(/<svg /g) ?? []).length, 2);
     assert.match(markup, /data-native-icon="native-default"/);
     assert.match(markup, /title="Open original document" aria-label="Open original document"/);
-    assert.match(markup, /title="Copy document link" aria-label="Copy document link"/);
+    assert.doesNotMatch(markup, /Copy document link/);
     assert.doesNotMatch(markup, /Open in tab|Fullscreen|okf-canvas-link/);
     assert.equal(markup.replace(/<[^>]*>/g, ''), 'Hardware document');
   });
@@ -54,7 +54,7 @@ test('canvas prefab header keeps Open in tab', () => {
   const markup = renderToStaticMarkup(createElement(CardHeader, {
     node: { id: 'view', label: 'Prefab', prefab: { type: 'openui', source: 'invalid source', blockId: 'block' } }, mode: 'card', actions,
   }));
-  assert.equal((markup.match(/<button /g) ?? []).length, 3);
+  assert.equal((markup.match(/<button /g) ?? []).length, 2);
   assert.match(markup, /title="Open in tab" aria-label="Open in tab"/);
 });
 

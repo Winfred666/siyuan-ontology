@@ -6,7 +6,7 @@ import {
 import type { VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
 import { CANVAS_INTERACTION, CELL, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
-import { listenForCanvasCopy } from "./canvas-copy";
+import { selectedDocumentIds } from "../fcomponent/document-link-drag";
 import { useCanvasVisibility } from "./use-canvas-visibility";
 import { CanvasControls } from "../fcomponent/canvas-controls";
 import { CanvasSearchProvider, useCanvasSearch } from "../fcomponent/canvas-search-text";
@@ -32,6 +32,7 @@ export interface CanvasProps extends HostProps {
     revealNode?: (id: string) => void;
     openDocumentMenu?: (id: string, position: { x: number; y: number }) => void;
     visible?: boolean;
+    onSelectionChange?: (ids: readonly string[]) => void;
     resolveNodeIdFromText?: ResolveNodeIdFromText;
 }
 
@@ -39,7 +40,7 @@ export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSearchProvider><CanvasSurface {...props} /></CanvasSearchProvider></ReactFlowProvider>;
 }
 
-function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus, revealNode, openDocumentMenu, visible = true, resolveNodeIdFromText }: CanvasProps) {
+function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus, revealNode, openDocumentMenu, visible = true, resolveNodeIdFromText, onSelectionChange }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const [activeNodeId, setActiveNodeId] = useState<string>();
@@ -88,13 +89,10 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
         resolveNodeIdFromText, followNode);
     }, [visible, resolveNodeIdFromText]);
 
-    const selectedNodeIds = useEffectEvent(() => display.nodes.filter(node => node.selected).map(node => node.data.record.id));
     useEffect(() => {
-        const surface = canvasRef.current;
-        if (!surface) return;
-        return listenForCanvasCopy(surface, () => visible, selectedNodeIds, ids => graph.copyNodeUri(ids),
-            error => setError(String(error instanceof Error ? error.message : error)));
-    }, [visible, graph]);
+        onSelectionChange?.(visible ? selectedDocumentIds(display.nodes) : []);
+        return () => onSelectionChange?.([]);
+    }, [visible, display.nodes, onSelectionChange]);
 
     const saveGeometry = useCallback((updates: VaultGeometry) => {
         const next = layoutCanvas(currentNodes.current, updates);

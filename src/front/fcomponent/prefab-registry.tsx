@@ -5,7 +5,7 @@ import { CardHeader } from "./card-header";
 import type { HostProps } from "../../contracts/host-capabilities";
 import "./prefabs.scss";
 
-export type PrefabActions = Pick<VaultGraphPort, "openNode" | "openInTab" | "copyNodeUri">;
+export type PrefabActions = Pick<VaultGraphPort, "openNode" | "openInTab">;
 
 export interface DocumentEditorProps {
     nodeId: string;

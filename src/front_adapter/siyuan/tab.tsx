@@ -16,6 +16,7 @@ import { revealDocument } from "./document-navigation";
 import { registerCanvasDock } from "./canvas-dock";
 import { createDocumentContextMenu } from "./document-context-menu";
 
+import { registerCanvasCopyCommand } from "./canvas-commands";
 import { createDocumentFocus } from "./document-focus";
 
 const TAB_TYPE = "okf_canvas";
@@ -25,6 +26,7 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
     let active = true;
     const roots = new Map<Element, { root: Root; observer: MutationObserver; resize: ResizeObserver }>();
     const menus = new WeakMap<Root, ReturnType<typeof createDocumentContextMenu>>();
+    const selections = new WeakMap<HTMLElement, readonly string[]>();
     const DocumentEditor = createDocumentEditor(plugin.app);
     const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
     const current = getAllModels().editor.find(model => model.parent === getActiveTab());
@@ -53,9 +55,17 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
             });
         };
         root.render(<DocumentIconRenderer value={NativeDocumentIcon}><DocumentLinkDrag value={dragNodeUris}><Canvas host={host} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
-            subscribeFocus={focus.subscribe} revealNode={revealNode} visible={visible} openDocumentMenu={openDocumentMenu}
+            onSelectionChange={ids => selections.set(container, ids)} subscribeFocus={focus.subscribe} revealNode={revealNode} visible={visible} openDocumentMenu={openDocumentMenu}
             resolveNodeIdFromText={resolveNodeIdFromText} /></DocumentLinkDrag></DocumentIconRenderer>);
     };
+    registerCanvasCopyCommand(plugin, () => {
+        const target = document.activeElement;
+        const container = target?.closest<HTMLElement>(".okf-canvas-tab");
+        if (!active || !container?.checkVisibility({ visibilityProperty: true }) || !container.clientWidth || !container.clientHeight ||
+            target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [data-canvas-editor]') ||
+            document.getSelection()?.isCollapsed === false) return [];
+        return selections.get(container) ?? [];
+    }, graph.copyNodeUri, reason => showMessage(reason instanceof Error ? reason.message : String(reason), 5000, "error"));
     const dock = registerCanvasDock(plugin, renderCanvas);
     const destroy = (element: Element) => {
         const mounted = roots.get(element);
