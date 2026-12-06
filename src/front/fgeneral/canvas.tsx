@@ -6,6 +6,7 @@ import {
 import type { VaultGeometry, VaultGraphPort, WebViewProps } from "../../contracts/vault-graph";
 import { CANVAS_INTERACTION, CELL, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
+import { listenForCanvasCopy } from "./canvas-copy";
 import { useCanvasVisibility } from "./use-canvas-visibility";
 import { CanvasControls } from "../fcomponent/canvas-controls";
 import { CanvasSearchProvider, useCanvasSearch } from "../fcomponent/canvas-search-text";
@@ -74,6 +75,16 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
             surface.checkVisibility({ visibilityProperty: true }) && !!surface.clientWidth && !!surface.clientHeight,
         resolveNodeIdFromText, id => focusNode(id, true));
     }, [visible, resolveNodeIdFromText]);
+
+    const selectedNodeId = useEffectEvent(() => display.nodes.find(node => node.selected && node.id === activeNodeId)?.id ??
+        display.nodes.find(node => node.selected)?.id);
+    useEffect(() => {
+        const surface = canvasRef.current;
+        if (!visible || !surface) return;
+        return listenForCanvasCopy(surface, () =>
+            surface.checkVisibility({ visibilityProperty: true }) && !!surface.clientWidth && !!surface.clientHeight,
+        selectedNodeId, id => graph.copyNodeUri(id), error => setError(String(error instanceof Error ? error.message : error)));
+    }, [visible, graph]);
 
     const saveGeometry = useCallback((updates: VaultGeometry) => {
         const next = layoutCanvas(currentNodes.current, updates);
