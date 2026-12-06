@@ -18,7 +18,7 @@ export function NativeDocumentIcon({ icon, size, className }: DocumentIconProps)
     const dynamic = value.startsWith("api/icon/getDynamicIcon");
     if (!dynamic && !network && (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(value) || value.startsWith("//"))) return null;
     if (dynamic || network || value.includes(".")) {
-        return <img className={className} style={style} aria-hidden="true" alt=""
+        return <img className={className} style={style} aria-hidden="true" alt="" draggable={false}
             src={dynamic ? decoded : network ? network.href : `/emojis/${value}`}
             referrerPolicy={network ? "no-referrer" : undefined} />;
     }

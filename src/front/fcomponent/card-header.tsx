@@ -17,15 +17,7 @@ export function CardHeader({ node, mode, actions, view = node.prefab?.type === "
     };
     const openLabel = homeFrame === undefined ? "Open original document" : "Jump";
     const heading = <>
-        <span className={hasDocument && dragDocumentLink ? "nodrag nopan" : undefined}
-            draggable={hasDocument && !!dragDocumentLink} title={hasDocument && dragDocumentLink ? "Drag document link" : undefined}
-            onDragStart={event => {
-                event.stopPropagation();
-                if (hasDocument && dragDocumentLink) dragDocumentLink([node.id], event.dataTransfer);
-                else event.preventDefault();
-            }}>
-            <DocumentIcon icon={node.icon} className="okf-document-icon" size={compact ? 40 : 18} />
-        </span>
+        <DocumentIcon icon={node.icon} className="okf-document-icon" size={compact ? 40 : 18} />
         <NodeSearchTitle id={node.id} label={node.label} compact={compact} />
     </>;
     return <header className={`okf-card-header${compact ? " okf-icon-card" : ""}`} title={homeFrame ? `${node.label}\nHome frame: ${homeFrame}` : compact ? node.label : undefined}>
@@ -34,6 +26,12 @@ export function CardHeader({ node, mode, actions, view = node.prefab?.type === "
             onClick={event => event.stopPropagation()}>
             {hasDocument && <button type="button" className="okf-card-icon"
                 title={openLabel} aria-label={openLabel}
+                draggable={!!dragDocumentLink}
+                onDragStart={event => {
+                    event.stopPropagation();
+                    if (dragDocumentLink) dragDocumentLink([node.id], event.dataTransfer);
+                    else event.preventDefault();
+                }}
                 onClick={openOriginal}>
                 <FileCode aria-hidden="true" />
             </button>}
