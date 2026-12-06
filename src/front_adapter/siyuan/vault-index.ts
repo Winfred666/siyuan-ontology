@@ -3,7 +3,7 @@ import { readNodeMetadata } from "./node-type";
 
 interface DocumentRow { id: string; content: string; box: string; path: string }
 interface ReferenceRow { source: string; target: string }
-interface PayloadRow { id: string; root_id: string; content: string; markdown: string }
+interface PayloadRow { id: string; root_id: string; content: string }
 
 async function firstPayload(blocks: PayloadRow[]): Promise<PayloadRow | undefined> {
     if (blocks.length < 2) return blocks[0];
@@ -35,7 +35,7 @@ async function query<T>(stmt: string): Promise<T[]> {
 export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: VaultEdge[]; geometry: VaultGeometry }> {
     const [documents, payloads, references, markdownLinks] = await Promise.all([
         query<DocumentRow>("SELECT id, content, box, path FROM blocks WHERE type = 'd' ORDER BY box, path LIMIT -1"),
-        query<PayloadRow>("SELECT id, root_id, content, markdown FROM blocks WHERE type = 'custom' AND substr(markdown, 1, 19) = ';;;ontology/openui' || char(10) LIMIT -1"),
+        query<PayloadRow>("SELECT id, root_id, content FROM blocks WHERE type = 'custom' AND substr(markdown, 1, 19) = ';;;ontology/openui' || char(10) LIMIT -1"),
         query<ReferenceRow>("SELECT DISTINCT root_id AS source, def_block_root_id AS target FROM refs LIMIT -1"),
         query<ReferenceRow>(`SELECT DISTINCT s.root_id AS source, b.root_id AS target FROM spans s
             JOIN blocks b ON b.id = substr(s.markdown, instr(s.markdown, '](siyuan://blocks/') + length('](siyuan://blocks/'), 22)

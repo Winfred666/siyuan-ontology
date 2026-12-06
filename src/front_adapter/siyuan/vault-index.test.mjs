@@ -64,7 +64,10 @@ test('index forwards native OpenUI blocks in document order without parsing sour
   for (const [id, type, source, prefix] of [['native', 'custom', 'root = Text("native")', ';;;ontology/openui'],
     ['invalid', 'custom', 'broken source', ';;;ontology/openui'],
     ['other', 'custom', 'root = Text("other")', ';;;other/openui'],
-    ['code', 'c', 'root = Text("code")', '```openui']]) {
+    ['code', 'c', 'root = Text("code")', '```openui'],
+    ['json', 'c', '{"type":"Text","text":"old"}', '```json'],
+    ['alias', 'custom', 'root = Text("alias")', ';;;openui'],
+    ['old', 'custom', '{"surfaceUpdate":{}}', ';;;ontology/a2ui']]) {
     insert.run(id, 'doc', type, source, 'box', '', prefix + '\n' + source + '\n;;;');
   }
   let first = 'native';
@@ -80,5 +83,7 @@ test('index forwards native OpenUI blocks in document order without parsing sour
   assert.deepEqual(node.prefab, { type: 'openui', source: 'root = Text("native")', blockId: 'native' });
   first = 'invalid';
   assert.deepEqual((await readVaultIndex()).nodes[0].prefab, { type: 'openui', source: 'broken source', blockId: 'invalid' });
+  db.exec("DELETE FROM blocks WHERE id IN ('native', 'invalid')");
+  assert.equal((await readVaultIndex()).nodes[0].prefab, undefined);
   assert.equal(db.prepare("SELECT content FROM blocks WHERE id = 'code'").get().content, 'root = Text("code")');
 });

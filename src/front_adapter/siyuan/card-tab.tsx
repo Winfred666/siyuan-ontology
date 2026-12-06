@@ -6,10 +6,9 @@ import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, showMessage, type Plugin, type Tab } from "siyuan";
 import type { HostCapabilities, HostProps } from "../../contracts/host-capabilities";
-import type { VaultGraphPort } from "../../contracts/vault-graph";
-import { CardTab } from "../../front/fgeneral/card-tab";
+import type { VaultGraphPort, VaultNode } from "../../contracts/vault-graph";
 import { WebPortal } from "./web-portal";
-import { canOpenPrefabView, type PrefabProps } from "../../front/fcomponent/prefab-registry";
+import { Prefab, canOpenPrefabView, type PrefabProps } from "../../front/fcomponent/prefab-registry";
 
 import { observeDocumentTab } from "./document-focus";
 
@@ -18,7 +17,7 @@ const TAB_TYPE = "okf_card";
 function NativeCardTab({ nodeId, graph, close, host, DocumentEditor }: HostProps & {
     nodeId: string; graph: VaultGraphPort; close: () => void; DocumentEditor: PrefabProps["DocumentEditor"];
 }) {
-    const [ready, setReady] = useState(false);
+    const [node, setNode] = useState<VaultNode>();
     useEffect(() => {
         let active = true;
         let request = 0;
@@ -28,14 +27,15 @@ function NativeCardTab({ nodeId, graph, close, host, DocumentEditor }: HostProps
                 const node = (await graph.readGraph()).nodes.find(node => node.id === nodeId);
                 if (!active || latest !== request) return;
                 if (!node || !canOpenPrefabView(node)) close();
-                else setReady(true);
+                else setNode(node);
             } catch { if (active && latest === request) close(); }
         };
         const unsubscribe = graph.subscribe(() => { void check(); });
         void check();
         return () => { active = false; unsubscribe(); };
     }, [nodeId, graph, close]);
-    return ready ? <CardTab nodeId={nodeId} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor} host={host} /> : null;
+    return node ? <div className="okf-card-view"><Prefab host={host} node={node} mode="tab" actions={graph}
+        WebPortal={WebPortal} DocumentEditor={DocumentEditor} interactive /></div> : null;
 }
 
 export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: HostCapabilities, DocumentEditor: PrefabProps["DocumentEditor"], activateDocument: (id: string) => void) {
