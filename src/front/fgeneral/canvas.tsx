@@ -80,10 +80,9 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
         display.nodes.find(node => node.selected)?.id);
     useEffect(() => {
         const surface = canvasRef.current;
-        if (!visible || !surface) return;
-        return listenForCanvasCopy(surface, () =>
-            surface.checkVisibility({ visibilityProperty: true }) && !!surface.clientWidth && !!surface.clientHeight,
-        selectedNodeId, id => graph.copyNodeUri(id), error => setError(String(error instanceof Error ? error.message : error)));
+        if (!surface) return;
+        return listenForCanvasCopy(surface, () => visible, selectedNodeId, id => graph.copyNodeUri(id),
+            error => setError(String(error instanceof Error ? error.message : error)));
     }, [visible, graph]);
 
     const saveGeometry = useCallback((updates: VaultGeometry) => {
