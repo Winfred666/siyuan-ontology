@@ -11,6 +11,10 @@
   --openui-radius-m: 4px;
   --openui-shadow-m: 0 2px 6px rgb(0 0 0 / 15%);
 }
+.okf-root .okf-openui-inline {
+  .okf-runtime-prefab { flex: none; height: min(480px, 60vh); overflow: auto; }
+  .file-explorer { min-height: 0; }
+}
 .okf-root .okf-runtime-prefab {
   display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
   font: var(--openui-text-label-default);
