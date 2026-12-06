@@ -98,13 +98,10 @@ function PersistentCard({ surfaces, ...props }: PrefabProps & { surfaces: A2UISu
     const state = useNodeState(props.node.id, props.host.getNodeState, props.host.setNodeState);
     const interactive = props.interactive ?? props.mode === "tab";
     return <>
-        <div className="okf-a2ui-state-actions nodrag nopan nowheel">
-            <button type="button" disabled={!interactive || state.resetting} onClick={() => { void state.reset(); }}>Reset</button>
-        </div>
         {state.error && <A2UIError error={state.error} />}
         {state.value === null
             ? state.error ? <button type="button" onClick={() => { void state.retry(); }}>Retry loading saved state</button>
-                : <div role="status">{state.resetting ? "Resetting saved state…" : "Loading saved state…"}</div>
+                : <div role="status">Loading saved state…</div>
             : surfaces.map(surface => <SurfaceView key={surface.id} {...props} surface={surface}
                 model={mergeNodeState(surface.data, state.value ?? {})} write={(path, value) => state.write(path, value, surface.data)} interactive={interactive} />)}
     </>;
@@ -118,7 +115,7 @@ export function A2UICard(props: PrefabProps) {
         catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
     }, [payload]);
     return <div className="okf-a2ui-card">
-        <CardHeader node={node} mode={mode} actions={actions} homeFrame={props.homeFrame} />
+        {mode !== "tab" && <CardHeader node={node} mode={mode} actions={actions} homeFrame={props.homeFrame} />}
         <div className="okf-a2ui-content">
             {result.error ? <A2UIError error={result.error} /> : result.surfaces &&
                 <PersistentCard key={`${node.id}:${JSON.stringify(payload)}`} {...props} surfaces={result.surfaces} />}

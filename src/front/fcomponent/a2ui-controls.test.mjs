@@ -59,6 +59,5 @@ test('server rendering waits for host state hydration instead of creating transi
       actions: {}, WebPortal: () => null });
     assert.match(markup, /Loading saved state/);
     assert.doesNotMatch(markup, /<form |value="text"/);
-    assert.match(markup, />Reset<\/button>/);
   }
 });

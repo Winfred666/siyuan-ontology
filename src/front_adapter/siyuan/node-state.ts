@@ -28,8 +28,8 @@ export function getNodeState(nodeId: string): Promise<Record<string, unknown> | 
         if (!raw) return null;
         let state: unknown;
         try { state = JSON.parse(raw); }
-        catch { throw new Error("Saved view state is not valid JSON. Reset the card to clear it."); }
-        if (!state || typeof state !== "object" || Array.isArray(state)) throw new Error("Saved view state must be an object. Reset the card to clear it.");
+        catch { throw new Error("Saved view state is not valid JSON."); }
+        if (!state || typeof state !== "object" || Array.isArray(state)) throw new Error("Saved view state must be an object.");
         return state as Record<string, unknown>;
     });
 }

@@ -48,15 +48,15 @@ for (const mode of ['card', 'tab']) {
     assert.doesNotMatch(markup, /Open in tab|Fullscreen|okf-canvas-link/);
     assert.equal(markup.replace(/<[^>]*>/g, ''), 'Hardware document');
   });
-  test(`${mode} prefab view keeps the shared expand action`, () => {
-    const markup = renderToStaticMarkup(createElement(CardHeader, {
-      node: { id: 'view', label: 'Prefab', prefab: { type: 'a2ui', payload: [] } }, mode, actions,
-    }));
-    assert.equal((markup.match(/<button /g) ?? []).length, 3);
-    const expanded = mode === 'card' ? 'Open in tab' : 'Fullscreen';
-    assert.ok(markup.includes(`title="${expanded}" aria-label="${expanded}"`));
-  });
 }
+
+test('canvas prefab header keeps Open in tab', () => {
+  const markup = renderToStaticMarkup(createElement(CardHeader, {
+    node: { id: 'view', label: 'Prefab', prefab: { type: 'a2ui', payload: [] } }, mode: 'card', actions,
+  }));
+  assert.equal((markup.match(/<button /g) ?? []).length, 3);
+  assert.match(markup, /title="Open in tab" aria-label="Open in tab"/);
+});
 
 test('view-only prefabs expose view expansion without document actions', () => {
   const markup = renderToStaticMarkup(createElement(CardHeader, {
@@ -116,14 +116,14 @@ test('WebView normal and compact faces use native icons unless a named or SvgPat
 });
 
 
-test('SCM and explorer use the original GitBranch and Folder on card, tab and compact faces', () => {
+test('SCM and explorer use the original GitBranch and Folder on normal and compact canvas faces', () => {
   for (const [component, icon] of [['Git', 'git-branch'], ['FileExplorer', 'folder']]) {
-    for (const mode of ['card', 'tab']) for (const compact of [false, true]) {
+    for (const compact of [false, true]) {
       const payload = [{ version: '1.0', createSurface: { surfaceId: component, catalogId: 'urn:okf:canvas:catalog:1',
         components: [{ id: 'root', component, runtime: 'mac', cwd: '/repo' }],
       } }];
       const markup = renderToStaticMarkup(createElement(CardHeader, {
-        node: { id: component, label: component, prefab: { type: 'a2ui', payload } }, mode, actions, compact,
+        node: { id: component, label: component, prefab: { type: 'a2ui', payload } }, mode: 'card', actions, compact,
       }));
       assert.ok(markup.includes('lucide-' + icon));
       assert.ok(markup.includes(`width="${compact ? 24 : 18}"`));

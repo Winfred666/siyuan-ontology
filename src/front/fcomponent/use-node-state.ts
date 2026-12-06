@@ -7,26 +7,23 @@ import { mergeNodeState, persistNodeState, restoreNodeState, type NodeModel } fr
 export function useNodeState(nodeId: string,
     loadState: (nodeId: string) => Promise<Record<string, unknown> | null>,
     saveState: (nodeId: string, state: Record<string, unknown> | null) => Promise<void>) {
-    const [view, setView] = useState<{ value: NodeModel | null; error: string; resetting: boolean }>({ value: null, error: "", resetting: false });
+    const [view, setView] = useState<{ value: NodeModel | null; error: string }>({ value: null, error: "" });
     const latest = useRef<NodeModel | null>(null);
     const active = useRef(false);
     const loadEpoch = useRef(0);
-    const saveEpoch = useRef(0);
     const failure = useCallback((error: unknown) => {
         if (active.current) setView(previous => ({ ...previous, error: error instanceof Error ? error.message : String(error) }));
     }, []);
-    const save = useMemo(() => debounce(async (value: NodeModel, generation: number) => {
-        if (generation === saveEpoch.current) await saveState(nodeId, persistNodeState(value));
-    }), [nodeId, saveState]);
+    const save = useMemo(() => debounce((value: NodeModel) => saveState(nodeId, persistNodeState(value))), [nodeId, saveState]);
     const flush = useCallback(() => { void save.flush().catch(failure); }, [save, failure]);
     const load = useCallback(async () => {
         const generation = ++loadEpoch.current;
-        setView({ value: null, error: "", resetting: false });
+        setView({ value: null, error: "" });
         try {
             const value = restoreNodeState(await loadState(nodeId));
             if (!active.current || generation !== loadEpoch.current) return;
             latest.current = value;
-            setView({ value, error: "", resetting: false });
+            setView({ value, error: "" });
         } catch (error) { if (generation === loadEpoch.current) failure(error); }
     }, [nodeId, loadState, failure]);
     useEffect(() => {
@@ -46,28 +43,9 @@ export function useNodeState(nodeId: string,
         const next = writeData(mergeNodeState(defaults, latest.current), path, value) as NodeModel;
         latest.current = next;
         setView(previous => ({ ...previous, value: next }));
-        const generation = saveEpoch.current;
-        void save(next, generation).then(() => {
-            if (active.current && generation === saveEpoch.current) setView(previous => ({ ...previous, error: "" }));
-        }, error => { if (generation === saveEpoch.current) failure(error); });
+        void save(next).then(() => {
+            if (active.current) setView(previous => ({ ...previous, error: "" }));
+        }, failure);
     };
-    const reset = async () => {
-        loadEpoch.current++;
-        saveEpoch.current++;
-        const previous = latest.current;
-        latest.current = null;
-        setView({ value: null, error: "", resetting: true });
-        try {
-            await save.flush().catch(() => {});
-            await saveState(nodeId, null);
-            if (!active.current) return;
-            latest.current = {};
-            setView({ value: {}, error: "", resetting: false });
-        } catch (error) {
-            if (!active.current) return;
-            latest.current = previous;
-            setView({ value: previous, error: error instanceof Error ? error.message : String(error), resetting: false });
-        }
-    };
-    return { ...view, write, reset, retry: load };
+    return { ...view, write, retry: load };
 }
