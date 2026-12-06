@@ -42,7 +42,7 @@ function NameInput({ node }: Pick<NodeRendererProps<ExplorerEntry>, 'node'>) {
   useLayoutEffect(() => {
     const input = field.current!;
     input.focus();
-    const extension = node.isInternal ? null : /(?:\.a2ui\.json|\.[^.]+)$/.exec(input.value);
+    const extension = node.isInternal ? null : /\.[^.]+$/.exec(input.value);
     input.setSelectionRange(0, extension?.index || input.value.length);
   }, [node.id, node.isInternal]);
   return <input ref={field} aria-label="Rename" defaultValue={node.data.name} onContextMenu={event => event.stopPropagation()}

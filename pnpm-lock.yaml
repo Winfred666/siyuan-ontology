@@ -38,6 +38,9 @@ importers:
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
+      '@openuidev/react-lang':
+        specifier: 1.2.1
+        version: 1.2.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
       '@uiw/react-codemirror':
         specifier: 4.25.12
         version: 4.25.12(@babel/runtime@8.1.5)(@codemirror/autocomplete@6.20.4)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.44.2)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -56,6 +59,9 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/livereload':
         specifier: ^0.9.5
@@ -231,14 +237,14 @@ packages:
     peerDependencies:
       react: '>=16.8.0'
 
-  '@dop251/types-goja_nodejs-buffer@0.0.0-20260918183711-b481721df8a2':
-    resolution: {integrity: sha512-RWaDBwsOPEtZhajOiOiMRIQYvQKZdtq9XrDhc49upOs3lIb5E9hj7AK90nUI9kI9qULQ4lDVvI94joTlDkH1Lg==}
+  '@dop251/types-goja_nodejs-buffer@0.0.0-20261204204235-85041cb04762':
+    resolution: {integrity: sha512-QNR1XDG4sQXUoQQWC7lDOHHHrxXjOrE/e8lPjzdFI7KuPKrQPvS1i/gOF1XiuVKv6qDJi9Mce77RO2AI27Ie0A==}
 
-  '@dop251/types-goja_nodejs-global@0.0.0-20260918183711-b481721df8a2':
-    resolution: {integrity: sha512-nE+7cM9ncPqboXC6jJ60AJJghVfIwN1iXT2E8lgzLJ2LM8b6BjteDU49jq03XAl+8IJG8AuID/pt3D7w5zcCjg==}
+  '@dop251/types-goja_nodejs-global@0.0.0-20261204204235-85041cb04762':
+    resolution: {integrity: sha512-RF5tgEmnp0BSt/CHyhS1rDMBjUYloEgJfHvQN7oqiI8CPh699rEwGTuJCSKcyIJC0ZExQ3HeZvv2a8rWNFHeog==}
 
-  '@dop251/types-goja_nodejs-url@0.0.0-20260918183711-b481721df8a2':
-    resolution: {integrity: sha512-o4k1jM2mA4lvmdPYYbDeslXQlfFb+ezk5T4HplpRW0lBTmABDIgBV/tbdXAhIkcEtL5jcQJ3Kgnw+N9E/WMFQw==}
+  '@dop251/types-goja_nodejs-url@0.0.0-20261204204235-85041cb04762':
+    resolution: {integrity: sha512-K6N48lDfHpzOoySJAUvOGyHCUoieDoJn5dWq199JBAwKu2sJqIXksJTNzrjXmVRXUhIxWwJ0GSsYqyrA1t2ONw==}
 
   '@epic-web/invariant@1.0.0':
     resolution: {integrity: sha512-lrTPqgvfFQtR/eY/qkIzp98OGdNJu0m5ji3q/nJI8v3SXkRKEnWiOxMmbvcSoAIzv/cGiuvRy57k4suKQSAdwA==}
@@ -374,6 +380,45 @@ packages:
   '@nodelib/fs.walk@1.2.8':
     resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
     engines: {node: '>= 8'}
+
+  '@openuidev/devtools@0.3.2':
+    resolution: {integrity: sha512-ToTW6bDbCrz5pmPmtZ7tXddTBcE5R4D+pRyuyuF1cT3T2XhbwYfwMWF+Fpq+Fl9USNwUxWkMSSeiajtNbRbkOQ==}
+    peerDependencies:
+      '@openuidev/observability': '>=0.0.4 <0.1.0'
+      '@openuidev/react-lang': '>=1.0.0 <2.0.0'
+      react: ^18.3.1 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@openuidev/react-lang':
+        optional: true
+
+  '@openuidev/lang-core@1.2.1':
+    resolution: {integrity: sha512-9rLIVYMBoGBUuF0NbehpFDwm5K6OLlERyhN5d2lH0HK+FZ/hIfEIlMhMlEoBkYtGDgY8TVVzOlB27amfgx7YlA==}
+    peerDependencies:
+      '@modelcontextprotocol/sdk': '>=1.0.0'
+      zod: ^3.25.0 || ^4.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/sdk':
+        optional: true
+
+  '@openuidev/observability@0.0.4':
+    resolution: {integrity: sha512-4fjIrWu3TqTlfDE/m7cG10CH1vV7wQk5GPwMOmXeF9vJtkg92dg4Bdk3AjKgud7H7Xypwwjgt52VcLGZCE2CJQ==}
+
+  '@openuidev/react-lang@1.2.1':
+    resolution: {integrity: sha512-AtOJZXRDSzd3Wn6wXQYaxOC+LnfYXUS+NZJXtkXOAR7BMjhiT7FlID4f0x1UehQb+V6D6REubAfexW1Mq22PLw==}
+    peerDependencies:
+      '@modelcontextprotocol/sdk': '>=1.0.0'
+      react: '*'
+      react-dom: '*'
+      react-native: '*'
+      zod: ^3.25.0 || ^4.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/sdk':
+        optional: true
+      react-dom:
+        optional: true
+      react-native:
+        optional: true
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
@@ -824,6 +869,10 @@ packages:
   chokidar@5.0.0:
     resolution: {integrity: sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw==}
     engines: {node: '>= 20.19.0'}
+
+  ci-info@4.5.0:
+    resolution: {integrity: sha512-d1uM8k5UZEyPza1n/MG3ko8nKupKN0KJpFsipgPcgaCCvV+IqIfJ+NzTjetlLM+UcXZx3+cLrNr76+eAO7G1Mw==}
+    engines: {node: '>=8'}
 
   classcat@5.0.5:
     resolution: {integrity: sha512-JhZUT7JFcQy/EzW605k/ktHtncoo9vnyW/2GspNYwFlN1C/WmjuV/xtS04e9SOkL2sTdw0VAZ2UGCcQ9lR6p6w==}
@@ -1424,6 +1473,11 @@ packages:
   locate-path@6.0.0:
     resolution: {integrity: sha512-iPZK6eYjbxRu3uB4/WZ3EsEIMJFMqAoopl3R+zuq0UjcAm/MO6KCweDgPfP3elTztoKP3KtnVHxTn2NHBSDVUw==}
     engines: {node: '>=10'}
+
+  lucide-react@0.575.0:
+    resolution: {integrity: sha512-VuXgKZrk0uiDlWjGGXmKV6MSk9Yy4l10qgVvzGn2AWBx1Ylt0iBexKOAoA6I7JO3m+M9oeovJd3yYENfkUbOeg==}
+    peerDependencies:
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
   lucide-react@1.87.0:
     resolution: {integrity: sha512-SknCZh7z3kMrElgPqccejETuS8GQwm69UoISu9XyeyXZIXdVUmrBukvbfAsy81JwrrojoiyZmnYRo/uzABIpFw==}
@@ -2227,15 +2281,15 @@ snapshots:
       react: 19.3.1
       tslib: 2.9.1
 
-  '@dop251/types-goja_nodejs-buffer@0.0.0-20260918183711-b481721df8a2':
+  '@dop251/types-goja_nodejs-buffer@0.0.0-20261204204235-85041cb04762':
     dependencies:
-      '@dop251/types-goja_nodejs-global': 0.0.0-20260918183711-b481721df8a2
+      '@dop251/types-goja_nodejs-global': 0.0.0-20261204204235-85041cb04762
 
-  '@dop251/types-goja_nodejs-global@0.0.0-20260918183711-b481721df8a2': {}
+  '@dop251/types-goja_nodejs-global@0.0.0-20261204204235-85041cb04762': {}
 
-  '@dop251/types-goja_nodejs-url@0.0.0-20260918183711-b481721df8a2':
+  '@dop251/types-goja_nodejs-url@0.0.0-20261204204235-85041cb04762':
     dependencies:
-      '@dop251/types-goja_nodejs-global': 0.0.0-20260918183711-b481721df8a2
+      '@dop251/types-goja_nodejs-global': 0.0.0-20261204204235-85041cb04762
 
   '@epic-web/invariant@1.0.0': {}
 
@@ -2385,6 +2439,32 @@ snapshots:
     dependencies:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.3
+
+  '@openuidev/devtools@0.3.2(@openuidev/observability@0.0.4)(@openuidev/react-lang@1.2.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@openuidev/observability': 0.0.4
+      lucide-react: 0.575.0(react@19.3.1)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    optionalDependencies:
+      '@openuidev/react-lang': 1.2.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
+
+  '@openuidev/lang-core@1.2.1(zod@4.6.7)':
+    dependencies:
+      ci-info: 4.5.0
+      zod: 4.6.7
+
+  '@openuidev/observability@0.0.4': {}
+
+  '@openuidev/react-lang@1.2.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)':
+    dependencies:
+      '@openuidev/devtools': 0.3.2(@openuidev/observability@0.0.4)(@openuidev/react-lang@1.2.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@openuidev/lang-core': 1.2.1(zod@4.6.7)
+      '@openuidev/observability': 0.0.4
+      react: 19.3.1
+      zod: 4.6.7
+    optionalDependencies:
+      react-dom: 19.3.1(react@19.3.1)
 
   '@oxc-project/types@0.160.0': {}
 
@@ -2823,6 +2903,8 @@ snapshots:
   chokidar@5.0.0:
     dependencies:
       readdirp: 5.1.1
+
+  ci-info@4.5.0: {}
 
   classcat@5.0.5: {}
 
@@ -3498,6 +3580,10 @@ snapshots:
     dependencies:
       p-locate: 5.0.0
 
+  lucide-react@0.575.0(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+
   lucide-react@1.87.0(@types/react@19.3.0)(react@19.3.1):
     dependencies:
       react: 19.3.1
@@ -3867,9 +3953,9 @@ snapshots:
 
   siyuan@1.2.9:
     dependencies:
-      '@dop251/types-goja_nodejs-buffer': 0.0.0-20260918183711-b481721df8a2
-      '@dop251/types-goja_nodejs-global': 0.0.0-20260918183711-b481721df8a2
-      '@dop251/types-goja_nodejs-url': 0.0.0-20260918183711-b481721df8a2
+      '@dop251/types-goja_nodejs-buffer': 0.0.0-20261204204235-85041cb04762
+      '@dop251/types-goja_nodejs-global': 0.0.0-20261204204235-85041cb04762
+      '@dop251/types-goja_nodejs-url': 0.0.0-20261204204235-85041cb04762
       zod: 4.6.7
 
   source-map-js@1.2.4: {}

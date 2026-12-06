@@ -1,7 +1,7 @@
 .okf-root {
     .react-flow__pane.selection, .react-flow__pane.selection::before { cursor: default; }
     .react-flow__node .okf-canvas-card { padding: 0; }
-    .okf-vault-card, .okf-a2ui-card { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; border-radius: inherit; }
+    .okf-vault-card, .okf-openui-card { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; border-radius: inherit; }
     .okf-card-header { box-sizing: border-box; display: flex; flex: 0 0 36px; align-items: center; gap: 8px; width: 100%; max-height: 100%; min-width: 0; padding: 4px 8px; overflow: hidden; font-size: 12px; }
     .okf-document-body { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
     .okf-card-content { width: 100%; height: 100%; }
@@ -33,19 +33,8 @@
     .okf-card-icon svg { display: block; width: 16px; height: 16px; fill: none; }
     .react-flow__controls-button .lucide { fill: none; }
     .okf-card-action-error { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .okf-a2ui-card > .okf-card-header { border-bottom: 1px solid var(--canvas-border); }
+    .okf-openui-card > .okf-card-header { border-bottom: 1px solid var(--canvas-border); }
     .okf-card-view { display: flex; flex: 1; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; color: var(--canvas-foreground); background: var(--canvas-background); }
-    .okf-a2ui-content { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
-    .okf-a2ui-surface { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 8px; }
-    .okf-a2ui-surface > .okf-a2ui-component > :is(.okf-a2ui-layout, .okf-a2ui-panel) { flex: 1; }
-    .okf-a2ui-layout, .okf-a2ui-panel, .okf-a2ui-item { display: flex; min-height: 0; min-width: 0; flex-direction: column; gap: 8px; }
-    .okf-a2ui-row { flex-direction: row; }
-    .okf-a2ui-panel { padding: 8px; border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); background: var(--canvas-surface); }
-    .okf-a2ui-webview { flex: 1; min-height: 0; min-width: 0; }
-    .okf-a2ui-command { min-width: 0; }
-    .okf-a2ui-command pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .okf-a2ui-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-    .okf-a2ui-caption { font-size: 11px; opacity: .7; }
     .okf-canvas-frame { box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); background: color-mix(in srgb, var(--canvas-surface) 35%, transparent); }
     .okf-canvas-frame > .okf-card-header { pointer-events: auto; }
     .react-flow__node.selected .okf-canvas-frame { outline: 2px solid var(--canvas-primary); }

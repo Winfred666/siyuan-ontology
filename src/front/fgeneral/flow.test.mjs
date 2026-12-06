@@ -7,8 +7,8 @@ const ports = { actions: { openNode() {}, openInTab() {} }, WebPortal() { return
 test('cards retain the resize minimum and frames derive their size from children without mutating saved geometry', () => {
   const graph = {
     nodes: [{ id: 'frame', label: 'Frame' }, { id: 'plain', label: 'Plain', parentId: 'frame' },
-      { id: 'a2ui', label: 'Dashboard.a2ui', prefab: { type: 'a2ui', payload: '' } }],
-    edges: [], geometry: Object.fromEntries(['frame', 'plain', 'a2ui'].map(id => [id, { x: 20, y: 40, width: 1, height: 1 }])),
+      { id: 'openui', label: 'Dashboard.openui', prefab: { type: 'openui', source: '', blockId: 'block' } }],
+    edges: [], geometry: Object.fromEntries(['frame', 'plain', 'openui'].map(id => [id, { x: 20, y: 40, width: 1, height: 1 }])),
   };
   const before = structuredClone(graph.geometry);
   const { nodes } = projectGraph(graph, ports);
@@ -25,12 +25,12 @@ test('cards retain the resize minimum and frames derive their size from children
   assert.deepEqual(Object.keys(nodeGeometry(nodes, new Set(['plain'])).plain).sort(), ['height', 'width', 'x', 'y']);
 });
 
-test('non-view leaves default to the minimum while saved geometry and A2UI defaults are unchanged', () => {
+test('non-view leaves default to the minimum while saved geometry and OpenUI defaults are unchanged', () => {
   assert.deepEqual(CARD_MIN, { width: 60, height: 60 });
   const geometry = { saved: { x: 30, y: 40, width: 500, height: 350 } };
   const { nodes } = projectGraph({ nodes: [{ id: 'saved', label: 'Saved' }, { id: 'plain', label: 'Plain' },
-    { id: 'a2ui', label: 'Dashboard.a2ui', prefab: { type: 'a2ui', payload: '' } }], edges: [], geometry }, ports);
-  for (const [id, width, height] of [['saved', 500, 350], ['plain', 60, 60], ['a2ui', 480, 320]]) {
+    { id: 'openui', label: 'Dashboard.openui', prefab: { type: 'openui', source: '', blockId: 'block' } }], edges: [], geometry }, ports);
+  for (const [id, width, height] of [['saved', 500, 350], ['plain', 60, 60], ['openui', 480, 320]]) {
     const node = nodes.find(node => node.id === id);
     assert.equal(node.width, width);
     assert.equal(node.height, height);

@@ -52,7 +52,7 @@ for (const mode of ['card', 'tab']) {
 
 test('canvas prefab header keeps Open in tab', () => {
   const markup = renderToStaticMarkup(createElement(CardHeader, {
-    node: { id: 'view', label: 'Prefab', prefab: { type: 'a2ui', payload: [] } }, mode: 'card', actions,
+    node: { id: 'view', label: 'Prefab', prefab: { type: 'openui', source: 'invalid source', blockId: 'block' } }, mode: 'card', actions,
   }));
   assert.equal((markup.match(/<button /g) ?? []).length, 3);
   assert.match(markup, /title="Open in tab" aria-label="Open in tab"/);
@@ -78,71 +78,11 @@ function frontendModule(path) {
   }));
 }
 
-test('generated A2UI and prefab models use the independent shared command action', async () => {
-  const { readCommandAction } = await import(frontendModule('./a2ui-command.tsx'));
-  const action = readCommandAction({ functionCall: { '@call': 'exec', catalogId: 'urn:okf:canvas:catalog:1', args: {
-    argv: ['cat'], runtime: { '@path': '/runtime' }, cwd: '/', stdin: { '@path': 'input' }, stream: true,
-  } } }, { runtime: 'configured-provider' }, { input: 'hello' });
-  assert.deepEqual(action, { argv: ['cat'], runtime: 'configured-provider', cwd: '/', stdin: 'hello', stream: true });
-  assert.throws(() => readCommandAction({ functionCall: { '@call': 'exec', args: { argv: ['cat'] } } }, {}, {}), /command catalog/);
-  const calls = [];
-  const host = {
-    async exec(action) { calls.push(action); return { stdout: '[]', stderr: '', exit_code: 0 }; },
-  };
-  const { git } = await import(frontendModule('./git-cms-model.ts'));
-  const { readFleet } = await import(frontendModule('./fleet-stats-model.ts'));
-  const target = { runtime: 'configured-provider', cwd: '/repo', machine: 'mac' };
-  await git(host, target, ['status']);
-  await readFleet(host, target, new AbortController().signal);
-  assert.deepEqual(calls, [
-    { runtime: 'configured-provider', cwd: '/repo', argv: ['git', '--literal-pathspecs', '-C', '/repo', 'status'] },
-    { runtime: 'configured-provider', argv: ['fleet-stats', 'status', 'mac', '-n', '24'] },
-  ]);
-});
-
-const svgPath = 'M12 2 22 20H2Z';
-test('WebView normal and compact faces use native icons unless a named or SvgPath override is set', () => {
-  for (const compact of [false, true]) for (const icon of [undefined, 'globe', 'book-open', { svgPath }]) {
-    const payload = [{ version: '1.0', createSurface: { surfaceId: 'web', catalogId: 'urn:okf:canvas:catalog:1',
-      components: [{ id: 'root', component: 'WebView', url: 'https://example.org', ...(icon === undefined ? {} : { icon }) }],
-    } }];
-    const markup = renderToStaticMarkup(createElement(CardHeader, {
-      node: { id: 'web', label: 'WebView', prefab: { type: 'a2ui', payload } }, mode: 'card', actions, compact,
-    }));
-    if (typeof icon === 'object') assert.ok(markup.includes(`viewBox="0 0 24 24" width="${compact ? 40 : 18}"`) && markup.includes(`<path d="${svgPath}"`));
-    else if (icon) assert.match(markup, new RegExp(`data-icon="${icon}" width="${compact ? 40 : 18}"`));
-    else assert.match(markup, /data-native-icon="native-default"/);
-  }
-});
-
-
-test('SCM and explorer use the original GitBranch and Folder on normal and compact canvas faces', () => {
-  for (const [component, icon] of [['Git', 'git-branch'], ['FileExplorer', 'folder']]) {
-    for (const compact of [false, true]) {
-      const payload = [{ version: '1.0', createSurface: { surfaceId: component, catalogId: 'urn:okf:canvas:catalog:1',
-        components: [{ id: 'root', component, runtime: 'mac', cwd: '/repo' }],
-      } }];
-      const markup = renderToStaticMarkup(createElement(CardHeader, {
-        node: { id: component, label: component, prefab: { type: 'a2ui', payload } }, mode: 'card', actions, compact,
-      }));
-      assert.ok(markup.includes('lucide-' + icon));
-      assert.ok(markup.includes(`width="${compact ? 24 : 18}"`));
-      assert.doesNotMatch(markup, /data-node-type/);
-    }
-  }
-});
-
-
-test('invalid runtime-prefab locations remain visible A2UI errors', async () => {
-  const { RuntimePrefab } = await import(frontendModule('./runtime-prefab.tsx'));
-  for (const component of [
-    { id: 'root', component: 'FileExplorer', cwd: '/repo' },
-    { id: 'root', component: 'FileExplorer', runtime: 'mac', cwd: '/repo', path: null },
-    { id: 'root', component: 'Git', checkouts: null },
-  ]) {
-    const markup = renderToStaticMarkup(createElement(RuntimePrefab, {
-      component, model: {}, data: {}, scopePath: '', write() {}, host: {}, interactive: true,
-    }));
-    assert.match(markup, /role="alert"/);
-  }
+test('headers use native metadata without interpreting source', () => {
+  const markup = renderToStaticMarkup(createElement(CardHeader, {
+    node: { id: 'view', label: 'Native title', icon: '1f680', prefab: { type: 'openui', source: 'not UI syntax', blockId: 'block' } },
+    mode: 'card', actions,
+  }));
+  assert.match(markup, /data-native-icon="1f680"/);
+  assert.match(markup, /Native title/);
 });

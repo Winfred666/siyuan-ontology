@@ -1,51 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { A2UIValue } from "../../contracts/a2ui";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { debounce } from "../fgeneral/debounce";
-import { writeData } from "./a2ui-model";
-import { mergeNodeState, persistNodeState, restoreNodeState, type NodeModel } from "./a2ui-state-model";
+import type { HostCapabilities } from "../../contracts/host-capabilities";
 
-export function useNodeState(nodeId: string,
-    loadState: (nodeId: string) => Promise<Record<string, unknown> | null>,
-    saveState: (nodeId: string, state: Record<string, unknown> | null) => Promise<void>) {
-    const [view, setView] = useState<{ value: NodeModel | null; error: string }>({ value: null, error: "" });
-    const latest = useRef<NodeModel | null>(null);
-    const active = useRef(false);
-    const loadEpoch = useRef(0);
-    const failure = useCallback((error: unknown) => {
-        if (active.current) setView(previous => ({ ...previous, error: error instanceof Error ? error.message : String(error) }));
-    }, []);
-    const save = useMemo(() => debounce((value: NodeModel) => saveState(nodeId, persistNodeState(value))), [nodeId, saveState]);
-    const flush = useCallback(() => { void save.flush().catch(failure); }, [save, failure]);
-    const load = useCallback(async () => {
-        const generation = ++loadEpoch.current;
-        setView({ value: null, error: "" });
-        try {
-            const value = restoreNodeState(await loadState(nodeId));
-            if (!active.current || generation !== loadEpoch.current) return;
-            latest.current = value;
-            setView({ value, error: "" });
-        } catch (error) { if (generation === loadEpoch.current) failure(error); }
-    }, [nodeId, loadState, failure]);
+export function useNodeState(nodeId: string, host: HostCapabilities) {
+    const [initial, setInitial] = useState<Record<string, unknown>>();
+    const [error, setError] = useState("");
+    const save = useMemo(() => debounce((snapshot: Record<string, unknown>) => host.setNodeState(nodeId, snapshot)), [nodeId, host]);
     useEffect(() => {
-        active.current = true;
-        void load();
-        const pageHide = () => flush();
-        addEventListener("pagehide", pageHide);
-        return () => {
-            flush();
-            active.current = false;
-            loadEpoch.current++;
-            removeEventListener("pagehide", pageHide);
-        };
-    }, [load, flush]);
-    const write = (path: string, value: A2UIValue, defaults: A2UIValue) => {
-        if (latest.current === null) return;
-        const next = writeData(mergeNodeState(defaults, latest.current), path, value) as NodeModel;
-        latest.current = next;
-        setView(previous => ({ ...previous, value: next }));
-        void save(next).then(() => {
-            if (active.current) setView(previous => ({ ...previous, error: "" }));
-        }, failure);
-    };
-    return { ...view, write, retry: load };
+        let active = true;
+        void host.getNodeState(nodeId).then(value => { if (active) setInitial(value ?? {}); },
+            reason => { if (active) setError(String(reason)); });
+        const flush = () => { void save.flush().catch(reason => { if (active) setError(String(reason)); }); };
+        addEventListener("pagehide", flush);
+        return () => { flush(); active = false; removeEventListener("pagehide", flush); };
+    }, [nodeId, host, save]);
+    const update = useCallback((snapshot: Record<string, unknown>) => {
+        void save(snapshot).then(() => setError(""), reason => setError(String(reason)));
+    }, [save]);
+    return { initial, update, error };
 }

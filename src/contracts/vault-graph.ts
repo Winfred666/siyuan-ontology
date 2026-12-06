@@ -1,5 +1,3 @@
-import type { A2UIPrefabDescriptor } from "./a2ui";
-
 export type BuiltinPrefabMetadata = {
     id: "document";
     label: string;
@@ -19,7 +17,7 @@ export interface VaultNode {
     nodeType?: string;
     hasDocument?: boolean;
     parentId?: string;
-    prefab?: A2UIPrefabDescriptor;
+    prefab?: { type: "openui"; source: string; blockId: string };
 }
 
 export interface VaultEdge {

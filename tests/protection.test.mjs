@@ -30,7 +30,7 @@ test('semantic consumers cannot import the nested SiYuan adapters', async () => 
   assert.ok(messages.some(message => message.ruleId === 'no-restricted-imports'));
 });
 
-const lintContract = code => lint(code, 'src/contracts/a2ui.ts');
+const lintContract = code => lint(code, 'src/contracts/vault-graph.ts');
 
 test('contracts reject all comments and inline disables, but allow type-only declarations and imports', async () => {
   assert.deepEqual(await lintContract('import type { HostCapabilities } from "./host-capabilities";\nexport type Host = HostCapabilities;\nexport interface Request { id: string; }'), []);

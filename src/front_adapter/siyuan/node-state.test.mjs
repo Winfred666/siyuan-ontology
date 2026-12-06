@@ -20,7 +20,7 @@ test('node state uses native attributes, preserving unrelated attributes', async
   assert.deepEqual(await getNodeState(nodeId), { input: 'saved', result: { stdout: 'output', exit_code: 0 } });
   assert.equal(attrs['custom-ontology-type'], 'hardware');
   assert.equal(calls[0].url, '/api/attr/getBlockAttrs');
-  assert.deepEqual(calls[1], { url: '/api/attr/setBlockAttrs', id: nodeId, attrs: { 'custom-ontology-a2ui-state': '{"input":"saved","result":{"stdout":"output","exit_code":0}}' }, keepalive: true });
+  assert.deepEqual(calls[1], { url: '/api/attr/setBlockAttrs', id: nodeId, attrs: { 'custom-ontology-state': '{"input":"saved","result":{"stdout":"output","exit_code":0}}' }, keepalive: true });
 });
 
 test('reopening waits for a pending native save', async t => {
@@ -32,8 +32,8 @@ test('reopening waits for a pending native save', async t => {
   globalThis.fetch = async (url, options) => {
     calls.push(url);
     const body = JSON.parse(options.body);
-    if (url.endsWith('/setBlockAttrs')) { await gate; saved = body.attrs['custom-ontology-a2ui-state']; }
-    return Response.json({ code: 0, data: { 'custom-ontology-a2ui-state': saved } });
+    if (url.endsWith('/setBlockAttrs')) { await gate; saved = body.attrs['custom-ontology-state']; }
+    return Response.json({ code: 0, data: { 'custom-ontology-state': saved } });
   };
   t.after(() => { globalThis.fetch = original; });
   const saving = setNodeState(nodeId, { input: 'last edit' });
@@ -49,7 +49,7 @@ test('invalid native state and API failures are explicit errors, never silent em
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
   for (const raw of ['{broken', '[]', 'null', '"text"']) {
-    globalThis.fetch = async () => Response.json({ code: 0, data: { 'custom-ontology-a2ui-state': raw } });
+    globalThis.fetch = async () => Response.json({ code: 0, data: { 'custom-ontology-state': raw } });
     await assert.rejects(getNodeState(nodeId), /Saved view state/);
   }
   globalThis.fetch = async () => Response.json({ code: -1, msg: 'native write failed' });

@@ -1,6 +1,6 @@
 import { type ComponentType } from "react";
 import type { PrefabRenderMode, VaultGraphPort, VaultNode, WebViewProps } from "../../contracts/vault-graph";
-import { A2UICard } from "./a2ui-card";
+import { OpenUICard } from "./openui-card";
 import { CardHeader } from "./card-header";
 import type { HostProps } from "../../contracts/host-capabilities";
 import "./prefabs.scss";
@@ -32,10 +32,10 @@ function DefaultVaultCard({ node, mode, actions, DocumentEditor, interactive = t
 }
 
 export function canOpenPrefabView(node: VaultNode): boolean {
-    return node.prefab?.type === "a2ui";
+    return node.prefab?.type === "openui";
 }
 
 export function Prefab(props: PrefabProps) {
-    const Component = canOpenPrefabView(props.node) ? A2UICard : DefaultVaultCard;
+    const Component = canOpenPrefabView(props.node) ? OpenUICard : DefaultVaultCard;
     return <Component key={`${props.node.id}:${props.node.prefab?.type ?? "document"}`} {...props} />;
 }

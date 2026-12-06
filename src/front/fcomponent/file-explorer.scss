@@ -1,5 +1,5 @@
 .okf-root {
-.file-explorer { container: explorer / inline-size; display: flex; flex: 1; width: 100%; min-width: 0; min-height: 0; }
+.file-explorer { container: explorer / inline-size; display: flex; flex: 1; width: 100%; min-width: 0; min-height: 240px; }
 .file-explorer[hidden] { display: none; }
 .file-explorer-panes { flex: 1; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
 .file-explorer-tree { min-width: 0; min-height: 0; overflow: hidden; }
