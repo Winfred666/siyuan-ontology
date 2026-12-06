@@ -3,12 +3,14 @@ import type { PrefabProps } from "./prefab-registry";
 import { Folder, GitBranch, FileCode, Link, SquareArrowOutUpRight } from "lucide-react";
 import { NodeSearchTitle } from "./canvas-search-text";
 import { DocumentIconRenderer } from "./document-icon";
+import { DocumentLinkDrag } from "./document-link-drag";
 import { renderA2UIIcon } from "./a2ui-icon";
 import { readA2UISurfaces, resolveData } from "./a2ui-model";
 import catalog from "./a2ui-catalog.json";
 
 export function CardHeader({ node, mode, actions, view = node.prefab?.type === "a2ui", compact = false, homeFrame }: Pick<PrefabProps, "node" | "mode" | "actions"> & { view?: boolean; compact?: boolean; homeFrame?: string }) {
     const DocumentIcon = useContext(DocumentIconRenderer);
+    const dragDocumentLink = useContext(DocumentLinkDrag);
     const payload = node.prefab?.type === "a2ui" ? node.prefab.payload : undefined;
     const icon = useMemo(() => {
         if (payload === undefined) return;
@@ -52,6 +54,11 @@ export function CardHeader({ node, mode, actions, view = node.prefab?.type === "
                 <FileCode aria-hidden="true" />
             </button>
             <button type="button" className="okf-card-icon" title={error || "Copy document link"} aria-label="Copy document link"
+                draggable={!!dragDocumentLink} onDragStart={event => {
+                    event.stopPropagation();
+                    if (dragDocumentLink) dragDocumentLink([node.id], event.dataTransfer);
+                    else event.preventDefault();
+                }}
                 onClick={() => {
                     void actions.copyNodeUri(node.id).then(() => setError(""), reason =>
                         setError(reason instanceof Error ? reason.message : String(reason)));

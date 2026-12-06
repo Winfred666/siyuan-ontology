@@ -1,10 +1,11 @@
 import { openInputDialog, type IEventBusMap, type Plugin } from "siyuan";
 import { readNodeMetadata, writeNodeType } from "./node-type";
+import { nodeUris } from "./document-drag";
 
 const BLOCK_ID = /^\d{14}-[a-z0-9]{7}$/i;
 
 export async function copyNodeUri(id: string): Promise<void> {
-    await navigator.clipboard.writeText(`siyuan://blocks/${id}`);
+    await navigator.clipboard.writeText(nodeUris([id]).join("\n"));
 }
 
 export function registerDocumentMenu(plugin: Pick<Plugin, "eventBus">, reportError: () => void) {
@@ -36,7 +37,7 @@ export function registerDocumentMenu(plugin: Pick<Plugin, "eventBus">, reportErr
             icon: "iconLink", label: "Copy Node URI",
             click: async () => {
                 if (!active) return;
-                try { await navigator.clipboard.writeText(ids.map(id => `siyuan://blocks/${id}`).join("\n")); }
+                try { await navigator.clipboard.writeText(nodeUris(ids).join("\n")); }
                 catch { if (active) reportError(); }
             },
         });

@@ -1,0 +1,13 @@
+import { createContext } from "react";
+import type { VaultNode } from "../../contracts/vault-graph";
+
+export const DocumentLinkDrag = createContext<((ids: readonly string[], transfer: DataTransfer) => void) | undefined>(undefined);
+
+export function documentDragIds(nodes: readonly {
+    selected?: boolean; hidden?: boolean;
+    data: { record: Pick<VaultNode, "id" | "hasDocument">; masked?: boolean };
+}[], sourceId: string): string[] {
+    const selected = nodes.filter(node => node.selected && !node.hidden && !node.data.masked && node.data.record.hasDocument !== false);
+    return selected.some(node => node.data.record.id === sourceId)
+        ? [...new Set(selected.map(node => node.data.record.id))] : [sourceId];
+}

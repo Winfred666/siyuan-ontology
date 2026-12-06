@@ -1,6 +1,7 @@
 import { Plugin, showMessage } from "siyuan";
 import { registerCanvasTab } from "./tab";
 import { registerDocumentMenu } from "./documents";
+import { registerDocumentDrag } from "./document-drag";
 import { createDebounceSettings } from "./debounce-settings";
 import { createNativeSettings } from "./settings";
 import { createHostCapabilities } from "./host-capabilities";
@@ -8,6 +9,7 @@ import { createHostCapabilities } from "./host-capabilities";
 export default class OntologyCanvasPlugin extends Plugin {
     private canvas?: ReturnType<typeof registerCanvasTab>;
     private disposeMenu?: () => void;
+    private disposeDrag?: () => void;
 
     onload() {
         const error = (message: string) => showMessage(message, 5000, "error");
@@ -17,9 +19,12 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.setting = createNativeSettings(debounceSettings);
         this.canvas = registerCanvasTab(this, host);
         this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));
+        this.disposeDrag = registerDocumentDrag();
     }
 
     onunload() {
+        this.disposeDrag?.();
+        this.disposeDrag = undefined;
         this.disposeMenu?.();
         this.disposeMenu = undefined;
         this.canvas?.dispose();
