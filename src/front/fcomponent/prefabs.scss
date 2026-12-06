@@ -41,7 +41,7 @@
     .okf-a2ui-layout, .okf-a2ui-panel, .okf-a2ui-item { display: flex; min-height: 0; min-width: 0; flex-direction: column; gap: 8px; }
     .okf-a2ui-row { flex-direction: row; }
     .okf-a2ui-panel { padding: 8px; border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); background: var(--canvas-surface); }
-    .okf-a2ui-webview { flex: 1; min-height: 100px; min-width: 0; }
+    .okf-a2ui-webview { flex: 1; min-height: 0; min-width: 0; }
     .okf-a2ui-command { min-width: 0; }
     .okf-a2ui-command pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
     .okf-a2ui-text { white-space: pre-wrap; overflow-wrap: anywhere; }
