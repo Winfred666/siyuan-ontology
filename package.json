@@ -74,10 +74,5 @@
     "react-arborist": "5.0.0",
     "react-dom": "19.3.1",
     "zod": "^4.6.7"
-  },
-  "pnpm": {
-    "ignoredBuiltDependencies": [
-      "@openuidev/lang-core"
-    ]
   }
 }
