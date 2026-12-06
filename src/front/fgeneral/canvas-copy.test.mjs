@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canCopyCanvasNode, listenForCanvasCopy } from "./canvas-copy.ts";
+import { canCopyCanvasNodes, listenForCanvasCopy } from "./canvas-copy.ts";
 
 function fixture(copy = () => Promise.resolve()) {
     const surface = new EventTarget();
     surface.ownerDocument = { getSelection: () => ({ isCollapsed: true }) };
     const copied = [], errors = [];
-    let id = "opaque:node/one";
-    const dispose = listenForCanvasCopy(surface, () => true, () => id, nodeId => {
-        copied.push(nodeId);
-        return copy(nodeId);
+    let ids = ["opaque:node/one"];
+    const dispose = listenForCanvasCopy(surface, () => true, () => ids, nodeIds => {
+        copied.push(nodeIds);
+        return copy(nodeIds);
     }, error => errors.push(error));
     const dispatch = (prevented = false) => {
         const event = new Event("copy", { cancelable: true });
@@ -18,30 +18,30 @@ function fixture(copy = () => Promise.resolve()) {
         surface.dispatchEvent(event);
         return event;
     };
-    return { copied, errors, dispatch, dispose, select: value => { id = value; } };
+    return { copied, errors, dispatch, dispose, select: value => { ids = value; } };
 }
 
-test("copy eligibility requires an active canvas, noneditable target, collapsed text selection and selected node", () => {
-    assert.equal(canCopyCanvasNode(true, false, true, "opaque:selected"), true);
-    for (const args of [[false, false, true, "id"], [true, true, true, "id"],
-        [true, false, false, "id"], [true, false, true, undefined], [true, false, true, ""]]) {
-        assert.equal(canCopyCanvasNode(...args), false);
+test("copy eligibility requires an active canvas, noneditable target, collapsed text selection and selected nodes", () => {
+    assert.equal(canCopyCanvasNodes(true, false, true, ["opaque:selected"]), true);
+    for (const args of [[false, false, true, ["id"]], [true, true, true, ["id"]],
+        [true, false, false, ["id"]], [true, false, true, []]]) {
+        assert.equal(canCopyCanvasNodes(...args), false);
     }
 });
 
-test("native copy uses the current node; handled events, empty selection and disposal stay untouched", async () => {
+test("native copy preserves the complete current selection; handled events, empty selection and disposal stay untouched", async () => {
     const canvas = fixture();
     assert.equal(canvas.dispatch().defaultPrevented, true);
-    canvas.select("opaque:node/two");
+    canvas.select(["opaque:node/two", "opaque:node/three"]);
     assert.equal(canvas.dispatch().defaultPrevented, true);
     canvas.dispatch(true);
-    canvas.select(undefined);
+    canvas.select([]);
     assert.equal(canvas.dispatch().defaultPrevented, false);
-    canvas.select("opaque:node/three");
+    canvas.select(["opaque:node/four"]);
     canvas.dispose();
     assert.equal(canvas.dispatch().defaultPrevented, false);
     await Promise.resolve();
-    assert.deepEqual(canvas.copied, ["opaque:node/one", "opaque:node/two"]);
+    assert.deepEqual(canvas.copied, [["opaque:node/one"], ["opaque:node/two", "opaque:node/three"]]);
 });
 
 test("synchronous and asynchronous adapter failures reach existing error feedback", async () => {

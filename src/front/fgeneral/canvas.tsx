@@ -76,12 +76,11 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
         resolveNodeIdFromText, id => focusNode(id, true));
     }, [visible, resolveNodeIdFromText]);
 
-    const selectedNodeId = useEffectEvent(() => display.nodes.find(node => node.selected && node.id === activeNodeId)?.id ??
-        display.nodes.find(node => node.selected)?.id);
+    const selectedNodeIds = useEffectEvent(() => display.nodes.filter(node => node.selected).map(node => node.data.record.id));
     useEffect(() => {
         const surface = canvasRef.current;
         if (!surface) return;
-        return listenForCanvasCopy(surface, () => visible, selectedNodeId, id => graph.copyNodeUri(id),
+        return listenForCanvasCopy(surface, () => visible, selectedNodeIds, ids => graph.copyNodeUri(ids),
             error => setError(String(error instanceof Error ? error.message : error)));
     }, [visible, graph]);
 

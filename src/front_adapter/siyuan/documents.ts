@@ -4,8 +4,8 @@ import { nodeUris } from "./document-drag";
 
 const BLOCK_ID = /^\d{14}-[a-z0-9]{7}$/i;
 
-export async function copyNodeUri(id: string): Promise<void> {
-    await navigator.clipboard.writeText(nodeUris([id]).join("\n"));
+export async function copyNodeUri(ids: string | readonly string[]): Promise<void> {
+    await navigator.clipboard.writeText(nodeUris(typeof ids === "string" ? [ids] : ids).join("\n"));
 }
 
 export function registerDocumentMenu(plugin: Pick<Plugin, "eventBus">, reportError: () => void) {

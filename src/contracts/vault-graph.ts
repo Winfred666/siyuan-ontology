@@ -56,5 +56,5 @@ export interface VaultGraphPort {
     subscribe(listener: () => void): () => void;
     openNode(id: string): void;
     openInTab(id: string): void;
-    copyNodeUri(id: string): Promise<void>;
+    copyNodeUri(ids: string | readonly string[]): Promise<void>;
 }
