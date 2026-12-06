@@ -20,7 +20,7 @@ test("custom-ontology-type reads and writes only native attributes", async t => 
         calls.push([route, JSON.parse(options.body)]);
         return new Response(JSON.stringify({ code: 0, data: { "custom-ontology-type": "project" } }));
     };
-    assert.deepEqual(await readNodeMetadata("20261203042339-qq2264v"), { nodeType: "project", icon: undefined });
+    assert.deepEqual(await readNodeMetadata("20261203042339-qq2264v"), { nodeType: "project", icon: undefined, geometry: undefined });
     await writeNodeType("20261203042339-qq2264v", " person ");
     await writeNodeType("20261203042339-qq2264v", "");
     assert.deepEqual(calls, [

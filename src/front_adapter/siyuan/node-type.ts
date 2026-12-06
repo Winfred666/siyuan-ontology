@@ -1,4 +1,6 @@
-async function attributes<T>(route: "getBlockAttrs" | "setBlockAttrs", body: object): Promise<T> {
+import type { VaultNodeGeometry } from "../../contracts/vault-graph";
+
+export async function attributes<T>(route: "getBlockAttrs" | "setBlockAttrs", body: object): Promise<T> {
     const response = await fetch(`/api/attr/${route}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
@@ -8,9 +10,17 @@ async function attributes<T>(route: "getBlockAttrs" | "setBlockAttrs", body: obj
     return result.data;
 }
 
+export function validGeometry(value: VaultNodeGeometry | undefined): value is VaultNodeGeometry {
+    return !!value && [value.x, value.y, value.width, value.height].every(Number.isFinite) && value.width > 0 && value.height > 0;
+}
+
 export async function readNodeMetadata(id: string) {
     const attrs = await attributes<Record<string, string>>("getBlockAttrs", { id });
-    return { nodeType: attrs["custom-ontology-type"] || undefined, icon: attrs.icon };
+    const parts = attrs["custom-canvas"]?.split(",");
+    const [x, y, width, height] = parts?.map(Number) ?? [];
+    const geometry = { x, y, width, height };
+    return { nodeType: attrs["custom-ontology-type"] || undefined, icon: attrs.icon,
+        geometry: parts?.length === 4 && parts.every(part => part.trim()) && validGeometry(geometry) ? geometry : undefined };
 }
 
 export async function writeNodeType(id: string, nodeType: string): Promise<void> {

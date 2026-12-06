@@ -3,51 +3,33 @@ import type { VaultGeometry, VaultGraphPort } from "../../contracts/vault-graph"
 import { copyNodeUri } from "./documents";
 import { createCanvasCamera } from "./canvas-camera";
 import { readVaultIndex } from "./vault-index";
-
-const GEOMETRY_KEY = "graph_base";
-
-function geometryOnly(value: unknown): VaultGeometry {
-    if (!value || typeof value !== "object") return {};
-    return Object.fromEntries(Object.entries(value).flatMap(([id, raw]: [string, unknown]) => {
-        if (!raw || typeof raw !== "object") return [];
-        const node = raw as Record<string, unknown>;
-        const { x, y, width, height } = node;
-        return typeof x === "number" && typeof y === "number" && typeof width === "number" && typeof height === "number" &&
-            [x, y, width, height].every(Number.isFinite) && width > 0 && height > 0
-            ? [[id, { x, y, width, height }]] : [];
-    }));
-}
+import { attributes, validGeometry } from "./node-type";
 
 export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["openInTab"], isActive = () => true): VaultGraphPort & ReturnType<typeof createCanvasCamera> {
-    let geometry: VaultGeometry = {}, committed: VaultGeometry = {};
-    const loaded = plugin.loadData(GEOMETRY_KEY).then((value: unknown) => {
-        committed = geometryOnly(value);
-        geometry = { ...committed, ...geometry };
-    });
+    const geometry: VaultGeometry = {};
     let index: ReturnType<typeof readVaultIndex> | undefined;
     let writes = Promise.resolve();
     return {
         ...createCanvasCamera(plugin),
         async readGraph() {
-            const [graph] = await Promise.all([index ??= readVaultIndex(), loaded]);
-            return { ...graph, geometry: { ...geometry } };
+            const graph = await (index ??= readVaultIndex());
+            return { ...graph, geometry: { ...graph.geometry, ...geometry } };
         },
         saveGeometry(updates) {
-            Object.assign(geometry, geometryOnly(updates));
+            Object.assign(geometry, Object.fromEntries(Object.entries(updates).filter(([, value]) => validGeometry(value))));
             const saved = writes.then(async () => {
-                await loaded;
-                if (!Object.entries(geometry).some(([id, next]) => {
-                    if (!next) return false;
-                    const current = committed[id];
-                    return !current || current.x !== next.x || current.y !== next.y ||
-                        current.width !== next.width || current.height !== next.height;
-                })) return;
-                const next = { ...geometry };
-                const result: unknown = await plugin.saveData(GEOMETRY_KEY, next);
-                if (result && typeof result === "object" && "code" in result && result.code !== 0) {
-                    throw new Error("Could not save node geometry.");
+                const graph = await (index ??= readVaultIndex());
+                for (const [id, next] of Object.entries({ ...geometry })) {
+                    if (!next) continue;
+                    const current = graph.geometry[id];
+                    if (!current || current.x !== next.x || current.y !== next.y || current.width !== next.width || current.height !== next.height) {
+                        await attributes("setBlockAttrs", {
+                            id, attrs: { "custom-canvas": `${next.x},${next.y},${next.width},${next.height}` },
+                        });
+                        graph.geometry[id] = next;
+                    }
+                    if (geometry[id] === next) delete geometry[id];
                 }
-                committed = next;
             });
             writes = saved.catch(() => {});
             return saved;

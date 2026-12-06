@@ -1,4 +1,4 @@
-import type { VaultEdge, VaultNode } from "../../contracts/vault-graph";
+import type { VaultEdge, VaultGeometry, VaultNode } from "../../contracts/vault-graph";
 import { readNodeMetadata } from "./node-type";
 
 interface DocumentRow { id: string; content: string; box: string; path: string }
@@ -32,7 +32,7 @@ async function query<T>(stmt: string): Promise<T[]> {
     return result.data ?? [];
 }
 
-export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: VaultEdge[] }> {
+export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: VaultEdge[]; geometry: VaultGeometry }> {
     const [documents, payloads, references, markdownLinks] = await Promise.all([
         query<DocumentRow>("SELECT id, content, box, path FROM blocks WHERE type = 'd' ORDER BY box, path LIMIT -1"),
         query<PayloadRow>("SELECT id, root_id, content, markdown FROM blocks WHERE type = 'custom' AND substr(markdown, 1, 19) = ';;;ontology/openui' || char(10) LIMIT -1"),
@@ -44,6 +44,7 @@ export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: Vau
     const ids = new Set(documents.map(doc => doc.id));
     const paths = new Map(documents.map(doc => [doc.box + doc.path, doc.id]));
     const edges = new Map<string, VaultEdge>();
+    const geometry: VaultGeometry = {};
     const add = (kind: string, source: string | undefined, target: string) => {
         if (!source || !ids.has(source) || !ids.has(target)) return;
         const id = `${kind}:${source}:${target}`;
@@ -53,11 +54,12 @@ export async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: Vau
         const parentPath = doc.path.slice(0, doc.path.lastIndexOf("/")) + ".sy";
         const parentId = paths.get(doc.box + parentPath);
         add("hierarchy", parentId, doc.id);
-        const metadata = await readNodeMetadata(doc.id);
+        const { geometry: saved, ...metadata } = await readNodeMetadata(doc.id);
+        if (saved) geometry[doc.id] = saved;
         const payload = await firstPayload(payloads.filter(block => block.root_id === doc.id));
         return { id: doc.id, label: doc.content, parentId, ...metadata,
             prefab: payload === undefined ? undefined : { type: "openui", source: payload.content, blockId: payload.id } };
     }));
     for (const ref of [...references, ...markdownLinks]) add("reference", ref.source, ref.target);
-    return { nodes, edges: [...edges.values()] };
+    return { nodes, edges: [...edges.values()], geometry };
 }
