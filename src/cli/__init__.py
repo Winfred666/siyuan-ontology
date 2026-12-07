@@ -1,0 +1,1 @@
+"""HTTP-only command adapters."""
