@@ -18,6 +18,7 @@ export function createCanvasCamera(plugin: Pick<Plugin, "loadData" | "saveData">
         const data = await loaded;
         const valid = readCamera(camera);
         if (!valid) throw new Error("Invalid canvas camera.");
+        if (data.x === valid.x && data.y === valid.y && data.zoom === valid.zoom) return;
         const next = { ...data, ...valid };
         const result: unknown = await plugin.saveData(CAMERA_KEY, next);
         if (result && typeof result === "object" && "code" in result && result.code !== 0) throw new Error("Could not save canvas camera.");
