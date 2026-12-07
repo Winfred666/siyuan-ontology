@@ -62,6 +62,8 @@ test('installed package serves /exec and streaming with shared dependencies and 
     const events = (await stream.text()).split('\n').filter(line => line.startsWith('data:'))
       .map(line => JSON.parse(line.slice(5)));
     assert.ok(events.some(event => event.type === 'exit' && event.exit_code === 0));
+    for (const file of ['Text.cjs', 'Button.cjs', 'Exec.cjs']) assert.ok(existsSync(join(install, 'prefabs', file)));
+    for (const file of ['prefabs/CommandRun.cjs', 'prefabs/runtime.cjs', 'catalog.json']) assert.ok(!existsSync(join(install, file)));
     assert.ok(!existsSync(join(runtime, '.venv')), 'Packaged checks must reuse the worktree environment');
   } finally {
     if (child?.pid && child.exitCode === null) {

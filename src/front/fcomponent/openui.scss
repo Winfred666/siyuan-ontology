@@ -7,11 +7,6 @@
     .okf-openui-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
     .okf-openui-field input { color: inherit; background: var(--canvas-surface); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); padding: 4px 8px; }
     .okf-view-error { padding: 4px; border-left: 2px solid var(--canvas-primary); overflow-wrap: anywhere; }
-    .okf-openui-command { min-width: 0; }
-    .okf-openui-command progress { width: 100%; accent-color: var(--canvas-primary); }
-    .okf-openui-command pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .okf-openui-command button { color: inherit; background: var(--canvas-surface); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); padding: 4px 8px; cursor: pointer; }
-    .okf-openui-command button:disabled { opacity: .5; cursor: default; }
     .okf-openui-inline {
         height: auto; min-height: 160px; border: 1px solid var(--canvas-border);
         > .okf-openui-actions { display: flex; justify-content: flex-end; }

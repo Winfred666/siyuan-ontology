@@ -28,7 +28,7 @@ test("local browser lists real directories first, distinguishes empty/error, and
     } } : require(name) };
     await mkdir(join(folder, "z-folder"));
     await writeFile(join(folder, "a-file.txt"), "read only preview");
-    const host = createHostCapabilities("test-plugin", () => {});
+    const host = createHostCapabilities(async () => { throw new Error("No action installed"); });
     assert.deepEqual(await host.readDir(folder), [
         { name: "z-folder", path: join(folder, "z-folder"), directory: true },
         { name: "a-file.txt", path: join(folder, "a-file.txt"), directory: false },

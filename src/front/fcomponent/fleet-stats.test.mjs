@@ -67,6 +67,9 @@ test('tab retains every metric, history graphs, details and controls', () => {
 });
 
 const { DocumentIconRenderer } = await import(frontendModule('./document-icon.tsx'));
+const { createPrefabLibraries, setPrefabLibraries } = await import(frontendModule('./prefab-library.tsx'));
+const modules = await Promise.all(['FleetStats', 'Text', 'FileExplorer'].map(name => import(frontendModule(`./prefabs/${name}.tsx`))));
+setPrefabLibraries(createPrefabLibraries({ components: modules.map(module => module.default) }, modules.filter(module => module.compact).map(module => module.default)));
 const { openuiIconView } = await import(frontendModule('./openui-library.tsx'));
 const renderIcon = element => renderToStaticMarkup(createElement(DocumentIconRenderer, {
   value: ({ icon, size, className }) => createElement('svg', { 'data-native-icon': icon, width: size, className }),

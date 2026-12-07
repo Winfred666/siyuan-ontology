@@ -6,7 +6,7 @@ import { ViewError } from "./view-error";
 import { useNodeState } from "./use-node-state";
 import { RuntimeHostProvider } from "./runtime-host";
 import { OpenUIEnvironment } from "./openui-environment";
-import { openuiLibrary } from "./openui-library";
+import { usePrefabLibraries } from "./prefab-library";
 import "./openui.scss";
 import "./builtin-prefabs.scss";
 import "./runtime-prefabs.scss";
@@ -19,6 +19,7 @@ export function OpenUIContent(props: ContentProps) {
 }
 
 function PersistentContent({ node, mode, host, WebPortal, interactive = mode === "tab" }: ContentProps) {
+    const { library, onAction } = usePrefabLibraries();
     const state = useNodeState(node.prefab?.blockId ?? node.id, host);
     const [errors, setErrors] = useState<OpenUIError[]>([]);
     const onError = useCallback((next: OpenUIError[]) => setErrors(next), []);
@@ -27,8 +28,8 @@ function PersistentContent({ node, mode, host, WebPortal, interactive = mode ===
             <div className="okf-openui-content nodrag nopan nowheel" inert={!interactive}>
                 {state.error && <ViewError error={state.error} />}
                 {errors.map((error, index) => <ViewError key={index} error={error.message} />)}
-                {state.initial ? <Renderer library={openuiLibrary} response={node.prefab?.source ?? ""}
-                    initialState={state.initial} onStateUpdate={interactive ? state.update : undefined} onError={onError} />
+                {state.initial ? <Renderer library={library} response={node.prefab?.source ?? ""}
+                    initialState={state.initial} onStateUpdate={interactive ? state.update : undefined} onError={onError} onAction={interactive ? onAction : undefined} />
                     : !state.error && <div role="status">Loading saved state…</div>}
             </div>
         </OpenUIEnvironment>

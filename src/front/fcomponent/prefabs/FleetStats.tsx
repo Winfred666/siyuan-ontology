@@ -1,0 +1,14 @@
+import { defineComponent } from "@openuidev/react-lang";
+import { z } from "zod/v4";
+import { useContext } from "react";
+import { useRuntimeHost } from "../runtime-host";
+import { OpenUIEnvironment } from "../openui-environment";
+import { FleetStatsCard } from "../fleet-stats";
+export const compact = true;
+export default defineComponent({ name: "FleetStats", description: "Machine metrics", props: z.object({
+    machine: z.string(), runtime: z.string().optional(),
+}), component: ({ props }) => {
+    const host = useRuntimeHost();
+    const environment = useContext(OpenUIEnvironment)!;
+    return <FleetStatsCard {...props} host={host} mode={environment.mode} compact={environment.compact} icon={environment.icon} />;
+} });
