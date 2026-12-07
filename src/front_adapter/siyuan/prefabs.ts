@@ -49,7 +49,7 @@ export function createNativePrefabs(plugin: Pick<Plugin, "name" | "loadData" | "
             catch (error) { showMessage(String(error), 5000, "error"); }
         };
         const updated = { ...next, schema: libraries.library.toJSONSchema() };
-        await save("catalog.json", updated);
+        if (JSON.stringify(next.schema) !== JSON.stringify(updated.schema)) await save("catalog.json", updated);
         catalog = updated;
         execution = (modules.find(module => module.default.name === "Exec") as (PrefabModule & { exec?: HostCapabilities["exec"] }) | undefined)?.exec;
         setPrefabLibraries(libraries);
