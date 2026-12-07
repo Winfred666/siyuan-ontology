@@ -24,7 +24,7 @@ export default [{
         'no-comments': {
           meta: {
             schema: [],
-            messages: { forbidden: 'Contracts must be comment-free exported types/interfaces. Keep the protocol minimal and self-explanatory.' },
+            messages: { forbidden: 'Contracts must be comment-free cross-boundary types and Zod schemas. Keep the protocol minimal and self-explanatory.' },
           },
           create(context) {
             return {
@@ -92,29 +92,33 @@ export default [{
     }],
   },
 }, {
-  files: ['src/front/**/*.{ts,tsx}', 'src/back/**/*.ts', 'src/contracts/**/*.ts'],
+  files: ['src/{frontend_core,backend_core,exec_provider}/**/*.{js,mjs,cjs,jsx,ts,tsx}', 'src/contracts/**/*.ts'],
   rules: {
-    'no-restricted-imports': ['error', { patterns: ['siyuan', 'siyuan/*', '**/front_adapter/**', '**/back_adapter/**'] }],
+    'no-restricted-imports': ['error', { patterns: ['siyuan', 'siyuan/*', '**/frontend/**', '**/backend/**'] }],
     'no-restricted-globals': ['error', { name: 'fetch', message: 'Consume an injected semantic port.' }],
-    'no-restricted-properties': ['error', { object: 'window', property: 'siyuan', message: 'Keep host access in the SiYuan adapters.' }],
+    'no-restricted-properties': ['error', { object: 'window', property: 'siyuan', message: 'Keep host access in the native frontend/backend.' }],
   },
 }, {
   files: ['src/contracts/**/*.*'],
   languageOptions: { parser: tseslint.parser },
   rules: {
+    'no-restricted-imports': ['error', { patterns: ['siyuan', 'siyuan/*', '**/frontend/**', '**/backend/**', '**/*_core/**'] }],
     'local/line-comments': 'off',
     'local/no-comments': 'error',
     'local/max-lines': 'off',
     'max-lines': ['error', { max: 60, skipBlankLines: true }],
     'no-restricted-syntax': ['error', {
       selector: 'Program > :not(ImportDeclaration):not(ExportNamedDeclaration)',
-      message: 'Contracts contain only export type/interface declarations and type-only imports. Keep them minimal; no runtime code or custom framework.',
+      message: 'Contracts contain cross-boundary types/interfaces and exported Zod schemas, never helper wrappers.',
     }, {
-      selector: "ImportDeclaration[importKind!='type']",
-      message: 'Use import type in contracts; runtime dependencies belong to consumers.',
+      selector: "ImportDeclaration[importKind!='type']:not([source.value='zod']):not([source.value='zod/v4'])",
+      message: 'Only Zod is a runtime dependency of contracts; use import type for shared types.',
     }, {
-      selector: "ExportNamedDeclaration:not([declaration.type='TSTypeAliasDeclaration']):not([declaration.type='TSInterfaceDeclaration'])",
-      message: 'Only export type/interface declarations belong in contracts; no runtime values, enums, namespaces, classes or re-export wrappers.',
+      selector: "ExportNamedDeclaration:not([declaration.type='TSTypeAliasDeclaration']):not([declaration.type='TSInterfaceDeclaration']):not([declaration.type='VariableDeclaration'])",
+      message: 'Export only cross-boundary types/interfaces or const Zod schemas; no helpers or re-export wrappers.',
+    }, {
+      selector: "ExportNamedDeclaration > VariableDeclaration[kind!='const'], VariableDeclarator:not([init.type='CallExpression'])",
+      message: 'Runtime exports in contracts must be const Zod schemas.',
     }],
   },
 }];

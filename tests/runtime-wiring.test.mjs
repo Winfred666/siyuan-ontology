@@ -11,7 +11,7 @@ test('runtime build includes CLI Python modules only when the source is present'
     'scripts/runtime/pyproject.toml': '[project]',
     'scripts/runtime/uv.lock': 'version = 1',
     'scripts/runtime/.python-version': '3.12',
-    'src/back/command_runtime.py': 'app = None',
+    'src/exec_provider/command_runtime.py': 'app = None',
   };
   const write = (file, content) => {
     mkdirSync(dirname(join(root, file)), { recursive: true });

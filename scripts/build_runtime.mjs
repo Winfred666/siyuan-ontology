@@ -8,7 +8,7 @@ export function copyRuntime(root = process.cwd()) {
   for (const name of ['pyproject.toml', 'uv.lock', '.python-version']) {
     copyFileSync(join(root, 'scripts/runtime', name), join(output, name));
   }
-  for (const name of ['back', 'cli']) {
+  for (const name of ['exec_provider', 'cli']) {
     const source = join(root, 'src', name);
     if (name === 'cli' && !existsSync(source)) continue;
     cpSync(source, join(output, name), {

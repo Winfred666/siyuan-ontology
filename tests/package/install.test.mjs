@@ -18,12 +18,12 @@ test('installed package serves /exec and streaming with shared dependencies and 
     const manifest = JSON.parse(readFileSync(join(install, 'plugin.json'), 'utf8'));
     assert.equal(manifest.name, 'ontology');
     for (const file of ['index.js', 'index.css', 'kernel.js', 'README.md', 'README.zh-CN.md',
-      'runtime/back/command_runtime.py', 'runtime/pyproject.toml', 'runtime/uv.lock', 'runtime/.python-version',
+      'runtime/exec_provider/command_runtime.py', 'runtime/pyproject.toml', 'runtime/uv.lock', 'runtime/.python-version',
       'skills/siyuan-ontology/SKILL.md',
       ...Object.values(manifest.readme), manifest.icon, manifest.preview]) {
       assert.ok(existsSync(join(install, file)), `Missing ${file}`);
     }
-    for (const file of ['src', 'node_modules', 'package.json', 'runtime/.venv', 'runtime/back/__pycache__']) {
+    for (const file of ['src', 'node_modules', 'package.json', 'runtime/.venv', 'runtime/exec_provider/__pycache__']) {
       assert.ok(!existsSync(join(install, file)), `Unexpected ${file}`);
     }
     const runtime = join(install, 'runtime');
@@ -33,7 +33,7 @@ test('installed package serves /exec and streaming with shared dependencies and 
     delete env.PYTHONPATH;
     delete env.VIRTUAL_ENV;
     child = spawn('uv', ['run', '--project', project, '--frozen', '--no-dev', 'python', '-B', '-m',
-      'uvicorn', '--app-dir', runtime, 'back.command_runtime:app', '--host', '127.0.0.1', '--port', '0'], {
+      'uvicorn', '--app-dir', runtime, 'exec_provider.command_runtime:app', '--host', '127.0.0.1', '--port', '0'], {
       cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';

@@ -35,9 +35,13 @@
     },
     "include": [
         "tools/**/*.ts",
-        "src/**/*.ts",
-        "src/**/*.d.ts",
-        "src/**/*.tsx"
+        "src/contracts/**/*.ts",
+        "src/backend/**/*.ts",
+        "src/backend_core/**/*.ts",
+        "src/frontend/**/*.ts",
+        "src/frontend/**/*.tsx",
+        "src/frontend_core/**/*.ts",
+        "src/frontend_core/**/*.tsx"
     ],
     "references": [
         {

@@ -4,11 +4,11 @@ import { build } from 'vite';
 
 const dev = process.argv.includes('--dev');
 const watch = process.argv.includes('--watch');
-const root = resolve('src/front/fcomponent');
+const root = resolve('src/frontend_core/fcomponent');
 const shared = ['runtime-host', 'openui-environment', 'document-icon'].map(name => resolve(root, name));
 const entries = (await readdir(resolve(root, 'prefabs'))).filter(file => file.endsWith('.tsx'))
   .map(file => resolve(root, 'prefabs', file));
-entries.push(resolve('src/front_adapter/siyuan/prefabs/Exec.ts'));
+entries.push(resolve('src/frontend/siyuan/prefabs/Exec.ts'));
 for (const entry of entries) {
   await build({
     configFile: false, publicDir: false,

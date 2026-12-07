@@ -30,7 +30,3 @@ export interface HostCapabilities {
     readonly getNodeState: (nodeId: string) => Promise<Record<string, unknown> | null>;
     readonly setNodeState: (nodeId: string, state: Record<string, unknown> | null) => Promise<void>;
 }
-
-export interface HostProps {
-    readonly host: HostCapabilities;
-}

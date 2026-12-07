@@ -35,14 +35,14 @@ export default defineConfig(buildTarget === "kernel" ? {
         sourcemap: isSrcmap ? "inline" : false,
 
         lib: {
-            entry: resolve(import.meta.dirname, "src/back_adapter/siyuan/index.ts"),
+            entry: resolve(import.meta.dirname, "src/backend/siyuan/index.ts"),
             name: "OntologyKernel",
             fileName: () => "kernel.js",
             formats: ["iife"],
         },
         rollupOptions: {
             plugins: isDev ? [
-                watchExternalFiles(["src/back_adapter/siyuan/index.ts"])
+                watchExternalFiles(["src/backend/siyuan/index.ts"])
             ] : [
                 cleanupDistFiles({
                     patterns: ["i18n/*.yaml", "i18n/*.md"],
@@ -98,7 +98,7 @@ export default defineConfig(buildTarget === "kernel" ? {
         sourcemap: isSrcmap ? "inline" : false,
 
         lib: {
-            entry: resolve(import.meta.dirname, "src/front_adapter/siyuan/index.ts"),
+            entry: resolve(import.meta.dirname, "src/frontend/siyuan/index.ts"),
             fileName: () => "index.js",
             cssFileName: "index",
             formats: ["cjs"],

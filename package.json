@@ -28,9 +28,9 @@
     "lint": "eslint . --max-warnings=0 && node scripts/lint-domain.mjs",
     "test": "pnpm run check && node --test tests/*.test.mjs",
     "build:runtime": "node scripts/build_runtime.mjs",
-    "check:runtime": "uv run --project scripts/runtime --locked ruff check src/back",
-    "runtime:dev": "uv run --project scripts/runtime --frozen --no-dev python -B -m uvicorn --app-dir src back.command_runtime:app --host 127.0.0.1",
-    "runtime:serve": "uv run --project scripts/runtime --frozen --no-dev python -B -m uvicorn --app-dir dist/runtime back.command_runtime:app --host 127.0.0.1",
+    "check:runtime": "uv run --project scripts/runtime --locked ruff check src/exec_provider",
+    "runtime:dev": "uv run --project scripts/runtime --frozen --no-dev python -B -m uvicorn --app-dir src exec_provider.command_runtime:app --host 127.0.0.1",
+    "runtime:serve": "uv run --project scripts/runtime --frozen --no-dev python -B -m uvicorn --app-dir dist/runtime exec_provider.command_runtime:app --host 127.0.0.1",
     "check:package": "node --test tests/package/*.test.mjs",
     "dev:prefabs": "node scripts/build_prefabs.mjs --dev --watch",
     "build:prefabs": "node scripts/build_prefabs.mjs"

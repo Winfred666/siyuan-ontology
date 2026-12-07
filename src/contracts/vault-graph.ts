@@ -1,15 +1,3 @@
-export type BuiltinPrefabMetadata = {
-    id: "document";
-    label: string;
-    required: true;
-    enabled: true;
-} | {
-    id: "git_cms" | "fleet_stats" | "file_explorer";
-    label: string;
-    required: false;
-    enabled: boolean;
-};
-
 export interface VaultNode {
     id: string;
     label: string;
@@ -39,20 +27,4 @@ export interface VaultGraph {
     nodes: VaultNode[];
     edges: VaultEdge[];
     geometry: VaultGeometry;
-}
-
-export type PrefabRenderMode = "card" | "tab";
-
-export interface WebViewProps {
-    url: string;
-    interactive?: boolean;
-}
-
-export interface VaultGraphPort {
-    readGraph(): Promise<VaultGraph>;
-    saveGeometry(updates: VaultGeometry): Promise<void>;
-    subscribe(listener: () => void): () => void;
-    openNode(id: string): void;
-    openInTab(id: string): void;
-    copyNodeUri(ids: string | readonly string[]): Promise<void>;
 }
