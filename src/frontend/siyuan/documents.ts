@@ -1,15 +1,11 @@
 import { openInputDialog, type IEventBusMap, type Plugin } from "siyuan";
 import { pluginBackend } from "./backend";
-import { nodeUris } from "./document-drag";
+import { copyDocumentLinks } from "./document-links";
 
 const BLOCK_ID = /^\d{14}-[a-z0-9]{7}$/i;
 
-export async function copyNodeUri(ids: string | readonly string[]): Promise<void> {
-    await navigator.clipboard.writeText(nodeUris(typeof ids === "string" ? [ids] : ids).join("\n"));
-}
-
 export function registerDocumentMenu(plugin: Pick<Plugin, "eventBus" | "kernel">, reportError: () => void) {
-    const { readNodeMetadata, writeNodeType } = pluginBackend(plugin);
+    const { readNodeMetadata, writeNodeType, readVaultIndex } = pluginBackend(plugin);
     let active = true;
     const menu = ({ detail }: CustomEvent<IEventBusMap["open-menu-doctree"]>) => {
         if (!active || !["doc", "docs", "items"].includes(detail.type)) return;
@@ -35,10 +31,10 @@ export function registerDocumentMenu(plugin: Pick<Plugin, "eventBus" | "kernel">
             },
         });
         detail.menu.addItem({
-            icon: "iconLink", label: "Copy Node URI",
+            icon: "iconLink", label: ids.length > 1 ? "Copy Markdown links" : "Copy Markdown link",
             click: async () => {
                 if (!active) return;
-                try { await navigator.clipboard.writeText(nodeUris(ids).join("\n")); }
+                try { await copyDocumentLinks(readVaultIndex, ids); }
                 catch { if (active) reportError(); }
             },
         });

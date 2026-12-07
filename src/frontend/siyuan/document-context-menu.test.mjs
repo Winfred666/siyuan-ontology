@@ -11,7 +11,10 @@ const { outputText } = ts.transpileModule(source, {
 
 function adapter(locateDocument, sdk, active) {
     const exports = {};
-    runInNewContext(outputText, { exports, require: () => sdk });
+    runInNewContext(outputText, { exports, window: { siyuan: { menus: { menu: { element: { querySelector() { return { remove() {} }; } } } } } }, require(name) {
+        assert.equal(name, "siyuan");
+        return sdk;
+    } });
     return exports.createDocumentContextMenu({ locateDocument }, active);
 }
 
@@ -24,25 +27,30 @@ test("card and frame owners open the actual native menu with fresh notebook meta
         lookups.push(id);
         return located(id);
     }, { async openDocTreeMenu(options) { menus.push(JSON.parse(JSON.stringify(options))); return true; } });
-    for (const id of ["card", "frame-parent"]) await open(id, position);
+    for (const id of ["card", "frame-parent"]) await open([id], position);
     assert.deepEqual(lookups, ["card", "frame-parent"]);
     assert.deepEqual(menus, lookups.map(id => ({ position, items: [{ notebookId: "notebook", id }] })));
+    await open(["card", "frame-parent", "card"], position);
+    assert.deepEqual(lookups, ["card", "frame-parent", "card", "frame-parent"]);
+    assert.deepEqual(menus.at(-1), { position, items: [
+        { notebookId: "notebook", id: "card" }, { notebookId: "notebook", id: "frame-parent" },
+    ] });
 });
 
 test("missing public hook reports its name without looking up documents or writing data", async () => {
     const open = adapter(() => assert.fail("no fallback API"), {});
-    await assert.rejects(open("card", position), /openDocTreeMenu/);
+    await assert.rejects(open(["card"], position), /openDocTreeMenu/);
 });
 
 test("failed lookup, non-root target and native rejection never open a replacement menu", async () => {
     for (const locate of [async () => { throw new Error("Missing document"); },
         async () => ({ box: "notebook", rootID: "another-root" })]) {
         const open = adapter(locate, { openDocTreeMenu() { assert.fail("invalid lookup"); } });
-        await assert.rejects(open("card", position), /Missing document|Could not locate/);
+        await assert.rejects(open(["card"], position), /Missing document|Could not locate/);
     }
     for (const openDocTreeMenu of [async () => false, async () => { throw new Error("Native failure"); }]) {
         const open = adapter(async () => located("card"), { openDocTreeMenu });
-        await assert.rejects(open("card", position), /could not be opened|Native failure/);
+        await assert.rejects(open(["card"], position), /could not be opened|Native failure/);
     }
 });
 
@@ -51,15 +59,15 @@ test("unload, hidden canvas and superseded lookups cannot open a late menu", asy
     const pending = [], menus = [];
     const open = adapter(id => new Promise(resolve => pending.push({ resolve, id })),
         { async openDocTreeMenu(options) { menus.push(options.items[0].id); return true; } }, () => active);
-    await open("inactive", position);
+    await open(["inactive"], position);
     assert.equal(pending.length, 0);
     active = true;
-    const first = open("first", position), second = open("second", position);
+    const first = open(["first"], position), second = open(["second"], position);
     pending[1].resolve(located("second"));
     await second;
     pending[0].resolve(located("first"));
     await first;
-    const hidden = open("hidden", position);
+    const hidden = open(["hidden"], position);
     active = false;
     pending[2].resolve(located("hidden"));
     await hidden;

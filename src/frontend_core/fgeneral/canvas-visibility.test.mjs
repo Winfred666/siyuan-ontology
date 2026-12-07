@@ -42,6 +42,14 @@ const edges = [
   { id: 'frames', source: 'root', target: 'nested' },
 ];
 
+test('an active drag stays visible and selected while edge-pan moves its ancestors out of view', () => {
+  const dragging = nodes.map(n => n.id === 'doc' ? { ...n, dragging: true } : n);
+  const display = maskCanvas(dragging, edges, new Set()).nodes.find(n => n.id === 'doc');
+  assert.equal(display.data.masked, false);
+  assert.equal(display.selected, true);
+  assert.equal(maskCanvas(nodes, edges, new Set()).nodes.find(n => n.id === 'doc').data.masked, true);
+});
+
 test('temporary neighbors reuse originals, deduplicate cross-folder links and require the active selection', () => {
   assert.deepEqual(linkedTargets(nodes, edges), []);
   assert.deepEqual(linkedTargets(nodes, edges, 'doc').map(node => node.id), ['peer']);

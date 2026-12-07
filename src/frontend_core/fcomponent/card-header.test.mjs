@@ -18,8 +18,8 @@ const dynamicIcon = moduleUrl(`import { createElement } from ${JSON.stringify(im
 export { iconNames } from ${JSON.stringify(import.meta.resolve('lucide-react/dynamic'))};
 export const DynamicIcon = ({name, size, ...props}) => createElement('svg', {...props, 'data-icon': name, width: size});`);
 const { CardHeader: Header } = await import(frontendModule('./card-header.tsx'));
+const { CanvasDragEnabled } = await import(frontendModule('../fgeneral/canvas-drag.tsx'));
 const { DocumentIconRenderer } = await import(frontendModule('./document-icon.tsx'));
-const { DocumentLinkDrag } = await import(frontendModule('./document-link-drag.ts'));
 const NativeDocumentIcon = ({icon, size, className}) => createElement('svg', { 'data-native-icon': icon ?? 'native-default', width: size, className });
 const CardHeader = props => createElement(DocumentIconRenderer, { value: NativeDocumentIcon }, createElement(Header, props));
 const actions = { openNode() {}, openInTab() {} };
@@ -44,7 +44,7 @@ for (const mode of ['card', 'tab']) {
     assert.equal((markup.match(/<button /g) ?? []).length, 1);
     assert.equal((markup.match(/<svg /g) ?? []).length, 2);
     assert.match(markup, /data-native-icon="native-default"/);
-    assert.match(markup, /title="Open original document" aria-label="Open original document" draggable="false"/);
+    assert.match(markup, /title="Open original document" aria-label="Open original document"/);
     assert.doesNotMatch(markup, /Copy document link/);
     assert.doesNotMatch(markup, /Open in tab|Fullscreen|okf-canvas-link/);
     assert.equal(markup.replace(/<[^>]*>/g, ''), 'Hardware document');
@@ -88,15 +88,15 @@ test('headers use native metadata without interpreting source', () => {
   assert.match(markup, /Native title/);
 });
 
-test('only the existing document action exports links; the face stays available for card movement', () => {
+test('compact and expanded headers share the canvas drag handle and keep controls click-only', () => {
   for (const compact of [false, true]) for (const homeFrame of [undefined, 'Home']) {
-    const markup = renderToStaticMarkup(createElement(DocumentLinkDrag, { value() {} }, createElement(CardHeader, {
+    const markup = renderToStaticMarkup(createElement(CanvasDragEnabled, { value: true }, createElement(CardHeader, {
       node: { id: 'node', label: 'Move me', icon: '1f680' }, mode: 'card', actions, compact, homeFrame,
     })));
     const face = markup.split('<span class="okf-card-actions')[0];
-    assert.doesNotMatch(face, /nodrag|nopan|draggable|Drag document link/);
+    assert.match(face, /draggable="true" data-canvas-drag-handle="true"/);
     assert.match(face, /data-native-icon="1f680"/);
     assert.equal((markup.match(/<button /g) ?? []).length, 1);
-    assert.ok(markup.includes(`aria-label="${homeFrame ? 'Jump' : 'Open original document'}" draggable="true"`));
+    assert.doesNotMatch(markup.split('<span class="okf-card-actions')[1], /draggable|Alt\+drag/);
   }
 });

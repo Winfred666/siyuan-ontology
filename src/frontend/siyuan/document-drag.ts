@@ -10,11 +10,6 @@ function writeUris(ids: readonly string[], transfer: DataTransfer) {
     transfer.setData("text/uri-list", uris.join("\r\n"));
 }
 
-export function dragNodeUris(ids: readonly string[], transfer: DataTransfer) {
-    writeUris(ids, transfer);
-    transfer.effectAllowed = "copyLink";
-}
-
 export function registerDocumentDrag(doc: Document = document) {
     const drag = (event: DragEvent) => {
         const target = event.target;

@@ -1,6 +1,6 @@
 import type { WebViewProps } from "./prefab-registry";
-import { useCallback, useContext, useMemo, useState, type ComponentType } from "react";
-import { Handle, NodeResizer, Position, useReactFlow, type Node, type NodeProps, type OnResizeEnd } from "@xyflow/react";
+import { useCallback, useMemo, useState, type ComponentType } from "react";
+import { Handle, NodeResizer, Position, type Node, type NodeProps, type OnResizeEnd } from "@xyflow/react";
 import type { VaultNode, VaultNodeGeometry } from "../../contracts/vault-graph";
 import { canOpenPrefabView, prefabIconView, type PrefabActions, type PrefabProps } from "./prefab-registry";
 import { CardHeader } from "./card-header";
@@ -8,7 +8,6 @@ import { CanvasBody, useNodeVisible } from "./canvas-body";
 import { FrameSummary } from "./frame-summary";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
 import { CARD_MIN } from "../fgeneral/flow";
-import { DocumentLinkDrag, documentDragIds } from "./document-link-drag";
 
 export type CanvasCardNode = Node<{
     record: VaultNode;
@@ -29,11 +28,6 @@ function CardHandles() {
 }
 
 export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEditor, resize, host, masked = false, contentsVisible = false, homeFrame }, selected, dragging, type, width, height }: NodeProps<CanvasCardNode>) {
-    const writeDrag = useContext(DocumentLinkDrag);
-    const { getNodes } = useReactFlow<CanvasCardNode>();
-    const dragSelection = (ids: readonly string[], transfer: DataTransfer) => {
-        if (ids[0]) writeDrag?.(documentDragIds(getNodes(), ids[0]), transfer);
-    };
     const view = canOpenPrefabView(record);
     const documentCard = record.hasDocument !== false && !view;
     const detail = Math.max(0, Math.min(1, ((width ?? CARD_MIN.width) - (documentCard ? 160 : 120)) / 80,
@@ -47,7 +41,7 @@ export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEdi
         setResizing(false);
         resize(record.id, geometry);
     }, [record.id, resize]);
-    return <DocumentLinkDrag value={writeDrag ? dragSelection : undefined}><div className={type === "frame" ? "okf-canvas-frame" : "okf-canvas-card"} inert={masked}
+    return <div className={type === "frame" ? "okf-canvas-frame" : "okf-canvas-card"} inert={masked}
         data-canvas-masked={masked} data-frame-contents={type === "frame" ? contentsVisible : undefined} data-hovering={homeFrame === undefined ? undefined : true}
         data-linked-target={homeFrame === undefined ? undefined : record.id}>
         {type !== "frame" && <NodeResizer minWidth={CARD_MIN.width} minHeight={CARD_MIN.height} isVisible={selected}
@@ -63,5 +57,5 @@ export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEdi
                 <CanvasBody detail={detail} masked={masked} visible={visible} host={host} node={record} mode="card" actions={actions} homeFrame={homeFrame}
                     WebPortal={WebPortal} DocumentEditor={DocumentEditor} interactive={!masked && selected && !dragging && !resizing} />
             </>}
-    </div></DocumentLinkDrag>;
+    </div>;
 }

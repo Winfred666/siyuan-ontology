@@ -23,8 +23,8 @@
     .okf-linked-connections { position: absolute; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
     .okf-linked-connections path { fill: none; stroke: var(--canvas-primary); stroke-width: 1.5; stroke-dasharray: 4 4; }
     .okf-linked-neighbor { position: absolute; pointer-events: auto; }
-    .okf-icon-card .okf-card-actions { position: absolute; right: 4px; top: 4px; opacity: 0; }
-    .okf-icon-card:hover .okf-card-actions, .okf-icon-card:focus-within .okf-card-actions { opacity: 1; }
+    .okf-icon-card .okf-card-actions { position: absolute; right: 4px; top: 4px; opacity: 0; pointer-events: none; }
+    .okf-icon-card:hover .okf-card-actions, .okf-icon-card:focus-within .okf-card-actions { opacity: 1; pointer-events: auto; }
     svg.lucide { fill: none; stroke: currentColor; }
     .okf-document-icon { flex: none; }
     .okf-card-header strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

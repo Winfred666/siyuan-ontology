@@ -2,7 +2,7 @@ import { pluginBackend } from "./backend";
 import { DocumentIconRenderer } from "../../frontend_core/fcomponent/document-icon";
 import { NativeDocumentIcon } from "./document-icon";
 import { DocumentLinkDrag } from "../../frontend_core/fcomponent/document-link-drag";
-import { dragNodeUris } from "./document-drag";
+import { dragDocumentLinks } from "./document-links";
 import { createRoot, type Root } from "react-dom/client";
 import { getActiveTab, getAllModels, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
@@ -51,16 +51,16 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
             container.clientWidth > 0 && container.clientHeight > 0;
         const documentMenu = menus.get(root) ?? createDocumentContextMenu(backend, menuActive);
         menus.set(root, documentMenu);
-        const openDocumentMenu = (id: string, position: { x: number; y: number }) => {
-            void documentMenu(id, position).catch(reason => {
+        const openDocumentMenu = (ids: readonly string[], position: { x: number; y: number }) => {
+            void documentMenu(ids, position).catch(reason => {
                 if (menuActive()) showMessage(reason instanceof Error ? reason.message : String(reason), 5000, "error");
             });
         };
-        root.render(<DocumentIconRenderer value={NativeDocumentIcon}><DocumentLinkDrag value={dragNodeUris}><Canvas host={host} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
+        root.render(<DocumentIconRenderer value={NativeDocumentIcon}><DocumentLinkDrag value={dragDocumentLinks}><Canvas host={host} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
             onSelectionChange={ids => selections.set(container, ids)} subscribeFocus={focus.subscribe} revealNode={revealNode} visible={visible} openDocumentMenu={openDocumentMenu}
             resolveNodeIdFromText={text => resolveNodeIdFromText(backend, text)} /></DocumentLinkDrag></DocumentIconRenderer>);
     };
-    registerCanvasCopyCommand(plugin, () => {
+    const disposeCopy = registerCanvasCopyCommand(plugin, () => {
         const target = document.activeElement;
         const container = target?.closest<HTMLElement>(".okf-canvas-tab");
         if (!active || !container?.checkVisibility({ visibilityProperty: true }) || !container.clientWidth || !container.clientHeight ||
@@ -111,6 +111,7 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
     const topBar = plugin.addTopBar({ icon: "iconGraph", title: "Open OKF Canvas", position: "right", callback: () => { void open(); } });
     return { open, openInTab: cards.openInTab, dispose() {
         active = false;
+        disposeCopy();
         plugin.eventBus.off("switch-protyle", activated);
         plugin.eventBus.off("loaded-protyle-static", activated);
         focus.dispose();

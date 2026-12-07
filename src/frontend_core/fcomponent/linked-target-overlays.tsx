@@ -3,6 +3,8 @@ import { ReactFlow, ReactFlowProvider, ViewportPortal, getStraightPath, useInter
 import type { CanvasCardNode } from "./canvas-card";
 import { CANVAS_INTERACTION, CARD_MIN, CELL } from "../fgeneral/flow";
 import { linkedTargets } from "../fgeneral/linked-targets";
+import { CanvasDragProvider } from "../fgeneral/canvas-drag";
+import { useDocumentDragExport } from "./document-link-drag";
 
 export function LinkedTargetOverlays({ activeId, nodes, edges, nodeTypes }: { activeId?: string; nodes: CanvasCardNode[]; edges: Edge[]; nodeTypes: NodeTypes }) {
     const active = useInternalNode<CanvasCardNode>(activeId ?? "");
@@ -28,6 +30,7 @@ function PreviewGraph({ initial, activeId, center, nodeTypes, viewport }: {
 }) {
     const [nodes, setNodes, onNodesChange] = useNodesState(initial);
     const flow = useReactFlow();
+    const transfer = useDocumentDragExport();
     useEffect(() => setNodes(previous => initial.map(node => ({ ...node, ...previous.find(old => old.id === node.id), data: node.data }))), [initial, setNodes]);
     return <>
         <ViewportPortal><svg className="okf-linked-connections" aria-hidden="true">
@@ -38,11 +41,11 @@ function PreviewGraph({ initial, activeId, center, nodeTypes, viewport }: {
             })[0]} />)}
         </svg></ViewportPortal>
         <div className="okf-linked-overlay" data-linked-source={activeId}>
-            <ReactFlowProvider><ReactFlow onlyRenderVisibleElements nodes={nodes} nodeTypes={nodeTypes} onNodesChange={onNodesChange}
+            <ReactFlowProvider><CanvasDragProvider<CanvasCardNode> transfer={transfer}><ReactFlow onlyRenderVisibleElements nodes={nodes} nodeTypes={nodeTypes} onNodesChange={onNodesChange}
                 {...CANVAS_INTERACTION} viewport={viewport} minZoom={0.01} maxZoom={2} style={{ background: "transparent" }}
                 onMove={(_, next) => {
                     if (next.x !== viewport.x || next.y !== viewport.y || next.zoom !== viewport.zoom) void flow.setViewport(next);
-                }} proOptions={{ hideAttribution: true }} /></ReactFlowProvider>
+                }} proOptions={{ hideAttribution: true }} /></CanvasDragProvider></ReactFlowProvider>
         </div>
     </>;
 }

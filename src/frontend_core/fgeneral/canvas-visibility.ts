@@ -17,6 +17,7 @@ export function maskCanvas(nodes: CanvasCardNode[], edges: Edge[], expanded: Rea
     const masked = new Set<string>();
     for (const node of nodes) {
         if (node.hidden) masked.add(node.id);
+        if (node.dragging) continue;
         let parent = node.parentId ? byId.get(node.parentId) : undefined;
         while (parent) {
             if (parent.hidden || (parent.type === "frame" && !expanded.has(parent.id))) {

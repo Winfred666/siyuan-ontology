@@ -25,7 +25,7 @@ function adapter({ saveGeometry = async () => {}, readIndex = async () => ({ nod
         if (name === "./canvas-camera") return { createCanvasCamera: () => ({}) };
         if (name === "../../backend_core/vault-graph") return store;
         if (name === "./backend") return { pluginBackend: () => ({ saveGeometry, readVaultIndex: readIndex }) };
-        if (name === "./documents") return {};
+        if (name === "./document-links") return {};
         throw new Error(name);
     } });
     return exports.createVaultGraph({ eventBus }, () => {});

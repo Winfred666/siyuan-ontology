@@ -1,7 +1,7 @@
 import type { VaultGraphPort } from "../../frontend_core/fgeneral/canvas";
 import { openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 
-import { copyNodeUri } from "./documents";
+import { copyDocumentLinks } from "./document-links";
 import { createCanvasCamera } from "./canvas-camera";
 import { pluginBackend } from "./backend";
 import { createGraphStore } from "../../backend_core/vault-graph";
@@ -37,6 +37,6 @@ export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["open
                 .catch(() => { if (isActive()) showMessage("Could not open document.", 5000, "error"); });
         },
         openInTab,
-        copyNodeUri,
+        copyNodeUri: ids => copyDocumentLinks(store.readGraph, ids),
     };
 }

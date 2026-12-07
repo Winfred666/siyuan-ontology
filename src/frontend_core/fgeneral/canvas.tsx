@@ -8,7 +8,8 @@ import {
 import type { VaultGeometry, VaultGraph } from "../../contracts/vault-graph";
 import { CANVAS_INTERACTION, CELL, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
-import { selectedDocumentIds } from "../fcomponent/document-link-drag";
+import { selectedDocumentIds, useDocumentDragExport } from "../fcomponent/document-link-drag";
+import { CanvasDragProvider, canvasSelection } from "./canvas-drag";
 import { useCanvasVisibility } from "./use-canvas-visibility";
 import { CanvasControls } from "../fcomponent/canvas-controls";
 import { CanvasSearchProvider, useCanvasSearch } from "../fcomponent/canvas-search-text";
@@ -30,7 +31,7 @@ export interface CanvasProps extends HostProps {
     DocumentEditor: PrefabProps["DocumentEditor"];
     subscribeFocus?: (listener: (id: string) => void) => () => void;
     revealNode?: (id: string) => void;
-    openDocumentMenu?: (id: string, position: { x: number; y: number }) => void;
+    openDocumentMenu?: (ids: readonly string[], position: { x: number; y: number }) => void;
     visible?: boolean;
     onSelectionChange?: (ids: readonly string[]) => void;
     resolveNodeIdFromText?: ResolveNodeIdFromText;
@@ -52,6 +53,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     const canvasRef = useRef<HTMLDivElement>(null);
     const currentNodes = useRef(nodes);
     const flow = useReactFlow<CanvasCardNode>();
+    const transfer = useDocumentDragExport();
     const nodesReady = useNodesInitialized();
     const pendingFocus = useRef<string | undefined>(undefined);
     const focusNode = useCallback((id: string) => {
@@ -160,16 +162,17 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
         setNodes(next);
     };
 
-    return <div className="okf-canvas">
+    return <CanvasDragProvider<CanvasCardNode> transfer={transfer}><div className="okf-canvas">
         {(error || camera.error) && <div className="okf-canvas-error" role="alert">{error || camera.error}</div>}
         <div className="okf-canvas-surface" ref={canvasRef} tabIndex={0} aria-label="Canvas"
             onContextMenuCapture={event => {
                 const element = (event.target as Element).closest<HTMLElement>(".react-flow__node");
-                const node = currentNodes.current.find(node => node.id === element?.dataset.id);
-                if (!visible || !openDocumentMenu || !node || node.data.record.hasDocument === false) return;
+                if (!visible || !openDocumentMenu || !element && !(event.target as Element).closest(".react-flow__nodesselection-rect")) return;
+                const ids = canvasSelection(flow.getNodes(), element?.dataset.id).filter(node => node.data.record.hasDocument !== false).map(node => node.data.record.id);
+                if (!ids.length) return;
                 event.preventDefault();
                 event.stopPropagation();
-                openDocumentMenu(node.id, { x: event.clientX, y: event.clientY });
+                openDocumentMenu(ids, { x: event.clientX, y: event.clientY });
             }}
             onPointerDown={event => {
                 if (!(event.target as Element).closest('button, a, input, textarea, select, [contenteditable], [data-canvas-editor]'))
@@ -197,7 +200,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
                     minZoom={0.01} maxZoom={2} />
             </ReactFlow>}
         </div>
-    </div>;
+    </div></CanvasDragProvider>;
 }
 
 export interface VaultGraphPort {

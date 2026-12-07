@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { documentDragIds } from "../../frontend_core/fcomponent/document-link-drag.ts";
-import { dragNodeUris, nodeUris, registerDocumentDrag } from "./document-drag.ts";
+import { nodeUris, registerDocumentDrag } from "./document-drag.ts";
 
 const ids = ["20261203120000-abc1234", "20261203110000-xyz5678"];
 const uris = ids.map(id => `siyuan://blocks/${id}`);
@@ -12,17 +11,8 @@ function transfer(entries = []) {
         getData: type => values.get(type) ?? "", setData: (type, value) => values.set(type, value) };
 }
 
-test("selected links export ordered original IDs; an unselected preview exports itself", () => {
-    const nodes = ids.map(id => ({ id: "preview:" + id, selected: true, data: { record: { id } } }));
-    assert.deepEqual(nodeUris([...ids, ids[0]]), uris);
-    const data = transfer();
-    dragNodeUris(documentDragIds(nodes, ids[1]), data);
-    assert.deepEqual([...data.values], payload);
-    assert.equal(data.effectAllowed, "copyLink");
-    assert.deepEqual(documentDragIds(nodes, "unselected-original"), ["unselected-original"]);
-});
-
 test("explorer augmentation preserves native payload/effects and disposes its listener", t => {
+    assert.deepEqual(nodeUris([...ids, ids[0]]), uris);
     const previous = globalThis.Element;
     globalThis.Element = class { closest() { return this; } };
     t.after(() => { if (previous) globalThis.Element = previous; else delete globalThis.Element; });

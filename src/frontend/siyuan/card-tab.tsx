@@ -2,8 +2,6 @@ import type { HostProps } from "../../frontend_core/fcomponent/runtime-host";
 import type { VaultGraphPort } from "../../frontend_core/fgeneral/canvas";
 import { DocumentIconRenderer } from "../../frontend_core/fcomponent/document-icon";
 import { NativeDocumentIcon } from "./document-icon";
-import { DocumentLinkDrag } from "../../frontend_core/fcomponent/document-link-drag";
-import { dragNodeUris } from "./document-drag";
 import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, showMessage, type Plugin, type Tab } from "siyuan";
@@ -79,7 +77,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: Hos
             const disposeFocus = observeDocumentTab(this.tab, () => { if (active) activateDocument(nodeId); });
             views.set(this.element, { nodeId, tab: this.tab, root, container, disposeFocus });
             this.data = { nodeId: data.nodeId };
-            root.render(<DocumentIconRenderer value={NativeDocumentIcon}><DocumentLinkDrag value={dragNodeUris}><NativeCardTab host={host} nodeId={data.nodeId} graph={graph} DocumentEditor={DocumentEditor} close={() => this.tab.close()} /></DocumentLinkDrag></DocumentIconRenderer>);
+            root.render(<DocumentIconRenderer value={NativeDocumentIcon}><NativeCardTab host={host} nodeId={data.nodeId} graph={graph} DocumentEditor={DocumentEditor} close={() => this.tab.close()} /></DocumentIconRenderer>);
         },
         destroy() {
             destroy(this.element);
