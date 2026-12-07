@@ -2,20 +2,28 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createDocumentFocus, observeDocumentTab } from "./document-focus.ts";
 
-test("native and prefab activations replay the current document when the canvas returns", () => {
+test("unchanged activations are silent but native/prefab changes and visibility replay still notify", () => {
     const focus = createDocumentFocus("native");
     const received = [];
     const stop = focus.subscribe(id => received.push(id));
+    focus.activate("native");
+    focus.activate("http-prefab");
     focus.activate("http-prefab");
     stop();
     focus.activate("fullscreen-prefab");
     assert.deepEqual(received, ["native", "http-prefab"]);
     const stopAgain = focus.subscribe(id => received.push(id));
     assert.deepEqual(received, ["native", "http-prefab", "fullscreen-prefab"]);
+    focus.activate("fullscreen-prefab");
     stopAgain();
+    const stopReplay = focus.subscribe(id => received.push(id));
+    assert.deepEqual(received, ["native", "http-prefab", "fullscreen-prefab", "fullscreen-prefab"]);
+    focus.activate("native");
+    assert.deepEqual(received, ["native", "http-prefab", "fullscreen-prefab", "fullscreen-prefab", "native"]);
+    stopReplay();
     focus.dispose();
     focus.subscribe(id => received.push(id));
-    assert.equal(received.length, 3);
+    assert.equal(received.length, 5);
 });
 
 test("tab focus follows host header activation without touching its renderer and disconnects", () => {

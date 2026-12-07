@@ -5,6 +5,7 @@ export function createDocumentFocus(initialId?: string) {
     let current = initialId;
     return {
         activate(id: string) {
+            if (id === current) return;
             current = id;
             for (const listener of listeners) listener(id);
         },
