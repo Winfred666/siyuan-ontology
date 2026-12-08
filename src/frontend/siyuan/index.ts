@@ -9,6 +9,7 @@ import { registerDocumentDrag } from "./document-drag";
 import { createDebounceSettings } from "./debounce-settings";
 import { createNativeSettings } from "./settings";
 import { createHostCapabilities } from "./desktop";
+import { createCommandExecutor } from "./command-execution";
 
 export default class OntologyCanvasPlugin extends Plugin {
     private canvas?: ReturnType<typeof registerCanvasTab>;
@@ -23,8 +24,8 @@ export default class OntologyCanvasPlugin extends Plugin {
         const backend = pluginBackend(this);
         const debounceSettings = createDebounceSettings(this);
         void debounceSettings.loaded.catch(reason => error(String(reason)));
-        this.prefabs = createNativePrefabs(this);
-        const host = createHostCapabilities(this.prefabs.exec, backend);
+        const host = createHostCapabilities(createCommandExecutor(error), backend);
+        this.prefabs = createNativePrefabs(this, host);
         this.setting = createNativeSettings(debounceSettings, this.prefabs);
         await this.prefabs.loaded.catch(reason => error(String(reason)));
         const style = document.createElement("style");

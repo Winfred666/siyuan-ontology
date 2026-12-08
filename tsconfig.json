@@ -9,15 +9,12 @@
             "DOM.Iterable"
         ],
         "skipLibCheck": true,
-        /* Bundler mode */
         "moduleResolution": "Bundler",
-        // "allowImportingTsExtensions": true,
         "allowSyntheticDefaultImports": true,
         "resolveJsonModule": true,
         "isolatedModules": true,
         "noEmit": true,
         "jsx": "react-jsx",
-        /* Linting */
         "strict": true,
         "noUnusedLocals": true,
         "noUnusedParameters": true,
@@ -28,9 +25,10 @@
             "node",
             "vite/client"
         ],
-        // "baseUrl": "./src",
         "paths": {
-            "@/*": ["./src/*"]
+            "@/*": [
+                "./src/*"
+            ]
         }
     },
     "include": [
@@ -41,7 +39,9 @@
         "src/frontend/**/*.ts",
         "src/frontend/**/*.tsx",
         "src/frontend_core/**/*.ts",
-        "src/frontend_core/**/*.tsx"
+        "src/frontend_core/**/*.tsx",
+        "src/frontend_prefabs/**/*.ts",
+        "src/frontend_prefabs/**/*.tsx"
     ],
     "references": [
         {

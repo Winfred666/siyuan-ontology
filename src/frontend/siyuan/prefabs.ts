@@ -12,8 +12,7 @@ const entrySchema = z.object({
 const catalogSchema = z.object({ root: z.string().default("Stack"), prefabs: z.array(entrySchema) }).passthrough();
 const bundled = ["Text", "Input", "WebView", "Button", "FileExplorer", "Git", "FleetStats", "Exec"];
 
-export function createNativePrefabs(plugin: Pick<Plugin, "loadData" | "saveData"> & { name: string }) {
-    let execution: HostCapabilities["exec"] | undefined;
+export function createNativePrefabs(plugin: Pick<Plugin, "loadData" | "saveData"> & { name: string }, host: HostCapabilities) {
     let catalog: z.infer<typeof catalogSchema> = { root: "Stack", prefabs: [] };
     const save = async (key: string, value: unknown) => {
         const result: unknown = await plugin.saveData(key, value);
@@ -46,20 +45,19 @@ export function createNativePrefabs(plugin: Pick<Plugin, "loadData" | "saveData"
         }, modules.filter(module => module.compact).map(module => module.default).filter(definition => "component" in definition));
         libraries.css = modules.map(module => module.css ?? "").join("\n");
         libraries.onAction = async event => {
-            try { await Promise.all(modules.map(module => module.onAction?.(event))); }
+            try {
+                const results = await Promise.all(modules.map(module => module.onAction?.(event, host)));
+                for (const result of results) if (typeof result === "string") showMessage(result, 5000);
+            }
             catch (error) { showMessage(String(error), 5000, "error"); }
         };
         const updated = { ...next, schema: libraries.library.toJSONSchema() };
         if (JSON.stringify(next.schema) !== JSON.stringify(updated.schema)) await save("catalog.json", updated);
         catalog = updated;
-        execution = (modules.find(module => module.default.name === "Exec") as (PrefabModule & { exec?: HostCapabilities["exec"] }) | undefined)?.exec;
         setPrefabLibraries(libraries);
     }
     const loaded = reload();
-    return { loaded, reload, async exec(action: Parameters<HostCapabilities["exec"]>[0]) {
-        if (!execution) throw new Error("Action is not installed: Exec");
-        return execution(action);
-    }, read: () => catalog,
+    return { loaded, reload, read: () => catalog,
         async update(id: string, enabled: boolean) {
             await loaded;
             const next = catalogSchema.parse(await plugin.loadData("catalog.json"));

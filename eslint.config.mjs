@@ -1,5 +1,6 @@
 import { builtinRules } from 'eslint/use-at-your-own-risk';
 import tseslint from 'typescript-eslint';
+import { prefabImports } from './scripts/lint-domain.mjs';
 
 const maxLines = builtinRules.get('max-lines');
 const lineLimit = max => ['error', { max, skipBlankLines: true, skipComments: true }];
@@ -94,15 +95,22 @@ export default [{
 }, {
   files: ['src/{frontend_core,backend_core,exec_provider}/**/*.{js,mjs,cjs,jsx,ts,tsx}', 'src/contracts/**/*.ts'],
   rules: {
-    'no-restricted-imports': ['error', { patterns: ['siyuan', 'siyuan/*', '**/frontend/**', '**/backend/**'] }],
+    'no-restricted-imports': ['error', { patterns: ['siyuan', 'siyuan/*', '**/frontend/**', '**/backend/**', '**/frontend_prefabs/**'] }],
     'no-restricted-globals': ['error', { name: 'fetch', message: 'Consume an injected semantic port.' }],
     'no-restricted-properties': ['error', { object: 'window', property: 'siyuan', message: 'Keep host access in the native frontend/backend.' }],
+  },
+}, {
+  files: ['src/frontend_prefabs/**/*.{ts,tsx}'],
+  rules: {
+    'no-restricted-imports': ['error', { patterns: [{ regex: `^(?!${prefabImports}$)`, message: 'Use OpenUI/React/Zod, contracts or frontend_core only.' }, { group: ['siyuan', 'siyuan/*', '**/frontend/**', '**/backend/**', '**/backend_core/**', '**/exec_provider/**'], message: 'Use the injected runtime host, never platform or execution implementations.' }] }],
+    'no-restricted-globals': ['error', { name: 'fetch', message: 'Use the injected runtime host.' }],
+    'no-restricted-properties': ['error', { object: 'window', property: 'siyuan' }, { object: 'window', property: 'fetch' }, { object: 'globalThis', property: 'fetch' }],
   },
 }, {
   files: ['src/contracts/**/*.*'],
   languageOptions: { parser: tseslint.parser },
   rules: {
-    'no-restricted-imports': ['error', { patterns: ['siyuan', 'siyuan/*', '**/frontend/**', '**/backend/**', '**/*_core/**'] }],
+    'no-restricted-imports': ['error', { patterns: ['siyuan', 'siyuan/*', '**/frontend/**', '**/backend/**', '**/*_core/**', '**/frontend_prefabs/**'] }],
     'local/line-comments': 'off',
     'local/no-comments': 'error',
     'local/max-lines': 'off',

@@ -108,6 +108,7 @@ export default defineConfig(buildTarget === "kernel" ? {
                 useLiveReload({ outputDir }),
                 watchExternalFiles([
                     "public/i18n/**",
+                    "src/frontend_prefabs/*.{ts,tsx}",
                     "./README*.md",
                     "./docs/*.md",
                     "./plugin.json"

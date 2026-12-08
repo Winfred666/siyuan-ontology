@@ -1,14 +1,12 @@
-import { readdir } from 'node:fs/promises';
+import fg from 'fast-glob';
 import { resolve, basename } from 'node:path';
 import { build } from 'vite';
 
 const dev = process.argv.includes('--dev');
 const watch = process.argv.includes('--watch');
-const root = resolve('src/frontend_core/fcomponent');
-const shared = ['runtime-host', 'openui-environment', 'document-icon'].map(name => resolve(root, name));
-const entries = (await readdir(resolve(root, 'prefabs'))).filter(file => file.endsWith('.tsx'))
-  .map(file => resolve(root, 'prefabs', file));
-entries.push(resolve('src/frontend/siyuan/prefabs/Exec.ts'));
+const sharedRoot = resolve('src/frontend_core/fcomponent');
+const shared = ['runtime-host', 'openui-environment', 'document-icon'].map(name => resolve(sharedRoot, name));
+const entries = fg.sync('src/frontend_prefabs/*.{ts,tsx}', { absolute: true, onlyFiles: true });
 for (const entry of entries) {
   await build({
     configFile: false, publicDir: false,
@@ -36,7 +34,7 @@ for (const entry of entries) {
       watch: watch ? {} : null,
       lib: { entry, formats: ['cjs'], fileName: () => `${basename(entry).replace(/\.tsx?$/, '')}.cjs` },
       rollupOptions: {
-        external: ['react', 'react/jsx-runtime', '@openuidev/react-lang', 'zod/v4', 'siyuan'],
+        external: ['react', 'react/jsx-runtime', '@openuidev/react-lang', 'zod', 'zod/v4'],
         output: { inlineDynamicImports: true, exports: 'named' },
       },
     },
