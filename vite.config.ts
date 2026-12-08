@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "path";
-import { defineConfig, type Plugin } from "vite";
+import { build, defineConfig, type Plugin } from "vite";
+import { compileString } from "sass";
+import ts from "typescript";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import zipPack from "vite-plugin-zip-pack";
 import fg from "fast-glob";
@@ -28,6 +30,7 @@ console.log("outputDir=>", outputDir);
 console.log("buildTarget=>", buildTarget);
 
 export default defineConfig(buildTarget === "kernel" ? {
+    plugins: [runtimePrefabTooling()],
     build: {
         outDir: outputDir,
         emptyOutDir: false,
@@ -189,5 +192,51 @@ function cleanupDistFiles(options: { patterns: string[], distDir: string }): Plu
                 }
             }
         }
+    };
+}
+
+function runtimePrefabTooling(): Plugin {
+    const id = "virtual:prefab-tooling";
+    return {
+        name: "runtime-prefab-tooling",
+        resolveId: name => name === id ? `\0${id}` : undefined,
+        async load(name) {
+            if (name !== `\0${id}`) return;
+            const files = fg.sync("src/{frontend_prefabs,frontend_core,contracts}/**/*.{ts,tsx,scss,css}")
+                .filter(file => !/\.(test|spec)\./.test(file));
+            const sources: Record<string, string> = {};
+            const shared: Record<string, string> = {};
+            const styles: Record<string, string> = {};
+            const imports = new Set<string>();
+            for (const file of files) {
+                this.addWatchFile(resolve(file));
+                const source = readFileSync(file, "utf8");
+                if (/\.(scss|css)$/.test(file)) {
+                    styles[file] = compileString(source, { style: "compressed", loadPaths: [resolve("node_modules")], url: new URL(file, `file://${process.cwd()}/`) }).css;
+                } else {
+                    if (file.startsWith("src/frontend_prefabs/")) sources[file.slice("src/frontend_prefabs/".length)] = source;
+                    else shared[file] = source;
+                    for (const imported of ts.preProcessFile(source, true, true).importedFiles) {
+                        if (/^(?:@(?:codemirror|lezer|uiw|base-ui)\/|lucide-react$|react-arborist$)/.test(imported.fileName)) imports.add(imported.fileName);
+                    }
+                }
+            }
+            const vendors = [...imports].sort();
+            const vendorSource = vendors.map((name, i) => `import * as v${i} from ${JSON.stringify(name)};export {v${i} as ${JSON.stringify(name)}};`).join("\n");
+            const vendorBuild = await build({
+                configFile: false, publicDir: false, logLevel: "error",
+                plugins: [{ name: "prefab-vendors", resolveId: name => name === "prefab-vendors" || name === resolve("prefab-vendors") ? "\0prefab-vendors" : undefined,
+                    load: name => name === "\0prefab-vendors" ? vendorSource : undefined }],
+                define: { "process.env.NODE_ENV": JSON.stringify("production") },
+                build: { write: false, minify: true, target: "es2020",
+                    lib: { entry: "prefab-vendors", formats: ["cjs"] },
+                    rollupOptions: { external: ["react", "react/jsx-runtime", "@openuidev/react-lang", "zod", "zod/v4"],
+                        output: { inlineDynamicImports: true, exports: "named" } } },
+            });
+            const result = Array.isArray(vendorBuild) ? vendorBuild[0] : vendorBuild;
+            if (!("output" in result)) throw new Error("Expected a prefab vendor bundle.");
+            const vendorCode = result.output.find(file => file.type === "chunk")?.code ?? "";
+            return `export const defaults=${JSON.stringify(sources)};export const tooling=${JSON.stringify({ shared, styles, vendors, vendorCode })};`;
+        },
     };
 }

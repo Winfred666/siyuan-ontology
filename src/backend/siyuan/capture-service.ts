@@ -2,6 +2,8 @@ import type * as kernel from "siyuan/kernel";
 import { createPluginBackend } from "./backend";
 import { createKernelRequest } from "./api";
 import { CommandConfiguration } from "./command-config";
+import { createPrefabService } from "./prefab-service";
+import { defaults, tooling } from "virtual:prefab-tooling";
 import type {
     CaptureBroadcast,
     CaptureRecord,
@@ -26,14 +28,17 @@ export class CaptureService {
     private readonly boundMethods: string[] = [];
 
     private readonly commands: CommandConfiguration;
+    private readonly prefabs: ReturnType<typeof createPrefabService>;
 
     constructor(private readonly api: kernel.ISiyuan) {
         this.commands = new CommandConfiguration(api);
+        this.prefabs = createPrefabService(api, defaults, tooling);
     }
 
     async start(): Promise<void> {
         this.stopped = false;
         await this.commands.load();
+        await this.prefabs.load();
         this.config = await this.readJson(CONFIG_FILE, this.config);
         this.recentCaptures = await this.readJson(HISTORY_FILE, []);
         if (this.stopped) return;
@@ -72,6 +77,7 @@ export class CaptureService {
         const { path } = request.context;
 
         try {
+            if (path === "/prefabs" || path.startsWith("/prefabs/")) return this.prefabs.handle(request);
             if (path === "/command/config" && method === "GET") {
                 return jsonResponse(200, this.commands.snapshot());
             }

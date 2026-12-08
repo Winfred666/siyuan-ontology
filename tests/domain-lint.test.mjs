@@ -48,7 +48,7 @@ void fetch('/api/read'); void window.fetch('/api/read'); void globalThis['fetch'
     for (const name of ['siyuan', '../frontend/siyuan/desktop', '../backend/siyuan/backend',
       '../backend_core/graph', '../exec_provider/commands', 'node:child_process']) {
       for (const code of [`import * as forbidden from '${name}';`, `export * from '${name}';`,
-        `void import('${name}');`, `require('${name}');`]) {
+        `void import('${name}');`, `require('${name}');`, `import native = require('${name}');`]) {
         writeFileSync(file, code);
         assert.ok(lintDomain(root).some(error => error.includes('Forbidden prefab import')), code);
       }
