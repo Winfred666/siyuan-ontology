@@ -60,7 +60,7 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
             onSelectionChange={ids => selections.set(container, ids)} subscribeFocus={focus.subscribe} revealNode={revealNode} visible={visible} openDocumentMenu={openDocumentMenu}
             resolveNodeIdFromText={text => resolveNodeIdFromText(backend, text)} /></DocumentLinkDrag></DocumentIconRenderer>);
     };
-    const disposeCopy = registerCanvasCopyCommand(plugin, () => {
+    registerCanvasCopyCommand(plugin, () => {
         const target = document.activeElement;
         const container = target?.closest<HTMLElement>(".okf-canvas-tab");
         if (!active || !container?.checkVisibility({ visibilityProperty: true }) || !container.clientWidth || !container.clientHeight ||
@@ -111,7 +111,6 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
     const topBar = plugin.addTopBar({ icon: "iconGraph", title: "Open OKF Canvas", position: "right", callback: () => { void open(); } });
     return { open, openInTab: cards.openInTab, dispose() {
         active = false;
-        disposeCopy();
         plugin.eventBus.off("switch-protyle", activated);
         plugin.eventBus.off("loaded-protyle-static", activated);
         focus.dispose();
