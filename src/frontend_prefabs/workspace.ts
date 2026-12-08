@@ -1,6 +1,6 @@
-import type { HostCapabilities } from "../../../contracts/host-capabilities";
-import { git as executeGit } from "../git-cms-model";
-import { command } from "../runtime-files";
+import type { HostCapabilities } from "../contracts/host-capabilities";
+import { git as executeGit } from "./git-cms-model";
+import { command } from "./runtime-files";
 
 export interface CommitEntry { hash: string; message: string; author: string; date: string }
 export interface DiffFile { path: string; status: string; staged?: boolean; revision?: string; added?: string; deleted?: string }

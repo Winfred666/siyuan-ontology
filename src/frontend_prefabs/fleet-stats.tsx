@@ -1,11 +1,11 @@
-import type { HostProps } from "./runtime-host";
-import type { PrefabRenderMode } from "./prefab-registry";
+import type { HostProps } from "../frontend_core/fcomponent/runtime-host";
+import type { PrefabRenderMode } from "../frontend_core/fcomponent/prefab-registry";
 import { History, RefreshCw } from "lucide-react";
-import { IconButton } from "./icon-button";
+import { IconButton } from "../frontend_core/fcomponent/icon-button";
 import { useCallback, useContext, useState } from "react";
 
 import { readFleet, type FleetPanel, type FleetTarget } from "./fleet-stats-model";
-import { DocumentIconRenderer } from "./document-icon";
+import { DocumentIconRenderer } from "../frontend_core/fcomponent/document-icon";
 import { usePrefabRead } from "./use-prefab-read";
 
 function FleetSummary({ panels }: { panels: readonly FleetPanel[] }) {

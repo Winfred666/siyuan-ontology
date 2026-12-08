@@ -1,7 +1,8 @@
+import "./runtime-prefabs.scss";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import { reactive, useStateField } from "@openuidev/react-lang";
-import GitView from "../frontend_core/fcomponent/scm-workspace/scm-workspace";
+import GitView from "./scm-workspace";
 const selection = {
     selectedFile: reactive(z.string().nullable().optional()),
     lines: reactive(z.array(z.number().int().positive()).min(1).max(2).nullable().optional()),

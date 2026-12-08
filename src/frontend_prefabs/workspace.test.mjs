@@ -13,13 +13,13 @@ async function load(path) {
   const source = await readFile(new URL(path, import.meta.url), 'utf8');
   let { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext } });
   for (const name of ['git-cms-model', 'runtime-files']) {
-    if (outputText.includes(`"../${name}"`)) outputText = outputText.replace(`"../${name}"`, JSON.stringify(await load(`../${name}.ts`)));
+    if (outputText.includes(`"./${name}"`)) outputText = outputText.replace(`"./${name}"`, JSON.stringify(await load(`./${name}.ts`)));
   }
   return moduleURL(outputText);
 }
 const { createWorkspace } = await import(await load('./workspace.ts'));
 const { loadHistory } = await import(await load('./load-history.ts'));
-const { writeFile: saveFile } = await import(await load('../runtime-files.ts'));
+const { writeFile: saveFile } = await import(await load('./runtime-files.ts'));
 
 test('original Git staging, contents, counts and history use the injected command port', async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'okf-scm-port-'));

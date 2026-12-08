@@ -1,7 +1,7 @@
 import { CodeEditorSkeleton } from './prefab-skeleton';
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { Button } from './prefab-controls';
-import { useRuntimeHost } from './runtime-host';
+import { useRuntimeHost } from '../frontend_core/fcomponent/runtime-host';
 import { readFile, writeFile } from './runtime-files';
 import { errorMessage } from './runtime-files';
 import type { TextDraft } from './file-drafts';

@@ -66,11 +66,11 @@ test('tab retains every metric, history graphs, details and controls', () => {
   assert.match(markup, /Sample 2026-12-04T16:00:00Z/);
 });
 
-const { DocumentIconRenderer } = await import(frontendModule('./document-icon.tsx'));
-const { createPrefabLibraries, setPrefabLibraries } = await import(frontendModule('./prefab-library.tsx'));
-const modules = await Promise.all(['FleetStats', 'Text', 'FileExplorer'].map(name => import(frontendModule(`./prefabs/${name}.tsx`))));
+const { DocumentIconRenderer } = await import(frontendModule('../frontend_core/fcomponent/document-icon.tsx'));
+const { createPrefabLibraries, setPrefabLibraries } = await import(frontendModule('../frontend_core/fcomponent/prefab-library.tsx'));
+const modules = await Promise.all(['FleetStats', 'Text', 'FileExplorer'].map(name => import(frontendModule(`./${name}.tsx`))));
 setPrefabLibraries(createPrefabLibraries({ components: modules.map(module => module.default) }, modules.filter(module => module.compact).map(module => module.default)));
-const { openuiIconView } = await import(frontendModule('./openui-library.tsx'));
+const { openuiIconView } = await import(frontendModule('../frontend_core/fcomponent/openui-library.tsx'));
 const renderIcon = element => renderToStaticMarkup(createElement(DocumentIconRenderer, {
   value: ({ icon, size, className }) => createElement('svg', { 'data-native-icon': icon, width: size, className }),
 }, element));

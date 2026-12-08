@@ -6,7 +6,7 @@ const dev = process.argv.includes('--dev');
 const watch = process.argv.includes('--watch');
 const sharedRoot = resolve('src/frontend_core/fcomponent');
 const shared = ['runtime-host', 'openui-environment', 'document-icon'].map(name => resolve(sharedRoot, name));
-const entries = fg.sync('src/frontend_prefabs/*.{ts,tsx}', { absolute: true, onlyFiles: true });
+const entries = fg.sync('src/frontend_prefabs/[A-Z]*.{ts,tsx}', { absolute: true, onlyFiles: true });
 for (const entry of entries) {
   await build({
     configFile: false, publicDir: false,

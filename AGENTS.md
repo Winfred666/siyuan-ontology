@@ -6,4 +6,4 @@ Native entrypoints: [frontend](src/frontend/siyuan/index.ts), [backend](src/back
 Import `frontend_core` and `backend_core` directly; keep both and `exec_provider` host-agnostic.
 Contracts share custom data and core capability protocols; native SDK/API signatures stay with their implementations.
 
-Runtime components/actions live flat in `src/frontend_prefabs/`; consume injected host capabilities. Prefabs may use frontend_core; frontend_core must never import prefabs.
+Runtime components/actions and private helpers live flat in `src/frontend_prefabs/`; uppercase filenames are build entries. Consume injected host capabilities. Prefabs may use frontend_core; frontend_core must never import prefabs.

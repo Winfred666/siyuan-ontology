@@ -1,6 +1,6 @@
 import { CodeEditorSkeleton } from './prefab-skeleton';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { useRuntimeHost } from './runtime-host';
+import { useRuntimeHost } from '../frontend_core/fcomponent/runtime-host';
 import { RuntimeTree, runtimePath } from './runtime-tree';
 import { ArrowLeft } from 'lucide-react';
 

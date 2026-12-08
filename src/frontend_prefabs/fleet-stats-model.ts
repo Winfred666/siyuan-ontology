@@ -1,4 +1,4 @@
-import type { HostCapabilities } from "../../contracts/host-capabilities";
+import type { HostCapabilities } from "../contracts/host-capabilities";
 
 export interface FleetTarget { runtime?: string; machine: string }
 

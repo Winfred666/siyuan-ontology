@@ -1,21 +1,26 @@
 import { ScmSkeleton } from './skeleton';
-import { CodeEditorSkeleton } from '../prefab-skeleton';
-import { FileExplorerSkeleton } from '../prefab-skeleton';
-import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
-import { useWorkspace } from '../runtime-host';
+import { CodeEditorSkeleton } from './prefab-skeleton';
+import { FileExplorerSkeleton } from './prefab-skeleton';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { useRuntimeHost } from '../frontend_core/fcomponent/runtime-host';
 import { Tooltip } from '@base-ui/react/tooltip';
-import { IconButton } from '../prefab-controls';
-import { ExpandList } from '../expand-list';
+import { IconButton } from './prefab-controls';
+import { ExpandList } from './expand-list';
 import { ArrowUpFromLine, ArrowUp, ArrowDown, Copy, RefreshCw, Plus, Minus, GitBranch, X } from 'lucide-react';
-import { errorMessage } from '../runtime-files';
-import type { Workspace } from './workspace';
+import { errorMessage } from './runtime-files';
+import { createWorkspace, type Workspace } from './workspace';
 import type { CommitEntry, DiffFile } from './workspace';
-import { FileIcon } from '../file-icon';
+import { FileIcon } from './file-icon';
 
 import './scm-workspace.scss';
 import { DiffView, patchMetadata } from './diff-view';
 import { loadHistory } from './load-history';
 import { HistoryGraph } from './history-graph';
+
+function useWorkspace() {
+  const host = useRuntimeHost();
+  return useMemo(() => createWorkspace(host), [host]);
+}
 
 function Action({ label, icon, ...props }: ComponentProps<typeof IconButton> & { label: string }) {
   return <IconButton variant="tertiary" size="2-extra-small" title={label} aria-label={label} icon={icon} {...props} />;

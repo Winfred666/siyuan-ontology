@@ -1,4 +1,4 @@
-import type { HostCapabilities } from "../../contracts/host-capabilities";
+import type { HostCapabilities } from "../contracts/host-capabilities";
 
 export interface DirectoryEntry { name: string; directory: boolean; }
 export const errorMessage = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);

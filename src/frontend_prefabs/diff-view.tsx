@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EditorState, EditorView, lineNumbers, minimalSetup } from '@uiw/react-codemirror';
 import { MergeView, unifiedMergeView } from '@codemirror/merge';
-import { errorMessage } from '../runtime-files';
-import { editorTheme, languageFor, selectedLines, revealLines } from '../code-input';
+import { errorMessage } from './runtime-files';
+import { editorTheme, languageFor, selectedLines, revealLines } from './code-input';
 import type { Workspace } from './workspace';
 
 type Contents = Awaited<ReturnType<Workspace['fileDiffContents']>>;

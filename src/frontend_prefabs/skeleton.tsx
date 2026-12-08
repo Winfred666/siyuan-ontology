@@ -1,4 +1,4 @@
-import { Skeleton } from '../prefab-controls';
+import { Skeleton } from './prefab-controls';
 import './scm-workspace.scss';
 
 export function ScmSkeleton() {

@@ -1,4 +1,5 @@
 .okf-root {
+    .okf-openui-inline .okf-fleet-stats { flex: none; height: min(360px, 50vh); overflow: auto; }
     .okf-prefab-summary { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
     .okf-prefab-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
     .okf-prefab-toolbar input:not([type="checkbox"]) { flex: 1; min-width: 140px; }

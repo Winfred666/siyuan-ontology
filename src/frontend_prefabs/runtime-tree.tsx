@@ -1,7 +1,7 @@
 import { FileExplorerSkeleton } from './prefab-skeleton';
 import { hasFileDraft } from './file-drafts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { HostCapabilities } from "../../contracts/host-capabilities";
+import type { HostCapabilities } from "../contracts/host-capabilities";
 import { atOrBelow, childPath, ExplorerTree, parentPath, type ExplorerEntry } from './explorer-tree';
 import { checkEntryName, createEntry, errorMessage, listFiles, renameEntry, type DirectoryEntry } from './runtime-files';
 

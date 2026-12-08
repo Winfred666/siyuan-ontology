@@ -8,8 +8,6 @@ import { RuntimeHostProvider } from "./runtime-host";
 import { OpenUIEnvironment } from "./openui-environment";
 import { usePrefabLibraries } from "./prefab-library";
 import "./openui.scss";
-import "./builtin-prefabs.scss";
-import "./runtime-prefabs.scss";
 
 
 type ContentProps = Pick<PrefabProps, "node" | "mode" | "host" | "WebPortal" | "interactive">;

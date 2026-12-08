@@ -1,7 +1,8 @@
+import "./runtime-prefabs.scss";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import { reactive, useStateField } from "@openuidev/react-lang";
-import FileExplorerView from "../frontend_core/fcomponent/file-explorer";
+import FileExplorerView from "./file-explorer";
 const selection = {
     selectedFile: reactive(z.string().nullable().optional()),
     lines: reactive(z.array(z.number().int().positive()).min(1).max(2).nullable().optional()),
