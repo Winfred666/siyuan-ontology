@@ -10,24 +10,29 @@ hooks.deregister();
 const backend = createPluginBackend({ client: { fetch: (...args) => globalThis.fetch(...args) } });
 const { readNodeMetadata, writeNodeType } = backend;
 
-test("custom-ontology-type reads and writes only native attributes", async t => {
-    const calls = [];
-    const original = globalThis.fetch;
-    t.after(() => { globalThis.fetch = original; });
-    globalThis.fetch = async (route, options) => {
-        calls.push([route, JSON.parse(options.body)]);
-        return new Response(JSON.stringify({ code: 0, data: { "custom-ontology-type": "project" } }));
-    };
-    assert.deepEqual(await readNodeMetadata("20261203042339-qq2264v"), { nodeType: "project", icon: undefined, geometry: undefined });
-    await writeNodeType("20261203042339-qq2264v", " person ");
-    await writeNodeType("20261203042339-qq2264v", "");
-    assert.deepEqual(calls, [
-        ["/api/attr/getBlockAttrs", { id: "20261203042339-qq2264v" }],
-        ["/api/attr/setBlockAttrs", { id: "20261203042339-qq2264v", attrs: { "custom-ontology-type": "person" } }],
-        ["/api/attr/setBlockAttrs", { id: "20261203042339-qq2264v", attrs: { "custom-ontology-type": "" } }],
-    ]);
-    globalThis.fetch = async () => new Response(JSON.stringify({ code: -1, msg: "Read only" }));
-    await assert.rejects(writeNodeType("20261203042339-qq2264v", "project"), /Read only/);
+test("node types round-trip through native tags while preserving user tags", async t => {
+    const id = "20261203042339-qq2264v";
+    const attrs = { tags: "research,topic/design" };
+    t.mock.method(globalThis, "fetch", async (route, options) => {
+        const body = JSON.parse(options.body);
+        if (route === "/api/attr/setBlockAttrs") {
+            assert.deepEqual(Object.keys(body.attrs), ["tags"]);
+            Object.assign(attrs, body.attrs);
+        } else assert.equal(route, "/api/attr/getBlockAttrs");
+        return Response.json({ code: 0, data: attrs });
+    });
+    assert.equal((await readNodeMetadata(id)).nodeType, undefined);
+    await writeNodeType(id, " project ");
+    assert.equal(attrs.tags, "research,topic/design,type/project");
+    assert.equal((await readNodeMetadata(id)).nodeType, "project");
+    await writeNodeType(id, "person");
+    assert.equal(attrs.tags, "research,topic/design,type/person");
+    assert.equal((await readNodeMetadata(id)).nodeType, "person");
+    await writeNodeType(id, "");
+    assert.equal(attrs.tags, "research,topic/design");
+    assert.equal((await readNodeMetadata(id)).nodeType, undefined);
+    t.mock.method(globalThis, "fetch", async () => Response.json({ code: -1, msg: "Read only" }));
+    await assert.rejects(writeNodeType(id, "project"), /Read only/);
 });
 
 test("document capability returns native Markdown and rejects failed reads", async t => {

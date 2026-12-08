@@ -1,8 +1,8 @@
 import type { VaultEdge, VaultGeometry, VaultNode } from "../../contracts/vault-graph";
-import { createNodeMetadata } from "./node-type";
+import { createNodeMetadata, readNodeType } from "./node-type";
 import type { createKernelRequest } from "./api";
 
-interface DocumentRow { id: string; content: string; box: string; path: string }
+interface DocumentRow { id: string; content: string; box: string; path: string; tag: string }
 interface ReferenceRow { source: string; target: string }
 interface PayloadRow { id: string; root_id: string; content: string }
 
@@ -25,7 +25,7 @@ export function createVaultIndex(request: ReturnType<typeof createKernelRequest>
 
     async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: VaultEdge[]; geometry: VaultGeometry }> {
         const [documents, payloads, references, markdownLinks] = await Promise.all([
-            query<DocumentRow>("SELECT id, content, box, path FROM blocks WHERE type = 'd' ORDER BY box, path LIMIT -1"),
+            query<DocumentRow>("SELECT id, content, box, path, tag FROM blocks WHERE type = 'd' ORDER BY box, path LIMIT -1"),
             query<PayloadRow>("SELECT id, root_id, content FROM blocks WHERE type = 'custom' AND substr(markdown, 1, 19) = ';;;ontology/openui' || char(10) LIMIT -1"),
             query<ReferenceRow>("SELECT DISTINCT root_id AS source, def_block_root_id AS target FROM refs LIMIT -1"),
             query<ReferenceRow>(`SELECT DISTINCT s.root_id AS source, b.root_id AS target FROM spans s
@@ -45,10 +45,10 @@ export function createVaultIndex(request: ReturnType<typeof createKernelRequest>
             const parentPath = doc.path.slice(0, doc.path.lastIndexOf("/")) + ".sy";
             const parentId = paths.get(doc.box + parentPath);
             add("hierarchy", parentId, doc.id);
-            const { geometry: saved, ...metadata } = await readNodeMetadata(doc.id);
+            const { geometry: saved, icon } = await readNodeMetadata(doc.id);
             if (saved) geometry[doc.id] = saved;
             const payload = await firstPayload(payloads.filter(block => block.root_id === doc.id));
-            return { id: doc.id, label: doc.content, parentId, ...metadata,
+            return { id: doc.id, label: doc.content, parentId, icon, nodeType: readNodeType(doc.tag.split("#")),
                 prefab: payload === undefined ? undefined : { type: "openui", source: payload.content, blockId: payload.id } };
         }));
         for (const ref of [...references, ...markdownLinks]) add("reference", ref.source, ref.target);

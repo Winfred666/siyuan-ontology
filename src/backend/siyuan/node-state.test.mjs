@@ -9,7 +9,7 @@ const nodeId = '20261204115404-5lc5mqd';
 test('node state uses native attributes, preserving unrelated attributes', async t => {
   const original = globalThis.fetch;
   const calls = [];
-  const attrs = { 'custom-ontology-type': 'hardware' };
+  const attrs = { tags: 'research,type/hardware,favorite' };
   globalThis.fetch = async (url, options) => {
     const body = JSON.parse(options.body);
     calls.push({ url, ...body });
@@ -20,7 +20,7 @@ test('node state uses native attributes, preserving unrelated attributes', async
   assert.equal(await getNodeState(nodeId), null);
   await setNodeState(nodeId, { input: 'saved', result: { stdout: 'output', exit_code: 0 } });
   assert.deepEqual(await getNodeState(nodeId), { input: 'saved', result: { stdout: 'output', exit_code: 0 } });
-  assert.equal(attrs['custom-ontology-type'], 'hardware');
+  assert.equal(attrs.tags, 'research,type/hardware,favorite');
   assert.equal(calls[0].url, '/api/attr/getBlockAttrs');
   assert.deepEqual(calls[1], { url: '/api/attr/setBlockAttrs', id: nodeId, attrs: { 'custom-ontology-state': '{"input":"saved","result":{"stdout":"output","exit_code":0}}' } });
 });

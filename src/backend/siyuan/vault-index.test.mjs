@@ -14,12 +14,12 @@ const { readVaultIndex } = backend;
 test('native Markdown links resolve block endpoints to documents and share reference deduplication', async t => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  db.exec(`CREATE TABLE blocks (id TEXT, root_id TEXT, type TEXT, content TEXT, box TEXT, path TEXT, markdown TEXT);
+  db.exec(`CREATE TABLE blocks (id TEXT, root_id TEXT, type TEXT, content TEXT, box TEXT, path TEXT, markdown TEXT, tag TEXT DEFAULT '');
     CREATE TABLE refs (root_id TEXT, def_block_root_id TEXT);
     CREATE TABLE spans (block_id TEXT, root_id TEXT, type TEXT, markdown TEXT);`);
   const [frame, left, right, outside, leftBlock, rightBlock] = ['aaaaaaa', 'bbbbbbb', 'ccccccc', 'ddddddd', 'eeeeeee', 'fffffff']
     .map(suffix => `20261205000000-${suffix}`);
-  const insertBlock = db.prepare('INSERT INTO blocks VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const insertBlock = db.prepare('INSERT INTO blocks (id, root_id, type, content, box, path, markdown) VALUES (?, ?, ?, ?, ?, ?, ?)');
   for (const [id, path] of [[frame, `/${frame}.sy`], [left, `/${frame}/${left}.sy`],
     [right, `/${frame}/${right}.sy`], [outside, `/${outside}.sy`]]) {
     insertBlock.run(id, id, 'd', id, 'box', path, '');
@@ -57,10 +57,10 @@ test('failed native reads do not silently replace a prefab with empty content', 
 test('index forwards native OpenUI blocks in document order without parsing source or code fences', async t => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  db.exec(`CREATE TABLE blocks (id TEXT, root_id TEXT, type TEXT, content TEXT, box TEXT, path TEXT, markdown TEXT);
+  db.exec(`CREATE TABLE blocks (id TEXT, root_id TEXT, type TEXT, content TEXT, box TEXT, path TEXT, markdown TEXT, tag TEXT DEFAULT '');
     CREATE TABLE refs (root_id TEXT, def_block_root_id TEXT);
     CREATE TABLE spans (root_id TEXT, type TEXT, markdown TEXT);`);
-  const insert = db.prepare('INSERT INTO blocks VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const insert = db.prepare('INSERT INTO blocks (id, root_id, type, content, box, path, markdown) VALUES (?, ?, ?, ?, ?, ?, ?)');
   insert.run('doc', 'doc', 'd', 'Document', 'box', '/doc.sy', '');
   for (const [id, type, source, prefix] of [['native', 'custom', 'root = Text("native")', ';;;ontology/openui'],
     ['invalid', 'custom', 'broken source', ';;;ontology/openui'],
@@ -71,20 +71,24 @@ test('index forwards native OpenUI blocks in document order without parsing sour
     ['old', 'custom', '{"surfaceUpdate":{}}', ';;;ontology/a2ui']]) {
     insert.run(id, 'doc', type, source, 'box', '', prefix + '\n' + source + '\n;;;');
   }
+  db.prepare("UPDATE blocks SET tag = ? WHERE id = 'doc'").run('#research# #type/project# #favorite#');
   let first = 'native';
   t.mock.method(globalThis, 'fetch', async (route, options) => {
     const body = JSON.parse(options.body);
     if (route === '/api/query/sql') return Response.json({ code: 0, data: db.prepare(body.stmt).all() });
     if (route === '/api/block/getBlockIndex') return Response.json({ code: 0, data: body.id === first ? 1 : 2 });
     assert.equal(route, '/api/attr/getBlockAttrs');
-    return Response.json({ code: 0, data: { icon: '1f680' } });
+    return Response.json({ code: 0, data: { icon: '1f680', tags: 'type/not-the-sql-index' } });
   });
   let node = (await readVaultIndex()).nodes[0];
   assert.equal(node.icon, '1f680');
+  assert.equal(node.nodeType, 'project');
   assert.deepEqual(node.prefab, { type: 'openui', source: 'root = Text("native")', blockId: 'native' });
   first = 'invalid';
   assert.deepEqual((await readVaultIndex()).nodes[0].prefab, { type: 'openui', source: 'broken source', blockId: 'invalid' });
   db.exec("DELETE FROM blocks WHERE id IN ('native', 'invalid')");
   assert.equal((await readVaultIndex()).nodes[0].prefab, undefined);
   assert.equal(db.prepare("SELECT content FROM blocks WHERE id = 'code'").get().content, 'root = Text("code")');
+  db.prepare("UPDATE blocks SET tag = ? WHERE id = 'doc'").run('#topic/project# #prototype#');
+  assert.equal((await readVaultIndex()).nodes[0].nodeType, undefined);
 });
