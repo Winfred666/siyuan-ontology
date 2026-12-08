@@ -11,11 +11,16 @@ export function usePrefabRead() { return { data, loading: false, error: '', refr
 const cache = new Map();
 function frontendModule(path) {
   if (cache.has(path)) return cache.get(path);
-  const source = readFileSync(new URL(path, import.meta.url), 'utf8');
+  let source = readFileSync(new URL(path, import.meta.url), 'utf8');
+  if (path.endsWith('FleetStats.tsx')) {
+    const tree = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const hook = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'usePrefabRead');
+    source = source.slice(0, hook.pos) + `\nimport { usePrefabRead } from ${JSON.stringify(hookUrl)};\n` + source.slice(hook.end);
+  }
   const code = path.endsWith('.json') ? `export default ${source}` : ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText.replace(/import ['"][^'"\n]+\.scss['"];?/g, '').replace(/from ['"]([^'"\n]+)['"]/g, (_, specifier) => {
-    if (specifier === './use-prefab-read') return `from ${JSON.stringify(hookUrl)}`;
+  }).outputText.replace(/import ['"][^'"\n]+\.css['"];?/g, '').replace(/from ['"]([^'"\n]+)['"]/g, (_, specifier) => {
+    if (specifier === hookUrl) return `from ${JSON.stringify(hookUrl)}`;
     if (!specifier.startsWith('.')) return `from ${JSON.stringify(import.meta.resolve(specifier))}`;
     const target = new URL(specifier, new URL(path, import.meta.url));
     const file = specifier.endsWith('.json') ? target : ['.ts', '.tsx'].map(ext => new URL(target.href + ext)).find(existsSync);
@@ -26,12 +31,12 @@ function frontendModule(path) {
   return url;
 }
 const { setData } = await import(hookUrl);
-const { fleetHistory } = await import(frontendModule('./fleet-stats-model.ts'));
-const { FleetStatsCard } = await import(frontendModule('./fleet-stats.tsx'));
+const { fleetHistory } = await import(frontendModule('./FleetStats.tsx'));
+const { FleetStatsCard } = await import(frontendModule('./FleetStats.tsx'));
 const snapshot = machine => fleetHistory([{ timestamp: '2026-12-04T16:00:00Z', machines: { mac: { status: 'online', ...machine } } }], 'mac');
 const populated = snapshot({ cpu: 12.3, memory: { pct: 42.1 }, disk: { '/': { pct: 61.2 }, '/extra': { pct: 99 } },
   gpu: { primary: { util_pct: 33.3 }, secondary: { util_pct: 98 } } });
-const renderFleet = mode => renderToStaticMarkup(createElement(FleetStatsCard, { machine: 'mac', mode, host: {} }));
+const renderFleet = mode => renderToStaticMarkup(createElement(FleetStatsCard, { machine: 'mac', mode }));
 const labels = markup => [...markup.matchAll(/class="okf-fleet-reading" role="group" aria-label="([^"]+)"/g)].map(match => match[1]);
 
 test('card has four short plain readings using the first GPU and current values', () => {
@@ -77,7 +82,7 @@ const renderIcon = element => renderToStaticMarkup(createElement(DocumentIconRen
 
 test('FleetStatsCard compact shows machine name next to 12px device icon above readings', () => {
   setData(populated);
-  const markup = renderIcon(createElement(FleetStatsCard, { machine: 'mac', mode: 'card', compact: true, icon: 'computer', host: {} }));
+  const markup = renderIcon(createElement(FleetStatsCard, { machine: 'mac', mode: 'card', compact: true, icon: 'computer' }));
   assert.deepEqual(labels(markup), ['Memory: 42.1%', 'Disk: 61.2%', 'GPU: 33.3%', 'CPU: 12.3%']);
   assert.match(markup, /<div class="okf-fleet-device"><svg data-native-icon="computer" width="12"[^>]*><\/svg><span class="okf-fleet-machine">mac<\/span><\/div><div class="okf-fleet-summary">/);
 });

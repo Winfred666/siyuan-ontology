@@ -35,10 +35,11 @@ test('prefab domain lint allows fetch and keeps flat source and native import bo
   const root = mkdtempSync(join(tmpdir(), 'canvas-prefab-lint-'));
   const file = join(root, 'src/frontend_prefabs/Network.ts');
   const allowed = `
+import './card.css'; import { helper } from './helper';
 import { z } from 'zod/v4';
 import type { HostCapabilities } from '../contracts/host-capabilities';
 import { useRuntimeHost } from '../frontend_core/fcomponent/runtime-host';
-import { helper } from './helper';
+const load = () => import('https://esm.sh/@codemirror/view');
 void fetch('/api/read'); void window.fetch('/api/read'); void globalThis['fetch']('/api/read');
 `;
   try {
@@ -46,13 +47,15 @@ void fetch('/api/read'); void window.fetch('/api/read'); void globalThis['fetch'
     writeFileSync(file, allowed);
     assert.deepEqual(lintDomain(root), []);
     for (const name of ['siyuan', '../frontend/siyuan/desktop', '../backend/siyuan/backend',
-      '../backend_core/graph', '../exec_provider/commands', 'node:child_process']) {
+      '../backend_core/graph', '../exec_provider/commands', 'node:child_process', '@uiw/react-codemirror']) {
       for (const code of [`import * as forbidden from '${name}';`, `export * from '${name}';`,
         `void import('${name}');`, `require('${name}');`, `import native = require('${name}');`]) {
         writeFileSync(file, code);
         assert.ok(lintDomain(root).some(error => error.includes('Forbidden prefab import')), code);
       }
     }
+    writeFileSync(file, "import remote from 'https://esm.sh/zod';");
+    assert.ok(lintDomain(root).some(error => error.includes('dynamic import()')));
     for (const access of ['window.siyuan', "window['siyuan']"]) {
       writeFileSync(file, `void ${access};`);
       assert.ok(lintDomain(root).some(error => error.includes('Native globals')), access);

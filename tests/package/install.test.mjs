@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { once } from 'node:events';
@@ -25,6 +25,11 @@ test('installed package serves /exec and streaming with shared dependencies and 
     }
     for (const file of ['src', 'node_modules', 'package.json', 'runtime/.venv', 'runtime/exec_provider/__pycache__']) {
       assert.ok(!existsSync(join(install, file)), `Unexpected ${file}`);
+    }
+    const sources = readdirSync('src/frontend_prefabs').filter(name => /\.(tsx?|css)$/.test(name)).sort();
+    assert.deepEqual(readdirSync(join(install, 'prefabs/source')).sort(), sources);
+    for (const source of sources) {
+      assert.deepEqual(readFileSync(join(install, 'prefabs/source', source)), readFileSync(join('src/frontend_prefabs', source)), source);
     }
     const runtime = join(install, 'runtime');
     const project = resolve('scripts/runtime');
@@ -62,7 +67,7 @@ test('installed package serves /exec and streaming with shared dependencies and 
     const events = (await stream.text()).split('\n').filter(line => line.startsWith('data:'))
       .map(line => JSON.parse(line.slice(5)));
     assert.ok(events.some(event => event.type === 'exit' && event.exit_code === 0));
-    for (const file of ['prefabs', 'catalog.json']) assert.ok(!existsSync(join(install, file)));
+    assert.ok(!existsSync(join(install, 'catalog.json')));
     assert.ok(!existsSync(join(runtime, '.venv')), 'Packaged checks must reuse the worktree environment');
   } finally {
     if (child?.pid && child.exitCode === null) {

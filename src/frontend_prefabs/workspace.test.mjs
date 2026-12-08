@@ -5,34 +5,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import test from 'node:test';
-import ts from 'typescript';
+import { frontendModule, mockExec } from './test-modules.mjs';
 
 const run = promisify(execFile);
-const moduleURL = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
-async function load(path) {
-  const source = await readFile(new URL(path, import.meta.url), 'utf8');
-  let { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext } });
-  for (const name of ['git-cms-model', 'runtime-files']) {
-    if (outputText.includes(`"./${name}"`)) outputText = outputText.replace(`"./${name}"`, JSON.stringify(await load(`./${name}.ts`)));
-  }
-  return moduleURL(outputText);
-}
-const { createWorkspace } = await import(await load('./workspace.ts'));
-const { loadHistory } = await import(await load('./load-history.ts'));
-const { writeFile: saveFile } = await import(await load('./runtime-files.ts'));
+const { createWorkspace } = await import(frontendModule('./workspace.ts'));
+const { loadHistory } = await import(frontendModule('./load-history.ts'));
+const { writeFile: saveFile } = await import(frontendModule('./runtime-files.ts'));
 
-test('original Git staging, contents, counts and history use the injected command port', async t => {
+test('original Git staging, contents, counts and history use transparent HTTP execution', async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'okf-scm-port-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  const calls = [];
-  const host = { async exec(action) {
-    calls.push(action);
+  const calls = mockExec(t, async action => {
     assert.equal(action.runtime, 'mac');
     assert.ok(action.cwd === cwd || action.cwd === join(cwd, 'nested'));
     const { stdout, stderr } = await run(action.argv[0], action.argv.slice(1), { cwd: action.cwd });
     return { stdout, stderr, exit_code: 0 };
-  } };
-  const w = createWorkspace(host);
+  });
+  const w = createWorkspace();
   const git = args => w.git('mac', cwd, args);
   await git(['init', '-b', 'main']);
   await git(['config', 'user.name', 'Port test']);
@@ -60,19 +49,19 @@ test('original Git staging, contents, counts and history use the injected comman
   assert.ok(calls.filter(c => c.argv[0] === 'git').every(c => c.argv[1] === '--literal-pathspecs'));
 });
 
-test('file saves keep the original atomic write and disk-conflict behavior through host.exec stdin', async t => {
+test('file saves keep the original atomic write and disk-conflict behavior through HTTP stdin', async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'okf-editor-port-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   await writeFile(join(cwd, 'draft.txt'), 'first');
-  const host = { exec: action => new Promise((resolve, reject) => {
+  mockExec(t, action => new Promise((resolve, reject) => {
     const process = execFile(action.argv[0], action.argv.slice(1), { cwd: action.cwd }, (error, stdout, stderr) => {
       if (error && typeof error.code !== 'number') reject(error);
       else resolve({ stdout, stderr, exit_code: error?.code ?? 0 });
     });
     process.stdin.end(action.stdin);
-  }) };
-  await saveFile(host, 'mac', cwd, 'draft.txt', 'saved', 'first');
+  }));
+  await saveFile('mac', cwd, 'draft.txt', 'saved', 'first');
   assert.equal(await readFile(join(cwd, 'draft.txt'), 'utf8'), 'saved');
-  await assert.rejects(saveFile(host, 'mac', cwd, 'draft.txt', 'stale overwrite', 'first'), /File changed on disk/);
+  await assert.rejects(saveFile('mac', cwd, 'draft.txt', 'stale overwrite', 'first'), /File changed on disk/);
   assert.equal(await readFile(join(cwd, 'draft.txt'), 'utf8'), 'saved');
 });

@@ -1,5 +1,5 @@
 import { Skeleton } from './prefab-controls';
-import './scm-workspace.scss';
+import './scm-workspace.css';
 
 export function ScmSkeleton() {
   return <section className="scm-workspace" role="status" aria-label="Loading source control" aria-busy="true" data-widget-loading style={{ gridRow: 2 }}>

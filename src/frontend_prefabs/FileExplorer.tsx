@@ -1,4 +1,5 @@
-import "./runtime-prefabs.scss";
+import { Suspense } from "react";
+import "./runtime-prefabs.css";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import { reactive, useStateField } from "@openuidev/react-lang";
@@ -13,7 +14,7 @@ export default defineComponent({ name: "FileExplorer", description: "Runtime fil
     const selected = useStateField("selectedFile", props.selectedFile);
     const lines = useStateField("lines", props.lines);
     return <div className="okf-runtime-prefab">
-        <FileExplorerView {...props} selectedFile={selected.value} lines={lines.value}
-            onSelectedFileChange={selected.setValue} onLinesChange={lines.setValue} />
+        <Suspense fallback={<div role="status" aria-busy="true">Loading files...</div>}><FileExplorerView {...props} selectedFile={selected.value} lines={lines.value}
+            onSelectedFileChange={selected.setValue} onLinesChange={lines.setValue} /></Suspense>
     </div>;
 } });

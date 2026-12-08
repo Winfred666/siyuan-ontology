@@ -14,30 +14,49 @@ export class PrefabDevelopment {
 
     private readonly defaults: Record<string, string>;
     private readonly storage: PrefabStorage;
-    private readonly compile: (sources: Record<string, string>) => Record<string, string>;
+    private readonly compile: (name: string, source: string) => string;
 
     constructor(defaults: Record<string, string>, storage: PrefabStorage,
-        compile: (sources: Record<string, string>) => Record<string, string>) {
+        compile: (name: string, source: string) => string) {
         this.defaults = defaults; this.storage = storage; this.compile = compile;
     }
 
     async load() {
-        this.snapshot = await this.storage.read() ?? { sources: this.defaults, compiled: this.compile(this.defaults) };
+        const saved = await this.storage.read();
+        const sources = saved?.sources ?? this.defaults;
+        try {
+            const compiled = Object.fromEntries(Object.entries(sources)
+                .map(([name, source]) => [name.replace(/\.tsx?$/, ".cjs"), this.compile(name, source)]));
+            const next = { sources, compiled };
+            if (saved && (Object.keys(compiled).length !== Object.keys(saved.compiled).length
+                || Object.entries(compiled).some(([name, output]) => saved.compiled[name] !== output))) await this.storage.write(next);
+            this.snapshot = next;
+        } catch (error) {
+            if (!saved) throw error;
+            this.snapshot = saved;
+        }
     }
 
     files() {
         return Object.keys(this.current().sources).sort().map(source => ({ source,
-            compiled: /^[A-Z]/.test(source) ? source.replace(/\.tsx?$/, ".cjs") : null,
+            compiled: source.replace(/\.tsx?$/, ".cjs"),
         }));
     }
 
     source(name: string) { return this.current().sources[name]; }
+    artifacts() { return this.current().compiled; }
     artifact(name: string) { return this.current().compiled[name]; }
 
     put(name: string, source: string): Promise<void> {
         const operation = this.pending.then(async () => {
             const sources = { ...this.current().sources, [name]: source };
-            const next = { sources, compiled: this.compile(sources) };
+            const artifact = name.replace(/\.tsx?$/, ".cjs");
+            if (Object.keys(sources).some(other => other !== name && other.replace(/\.tsx?$/, ".cjs") === artifact)) {
+                throw new Error("Prefab TS/TSX module names must be unique.");
+            }
+            const output = this.compile(name, source);
+            const compiled = { ...this.current().compiled, [artifact]: output };
+            const next = { sources, compiled };
             await this.storage.write(next);
             this.snapshot = next;
         });

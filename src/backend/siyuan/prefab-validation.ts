@@ -1,11 +1,14 @@
 import ts from "typescript";
 
-export const prefabImports = String.raw`(?:@(?:openuidev|codemirror|lezer|uiw)/.+|@base-ui/react(?:/.+)?|lucide-react|react-arborist|react(?:/.+)?|zod(?:/v4)?|\./[\w.-]+|(?:\.\./|@/|src/)(?:contracts|frontend_core)/.+)`;
-const allowed = new RegExp(`^${prefabImports}$`);
+const hostImports = String.raw`(?:react(?:/jsx-runtime)?|react-dom(?:/client)?|@openuidev/react-lang|zod(?:/v4)?|(?:(?:\.\./|@/|src/)frontend_core/fcomponent/|\./)(?:runtime-host|openui-environment|document-icon))`;
+const relativeImports = String.raw`\./[\w-][\w.-]*(?:\.(?:ts|tsx|css))?`;
+export const prefabImports = String.raw`(?:${hostImports}|${relativeImports}|https://esm\.sh/.+|(?:\.\./|@/|src/)contracts/.+)`;
+const allowed = new RegExp(`^(?:${hostImports}|${relativeImports})$`);
 
 export function lintPrefabSource(file: string, source: string): string[] {
     const errors: string[] = [];
-    if (!/^[\w-][\w.-]*\.tsx?$/.test(file) || file.endsWith(".d.ts")) errors.push(`${file}: Runtime prefab entries must be flat TS/TSX files.`);
+    if (!/^[\w-][\w.-]*\.(?:tsx?|css)$/.test(file) || file.endsWith(".d.ts")) errors.push(`${file}: Runtime prefab entries must be flat TS/TSX/CSS files.`);
+    if (file.endsWith(".css")) return errors;
     const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true,
         file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     function visit(node: ts.Node) {
@@ -13,9 +16,13 @@ export function lintPrefabSource(file: string, source: string): string[] {
             : ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) ? node.moduleReference.expression
             : ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
                 || ts.isIdentifier(node.expression) && node.expression.text === "require") ? node.arguments[0] : undefined;
-        if (specifier && ts.isStringLiteralLike(specifier) && (!allowed.test(specifier.text)
-            || specifier.text.split(/[./\\]/).some(part => ["siyuan", "frontend", "backend", "backend_core", "exec_provider"].includes(part)))) {
-            errors.push(`${file}: Forbidden prefab import "${specifier.text}"; use prefab-local code, shared contexts or contracts.`);
+        const typeOnly = ts.isImportDeclaration(node) && node.importClause?.isTypeOnly || ts.isExportDeclaration(node) && node.isTypeOnly;
+        if (specifier && ts.isStringLiteralLike(specifier)) {
+            const native = specifier.text.split(/[./\\]/).some(part => ["siyuan", "frontend", "backend", "backend_core", "exec_provider"].includes(part));
+            const remote = ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && specifier.text.startsWith("https://esm.sh/");
+            if (native || !typeOnly && !allowed.test(specifier.text) && !remote) {
+                errors.push(`${file}: Forbidden prefab import "${specifier.text}"; use relative helpers, host externals or dynamic import() from https://esm.sh/.`);
+            }
         }
         const member = ts.isPropertyAccessExpression(node) ? node.name.text
             : ts.isElementAccessExpression(node) && ts.isStringLiteral(node.argumentExpression) ? node.argumentExpression.text : "";

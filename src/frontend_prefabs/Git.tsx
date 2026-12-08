@@ -1,4 +1,5 @@
-import "./runtime-prefabs.scss";
+import { Suspense } from "react";
+import "./runtime-prefabs.css";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import { reactive, useStateField } from "@openuidev/react-lang";
@@ -13,7 +14,7 @@ export default defineComponent({ name: "Git", description: "Source control works
     const selected = useStateField("selectedFile", props.selectedFile);
     const lines = useStateField("lines", props.lines);
     return <div className="okf-runtime-prefab">
-        <GitView {...props} selectedFile={selected.value} lines={lines.value}
-            onSelectedFileChange={selected.setValue} onLinesChange={lines.setValue} />
+        <Suspense fallback={<div role="status" aria-busy="true">Loading source control...</div>}><GitView {...props} selectedFile={selected.value} lines={lines.value}
+            onSelectedFileChange={selected.setValue} onLinesChange={lines.setValue} /></Suspense>
     </div>;
 } });

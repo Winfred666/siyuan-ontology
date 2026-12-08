@@ -23,7 +23,7 @@ export function createNativeSettings(debounce: ReturnType<typeof createDebounceS
         },
     });
     setting.addItem({
-        title: "Prefabs", description: "Read-only source links on GitHub main, not version-pinned or hosted by SiYuan.", direction: "column",
+        title: "Prefabs", description: "Accepted runtime prefab sources. GET to read, PUT to validate and save.", direction: "column",
         createActionElement() {
             const list = document.createElement("ul");
             list.className = "b3-typography";
@@ -31,7 +31,7 @@ export function createNativeSettings(debounce: ReturnType<typeof createDebounceS
                 const item = document.createElement("li");
                 const link = document.createElement("a");
                 link.textContent = module.default.name;
-                link.href = `https://github.com/Winfred666/siyuan-ontology/blob/main/${path.replace("../../", "src/")}`;
+                link.href = `/plugin/private/ontology/prefabs/source/${path.slice(path.lastIndexOf("/") + 1)}`;
                 link.target = "_blank"; link.rel = "noopener noreferrer";
                 item.append(link); list.append(item);
             }

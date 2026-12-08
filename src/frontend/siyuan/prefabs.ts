@@ -1,18 +1,19 @@
+import { createPrefabLoader, type PrefabModule } from "./prefab-module";
 import { showMessage } from "siyuan";
-import type { DefinedAction, DefinedComponent, RendererProps } from "@openuidev/react-lang";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
 import { createPrefabLibraries, setPrefabLibraries } from "../../frontend_core/fcomponent/prefab-library";
 
-interface PrefabModule {
-    default: DefinedComponent | DefinedAction;
-    onAction?: (event: Parameters<NonNullable<RendererProps["onAction"]>>[0], host: HostCapabilities) => string | void | Promise<string | void>;
-    compact?: boolean;
-}
+export const prefabModules: Record<string, PrefabModule> = {};
 
-export const prefabModules = import.meta.glob<PrefabModule>("../../frontend_prefabs/[A-Z]*.{ts,tsx}", { eager: true });
-const modules = Object.values(prefabModules);
-
-export function registerNativePrefabs(host: HostCapabilities) {
+export async function registerNativePrefabs(host: HostCapabilities, pluginName: string) {
+    const response = await fetch(`/plugin/private/${pluginName}/prefabs/compiled`, { cache: "no-store" });
+    if (!response.ok) throw new Error(`Could not load prefabs: ${response.status}`);
+    const { files, compiled } = await response.json() as { files: { source: string; compiled: string }[]; compiled: Record<string, string> };
+    const load = createPrefabLoader(compiled);
+    const entries = files.filter(file => /^[A-Z].*\.tsx?$/.test(file.source));
+    const modules = entries.map(file => load(file.compiled));
+    for (const key of Object.keys(prefabModules)) delete prefabModules[key];
+    entries.forEach((file, index) => { prefabModules[file.source] = modules[index]; });
     const definitions = modules.map(module => module.default);
     const libraries = createPrefabLibraries({
         components: definitions.filter(definition => "component" in definition),

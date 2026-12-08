@@ -1,15 +1,14 @@
 import { FileExplorerSkeleton } from './prefab-skeleton';
 import { hasFileDraft } from './file-drafts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { HostCapabilities } from "../contracts/host-capabilities";
 import { atOrBelow, childPath, ExplorerTree, parentPath, type ExplorerEntry } from './explorer-tree';
 import { checkEntryName, createEntry, errorMessage, listFiles, renameEntry, type DirectoryEntry } from './runtime-files';
 
 export const runtimePath = (path: string) => path.replace(/^(\.\/)+/, '').replace(/\/$/, '') || (path.startsWith('/') ? '/' : '.');
 const entryId = (path: string) => 'path:' + path;
 
-export function RuntimeTree({ host, runtime, cwd, path, selected, onOpen }: {
-  host: HostCapabilities; runtime: string; cwd: string; path: string; selected: string | null; onOpen: (path: string) => void;
+export function RuntimeTree({ runtime, cwd, path, selected, onOpen }: {
+  runtime: string; cwd: string; path: string; selected: string | null; onOpen: (path: string) => void;
 }) {
   const root = runtimePath(path);
   const [folders, setFolders] = useState<Record<string, DirectoryEntry[]>>({});
@@ -21,7 +20,7 @@ export function RuntimeTree({ host, runtime, cwd, path, selected, onOpen }: {
     const controller = new AbortController();
     reads.current.set(directory, controller);
     try {
-      const contents = await listFiles(host, runtime, cwd, directory, controller.signal);
+      const contents = await listFiles(runtime, cwd, directory, controller.signal);
       if (!controller.signal.aborted) {
         setFolders(prior => ({ ...prior, [directory]: contents }));
         setError('');
@@ -31,7 +30,7 @@ export function RuntimeTree({ host, runtime, cwd, path, selected, onOpen }: {
     } finally {
       if (reads.current.get(directory) === controller) reads.current.delete(directory);
     }
-  }, [host, runtime, cwd]);
+  }, [runtime, cwd]);
 
   useEffect(() => {
     const inflight = reads.current;
@@ -74,7 +73,7 @@ export function RuntimeTree({ host, runtime, cwd, path, selected, onOpen }: {
       if (open && !Object.prototype.hasOwnProperty.call(folders, directory) && !reads.current.has(directory)) void load(directory);
     }}
     create={async (kind, directory, name) => {
-      await createEntry(host, runtime, cwd, childPath(directory, checkEntryName(name)), kind === 'folder');
+      await createEntry(runtime, cwd, childPath(directory, checkEntryName(name)), kind === 'folder');
       await load(directory);
     }}
     rename={async (entry, name) => {
@@ -83,7 +82,7 @@ export function RuntimeTree({ host, runtime, cwd, path, selected, onOpen }: {
       const target = runtimePath(childPath(parent, checkEntryName(name)));
       if (selected && atOrBelow(runtimePath(selected), entry.path)) throw new Error('Close the open file before renaming');
       if (hasFileDraft(runtime, cwd, entry.path) || hasFileDraft(runtime, cwd, target)) throw new Error('Save unsaved files before renaming');
-      await renameEntry(host, runtime, cwd, entry.path, target);
+      await renameEntry(runtime, cwd, entry.path, target);
       for (const [directory, request] of reads.current) {
         if (atOrBelow(directory, entry.path)) { request.abort(); reads.current.delete(directory); }
       }

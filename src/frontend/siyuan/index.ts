@@ -1,3 +1,4 @@
+import { installNativeHostImports } from "./prefab-module";
 import { pluginBackend } from "./backend";
 import { registerNativePrefabs } from "./prefabs";
 import { Plugin, showMessage } from "siyuan";
@@ -15,13 +16,14 @@ export default class OntologyCanvasPlugin extends Plugin {
     private disposeMenu?: () => void;
     private disposeDrag?: () => void;
 
-    onload() {
+    async onload() {
+        installNativeHostImports();
         const error = (message: string) => showMessage(message, 5000, "error");
         const backend = pluginBackend(this);
         const debounceSettings = createDebounceSettings(this);
         void debounceSettings.loaded.catch(reason => error(String(reason)));
         const host = createHostCapabilities(createCommandExecutor(error), backend);
-        registerNativePrefabs(host);
+        await registerNativePrefabs(host, this.name);
         this.setting = createNativeSettings(debounceSettings);
         this.canvas = registerCanvasTab(this, host);
         registerOpenUIBlocks(this, host, this.canvas.openInTab);

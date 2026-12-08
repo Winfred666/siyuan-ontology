@@ -1,13 +1,12 @@
+import CodeEditor from './code-input';
 import { CodeEditorSkeleton } from './prefab-skeleton';
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { Button } from './prefab-controls';
-import { useRuntimeHost } from '../frontend_core/fcomponent/runtime-host';
 import { readFile, writeFile } from './runtime-files';
 import { errorMessage } from './runtime-files';
 import type { TextDraft } from './file-drafts';
 import { fileDraft, retainDraft, subscribeDrafts } from './file-drafts';
 
-const CodeEditor = lazy(() => import('./code-input'));
 
 interface FileSessionProps {
   runtime: string;
@@ -18,7 +17,6 @@ interface FileSessionProps {
 }
 
 export function FileSession({ runtime, cwd, path, lines, onLinesChange }: FileSessionProps) {
-  const host = useRuntimeHost();
   const key = JSON.stringify([runtime, cwd, path]);
   const [loaded, setLoaded] = useState<{ key: string; draft: TextDraft } | null>(null);
   const [error, setError] = useState('');
@@ -30,7 +28,7 @@ export function FileSession({ runtime, cwd, path, lines, onLinesChange }: FileSe
     if (!needsRead) return;
     const ctl = new AbortController();
     setError('');
-    readFile(host, runtime, cwd, path, ctl.signal).then(text => {
+    readFile(runtime, cwd, path, ctl.signal).then(text => {
       if (!ctl.signal.aborted) setLoaded({ key, draft: { path, text, working: text } });
     }, (err: unknown) => { if (!ctl.signal.aborted) setError(errorMessage(err)); });
     return () => ctl.abort();
@@ -40,7 +38,7 @@ export function FileSession({ runtime, cwd, path, lines, onLinesChange }: FileSe
     if (!dirty || saving) return;
     setSaving(true); setError('');
     try {
-      await writeFile(host, runtime, cwd, path, draft.working, draft.text);
+      await writeFile(runtime, cwd, path, draft.working, draft.text);
       setLoaded({ key, draft: { ...draft, text: draft.working } });
       const latest = fileDraft(key);
       if (latest && latest.text === draft.text) retainDraft(key, { ...latest, text: draft.working });

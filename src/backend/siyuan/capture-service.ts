@@ -3,7 +3,7 @@ import { createPluginBackend } from "./backend";
 import { createKernelRequest } from "./api";
 import { CommandConfiguration } from "./command-config";
 import { createPrefabService } from "./prefab-service";
-import { defaults, tooling } from "virtual:prefab-tooling";
+import { prefabDefaults } from "./prefab-defaults";
 import type {
     CaptureBroadcast,
     CaptureRecord,
@@ -32,7 +32,7 @@ export class CaptureService {
 
     constructor(private readonly api: kernel.ISiyuan) {
         this.commands = new CommandConfiguration(api);
-        this.prefabs = createPrefabService(api, defaults, tooling);
+        this.prefabs = createPrefabService(api, prefabDefaults);
     }
 
     async start(): Promise<void> {

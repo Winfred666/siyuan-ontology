@@ -1,4 +1,3 @@
-import type { HostCapabilities } from "../contracts/host-capabilities";
 import { git as executeGit } from "./git-cms-model";
 import { command } from "./runtime-files";
 
@@ -6,9 +5,9 @@ export interface CommitEntry { hash: string; message: string; author: string; da
 export interface DiffFile { path: string; status: string; staged?: boolean; revision?: string; added?: string; deleted?: string }
 interface CommandOptions { signal?: AbortSignal; accept?: number[] }
 
-export function createWorkspace(host: HostCapabilities) {
+export function createWorkspace() {
   const git = (runtime: string, cwd: string, args: string[], options?: CommandOptions) =>
-    executeGit(host, { runtime, cwd }, args, options?.signal, options?.accept);
+    executeGit({ runtime, cwd }, args, options?.signal, options?.accept);
   async function worktreeRoot(runtime: string, cwd: string, signal?: AbortSignal) {
     const root = (await git(runtime, cwd, ['rev-parse', '--show-toplevel'], { signal })).replace(/\r?\n$/, '');
     if (!root.startsWith('/')) throw new Error('Git did not return an absolute worktree path');
@@ -48,7 +47,7 @@ export function createWorkspace(host: HostCapabilities) {
   async function fileDiffContents(runtime: string, cwd: string, file: DiffFile, signal?: AbortSignal) {
     const { path, revision, staged, status } = file;
     const blob = (ref: string) => git(runtime, cwd, ['cat-file', 'blob', `${ref}:${path}`], { signal });
-    const worktree = () => command(host, runtime, cwd, ['python3', '-c',
+    const worktree = () => command(runtime, cwd, ['python3', '-c',
       'import os,pathlib,sys; p=pathlib.Path(sys.argv[1]); sys.stdout.buffer.write(os.fsencode(os.readlink(p)) if p.is_symlink() else p.read_bytes())',
       path], { signal });
     const [original, modified] = await Promise.all([
