@@ -1,4 +1,3 @@
-import type { HostCapabilities } from "../../contracts/host-capabilities";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import * as ReactDOMClient from "react-dom/client";
@@ -11,7 +10,7 @@ import * as documentIcon from "../../frontend_core/fcomponent/document-icon";
 
 export interface PrefabModule {
     default: openui.DefinedComponent | openui.DefinedAction;
-    onAction?: (event: Parameters<NonNullable<openui.RendererProps["onAction"]>>[0], host: HostCapabilities) => string | void | Promise<string | void>;
+    onAction?: (event: Parameters<NonNullable<openui.RendererProps["onAction"]>>[0]) => string | void | Promise<string | void>;
     compact?: boolean;
     css?: string;
 }

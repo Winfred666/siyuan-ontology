@@ -12,10 +12,9 @@ function nativeModule<T>(name: string): T {
     return host.require(name) as T;
 }
 
-export function createHostCapabilities(exec: HostCapabilities["exec"], backend: Pick<PluginBackend, "getNodeState" | "setNodeState" | "readDocument">): HostCapabilities {
+export function createHostCapabilities(backend: Pick<PluginBackend, "getNodeState" | "setNodeState" | "readDocument">): HostCapabilities {
     return Object.freeze({
         getNodeState: backend.getNodeState, setNodeState: backend.setNodeState, readDocument: backend.readDocument,
-        exec,
         async readDir(folder) {
             const fs = nativeModule<typeof FS>("node:fs");
             const path = nativeModule<typeof Path>("node:path");

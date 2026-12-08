@@ -9,7 +9,7 @@ export function RuntimeHostProvider({ host, children }: { host: HostCapabilities
 
 export function useRuntimeHost() {
   const host = useContext(RuntimeHost);
-  if (!host) throw new Error('Runtime prefab requires the host command port');
+  if (!host) throw new Error('Runtime view requires native host capabilities');
   return host;
 }
 
