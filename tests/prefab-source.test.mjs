@@ -9,14 +9,13 @@ const prefabs = moduleURL(`export const prefabModules = {
   '../../frontend_prefabs/Notice.tsx': { default: { name: 'Notice' } },
   '../../frontend_prefabs/Run.ts': { default: { name: 'RunCommand' } },
 };`);
-const revision = '1234567890abcdef1234567890abcdef12345678';
 const code = ts.transpileModule(readFileSync('src/frontend/siyuan/settings.tsx', 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-}).outputText.replace('import.meta.env.VITE_SOURCE_REVISION', JSON.stringify(revision))
+}).outputText
   .replace('from "siyuan"', `from ${JSON.stringify(host)}`).replace('from "./prefabs"', `from ${JSON.stringify(prefabs)}`);
 const { createNativeSettings } = await import(moduleURL(code));
 
-test('prefab settings only lists discovered source names as revision-pinned repository links', t => {
+test('prefab settings only lists discovered source names as canonical main repository links', t => {
   const original = globalThis.document;
   globalThis.document = { createElement: tag => ({ tag, children: [], append(child) { this.children.push(child); } }) };
   t.after(() => { if (original === undefined) delete globalThis.document; else globalThis.document = original; });
@@ -33,7 +32,7 @@ test('prefab settings only lists discovered source names as revision-pinned repo
     assert.equal(link.rel, 'noopener noreferrer');
     return [link.textContent, link.href];
   }), [
-    ['Notice', `https://github.com/Winfred666/siyuan-ontology/blob/${revision}/src/frontend_prefabs/Notice.tsx`],
-    ['RunCommand', `https://github.com/Winfred666/siyuan-ontology/blob/${revision}/src/frontend_prefabs/Run.ts`],
+    ['Notice', 'https://github.com/Winfred666/siyuan-ontology/blob/main/src/frontend_prefabs/Notice.tsx'],
+    ['RunCommand', 'https://github.com/Winfred666/siyuan-ontology/blob/main/src/frontend_prefabs/Run.ts'],
   ]);
 });
