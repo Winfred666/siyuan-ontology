@@ -1,8 +1,8 @@
 import { Setting, showMessage } from "siyuan";
-import type { createNativePrefabs } from "./prefabs";
 import type { createDebounceSettings } from "./debounce-settings";
+import { prefabModules } from "./prefabs";
 
-export function createNativeSettings(debounce: ReturnType<typeof createDebounceSettings>, prefabs: ReturnType<typeof createNativePrefabs>) {
+export function createNativeSettings(debounce: ReturnType<typeof createDebounceSettings>) {
     const setting = new Setting({});
     setting.addItem({
         title: "Save debounce (ms)", description: "Shared delay for debounced saves. Default: 500 ms.", direction: "row",
@@ -23,36 +23,18 @@ export function createNativeSettings(debounce: ReturnType<typeof createDebounceS
         },
     });
     setting.addItem({
-        title: "Prefabs", description: "Enable components and actions in the stored OpenUI library.", direction: "column",
+        title: "Prefabs", description: "Read-only source links at this build's revision on GitHub, not hosted by SiYuan.", direction: "column",
         createActionElement() {
-            const list = document.createElement("div");
-            const render = () => {
-                list.replaceChildren();
-                for (const entry of prefabs.read().prefabs) {
-                    const label = document.createElement("label");
-                    label.className = "fn__flex";
-                    const input = document.createElement("input");
-                    input.type = "checkbox"; input.checked = entry.enabled;
-                    input.setAttribute("aria-label", entry.label);
-                    input.addEventListener("change", () => {
-                        for (const control of list.querySelectorAll("input, button")) (control as HTMLInputElement).disabled = true;
-                        void prefabs.update(entry.id, input.checked).then(render, reason => {
-                            render(); showMessage(String(reason), 5000, "error");
-                        });
-                    });
-                    label.append(input, document.createTextNode(entry.label)); list.append(label);
-                }
-                const reload = document.createElement("button");
-                reload.className = "b3-button b3-button--outline"; reload.textContent = "Reload prefabs";
-                reload.addEventListener("click", () => {
-                    for (const control of list.querySelectorAll("input, button")) (control as HTMLInputElement).disabled = true;
-                    void prefabs.reload().then(render, reason => {
-                        render(); showMessage(String(reason), 5000, "error");
-                    });
-                });
-                list.append(reload);
-            };
-            void prefabs.loaded.then(render, reason => { list.textContent = String(reason); });
+            const list = document.createElement("ul");
+            list.className = "b3-typography";
+            for (const [path, module] of Object.entries(prefabModules)) {
+                const item = document.createElement("li");
+                const link = document.createElement("a");
+                link.textContent = module.default.name;
+                link.href = `https://github.com/Winfred666/siyuan-ontology/blob/${import.meta.env.VITE_SOURCE_REVISION}/${path.replace("../../", "src/")}`;
+                link.target = "_blank"; link.rel = "noopener noreferrer";
+                item.append(link); list.append(item);
+            }
             return list;
         },
     });

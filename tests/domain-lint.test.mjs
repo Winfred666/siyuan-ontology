@@ -30,3 +30,36 @@ test('word ban covers domain strings, identifiers, comments and styles, but perm
     assert.equal(spawnSync(process.execPath, [command], { cwd: root }).status, 0);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('prefab domain lint allows fetch and keeps flat source and native import boundaries', () => {
+  const root = mkdtempSync(join(tmpdir(), 'canvas-prefab-lint-'));
+  const file = join(root, 'src/frontend_prefabs/Network.ts');
+  const allowed = `
+import { z } from 'zod/v4';
+import type { HostCapabilities } from '../contracts/host-capabilities';
+import { useRuntimeHost } from '../frontend_core/fcomponent/runtime-host';
+import { helper } from './helper';
+void fetch('/api/read'); void window.fetch('/api/read'); void globalThis['fetch']('/api/read');
+`;
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, allowed);
+    assert.deepEqual(lintDomain(root), []);
+    for (const name of ['siyuan', '../frontend/siyuan/desktop', '../backend/siyuan/backend',
+      '../backend_core/graph', '../exec_provider/commands', 'node:child_process']) {
+      for (const code of [`import * as forbidden from '${name}';`, `export * from '${name}';`,
+        `void import('${name}');`, `require('${name}');`]) {
+        writeFileSync(file, code);
+        assert.ok(lintDomain(root).some(error => error.includes('Forbidden prefab import')), code);
+      }
+    }
+    for (const access of ['window.siyuan', "window['siyuan']"]) {
+      writeFileSync(file, `void ${access};`);
+      assert.ok(lintDomain(root).some(error => error.includes('Native globals')), access);
+    }
+    writeFileSync(file, allowed);
+    const nested = join(root, 'src/frontend_prefabs/nested/Network.ts');
+    mkdirSync(dirname(nested)); writeFileSync(nested, 'export const value = 1;');
+    assert.ok(lintDomain(root).some(error => error.includes('must be flat')));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

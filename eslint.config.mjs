@@ -103,8 +103,7 @@ export default [{
   files: ['src/frontend_prefabs/**/*.{ts,tsx}'],
   rules: {
     'no-restricted-imports': ['error', { patterns: [{ regex: `^(?!${prefabImports}$)`, message: 'Use prefab-local modules, mature UI libraries, contracts or frontend_core only.' }, { group: ['siyuan', 'siyuan/*', '**/frontend/**', '**/backend/**', '**/backend_core/**', '**/exec_provider/**'], message: 'Use the injected runtime host, never platform or execution implementations.' }] }],
-    'no-restricted-globals': ['error', { name: 'fetch', message: 'Use the injected runtime host.' }],
-    'no-restricted-properties': ['error', { object: 'window', property: 'siyuan' }, { object: 'window', property: 'fetch' }, { object: 'globalThis', property: 'fetch' }],
+    'no-restricted-properties': ['error', { object: 'window', property: 'siyuan' }],
   },
 }, {
   files: ['src/contracts/**/*.*'],

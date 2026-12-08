@@ -52,3 +52,25 @@ test('contracts reject runtime declarations and wrappers, and enforce 60 nonblan
   assert.deepEqual(await lintContract(lines(60)), []);
   assert.ok((await lintContract(lines(61))).some(message => message.ruleId === 'max-lines'));
 });
+
+const lintPrefab = code => lint(code, 'src/frontend_prefabs/Exec.ts');
+
+test('prefabs allow direct HTTP fetch but keep native/backend/execution import bans', async () => {
+  assert.deepEqual(await lintPrefab(`
+void fetch('/api/read');
+void window.fetch('/api/read');
+void globalThis.fetch('/api/read');
+void window['fetch']('/api/read');
+void globalThis['fetch']('/api/read');
+import { z } from 'zod/v4'; void z;
+import { useRuntimeHost } from '../frontend_core/fcomponent/runtime-host'; void useRuntimeHost;
+import type { HostCapabilities } from '../contracts/host-capabilities';
+export type Host = HostCapabilities;
+`), []);
+  for (const name of ['siyuan', 'siyuan/api', '../frontend/siyuan/desktop', '../backend/siyuan/backend',
+    '../backend_core/graph', '../exec_provider/commands', 'node:child_process']) {
+    assert.ok((await lintPrefab(`import * as forbidden from '${name}'; void forbidden;`))
+      .some(message => message.ruleId === 'no-restricted-imports'), name);
+  }
+  assert.ok((await lintPrefab('void window.siyuan;')).some(message => message.ruleId === 'no-restricted-properties'));
+});

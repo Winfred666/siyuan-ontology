@@ -19,12 +19,11 @@ function lintPrefabs(root) {
       if (specifier && ts.isStringLiteralLike(specifier) && (!allowed.test(specifier.text) || specifier.text.split(/[./\\]/).some(part => ['siyuan', 'frontend', 'backend', 'backend_core', 'exec_provider'].includes(part)))) {
         errors.push(`${file}: Forbidden prefab import "${specifier.text}"; use prefab-local code, shared contexts or contracts.`);
       }
-      if (ts.isIdentifier(node) && node.text === 'fetch') errors.push(`${file}: fetch is forbidden in prefab entries; use the injected host.`);
       const member = ts.isPropertyAccessExpression(node) ? node.name.text
         : ts.isElementAccessExpression(node) && ts.isStringLiteral(node.argumentExpression) ? node.argumentExpression.text : '';
       const target = member && node.expression.getText(tree);
-      if ((target === 'window' && member === 'siyuan') || (['window', 'globalThis'].includes(target) && member === 'fetch')) {
-        errors.push(`${file}: Native/network globals are forbidden in prefab entries.`);
+      if (target === 'window' && member === 'siyuan') {
+        errors.push(`${file}: Native globals are forbidden in prefab entries.`);
       }
       ts.forEachChild(node, visit);
     }
