@@ -11,6 +11,27 @@ export function lintPrefabSource(file: string, source: string): string[] {
     if (file.endsWith(".css")) return errors;
     const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true,
         file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    if (/^[A-Z].*\.tsx$/.test(file)) {
+        let exported = tree.statements.find(ts.isExportAssignment)?.expression;
+        if (exported && ts.isIdentifier(exported)) {
+            const identifier = exported.text;
+            exported = tree.statements.filter(ts.isVariableStatement).flatMap(statement => statement.declarationList.declarations)
+                .find(declaration => ts.isIdentifier(declaration.name) && declaration.name.text === identifier)?.initializer;
+        }
+        const definition = exported && ts.isCallExpression(exported) ? exported.arguments[0] : exported;
+        const name = definition && ts.isObjectLiteralExpression(definition) ? definition.properties.find(property =>
+            ts.isPropertyAssignment(property) && (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name)) && property.name.text === "name") : undefined;
+        const entry = name && ts.isPropertyAssignment(name) && ts.isStringLiteralLike(name.initializer) ? name.initializer.text : "";
+        const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.JSX, source);
+        let examples = 0;
+        for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+            if (token !== ts.SyntaxKind.SingleLineCommentTrivia && token !== ts.SyntaxKind.MultiLineCommentTrivia) continue;
+            for (const [href] of scanner.getTokenText().matchAll(/openui:\/\/[^\s*]+/g)) {
+                try { if (entry && new URL(href).hostname.toLowerCase() === entry.toLowerCase()) examples++; } catch { continue; }
+            }
+        }
+        if (examples !== 1) errors.push(`${file}: Require one openui://${entry || "<ComponentName>"} usage comment matching the exported component name and original model params.`);
+    }
     function visit(node: ts.Node) {
         const specifier = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
             : ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) ? node.moduleReference.expression

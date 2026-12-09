@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { lintDomain } from '../scripts/lint-domain.mjs';
+import { lintPrefabSource } from '../src/backend/siyuan/prefab-validation.ts';
 
 test('word ban covers domain strings, identifiers, comments and styles, but permits native implementations', () => {
   const root = mkdtempSync(join(tmpdir(), 'canvas-domain-lint-'));
@@ -64,5 +65,33 @@ void fetch('/api/read'); void window.fetch('/api/read'); void globalThis['fetch'
     const nested = join(root, 'src/frontend_prefabs/nested/Network.ts');
     mkdirSync(dirname(nested)); writeFileSync(nested, 'export const value = 1;');
     assert.ok(lintDomain(root).some(error => error.includes('must be flat')));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('TSX URI comments match the exported component name case-insensitively; actions and helpers are exempt', () => {
+  const root = mkdtempSync(join(tmpdir(), 'canvas-prefab-uri-'));
+  const file = join(root, 'src/frontend_prefabs/Panel.tsx');
+  const component = 'export default defineComponent({ name: "WebView" });';
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(join(dirname(file), 'helper.ts'), 'export const value = 1;');
+    writeFileSync(join(dirname(file), 'Exec.ts'), 'export default {};');
+    writeFileSync(file, component);
+    const missing = lintPrefabSource('Panel.tsx', component);
+    assert.match(missing.join('\n'), /Require one openui:\/\/WebView usage comment/);
+    assert.deepEqual(lintDomain(root), missing);
+    writeFileSync(file, 'export const href = "openui://WebView?url=https%3A%2F%2Fexample.com";' + component);
+    assert.equal(lintDomain(root).length, 1);
+    const example = '/* openui://WebView?url=https%3A%2F%2Fexample.com%2F%3Fq%3Da%2Bb%26part%3D2%23section */\n';
+    writeFileSync(file, example + component);
+    assert.deepEqual(lintDomain(root), []);
+    writeFileSync(file, example.replace('WebView', 'webview') + component);
+    assert.deepEqual(lintDomain(root), []);
+    writeFileSync(file, example + component.replace('export default ', 'const View = ') + 'export default View;');
+    assert.deepEqual(lintDomain(root), []);
+    writeFileSync(file, example.replace('WebView', 'Panel') + component);
+    assert.equal(lintDomain(root).length, 1);
+    writeFileSync(file, example + example + component);
+    assert.equal(lintDomain(root).length, 1);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

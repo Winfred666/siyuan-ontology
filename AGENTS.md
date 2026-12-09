@@ -1,13 +1,9 @@
 # SiYuan ontology canvas plugin
 
-Prefer self-explanatory code. Keep AGENTS.md and docs entry-only, with nearly no documentation or comments. See [development entrypoints](docs/development.md).
+Prefer self-explanatory code; keep documentation entry-only. See [development entrypoints](docs/development.md).
 
-Native entrypoints: [frontend](src/frontend/siyuan/index.ts), [backend](src/backend/siyuan/index.ts).
-Import `frontend_core` and `backend_core` directly; keep both and `exec_provider` host-agnostic.
-Contracts share custom data and core capability protocols; native SDK/API signatures stay with their implementations.
+Native entrypoints: [frontend](src/frontend/siyuan/index.ts), [backend](src/backend/siyuan/index.ts). Keep frontend_core, backend_core and exec_provider host-agnostic; contracts contain shared types/schemas, not native SDK signatures.
 
-Runtime components/actions and cohesive helpers live flat in `src/frontend_prefabs/`; uppercase filenames are runtime entries. Consume injected host capabilities. Prefabs may use frontend_core; frontend_core must never import prefabs.
+Prefabs/helpers live flat in `src/frontend_prefabs/`; uppercase `.tsx` entries require one `openui://<ComponentName>?...` comment matching the default export’s `name`; `.ts` actions do not. Prefabs may use fetch, injected capabilities and frontend_core, never native/backend/exec_provider imports. Cores never import prefabs.
 
-Discover OpenUI from active TS/TSX at `GET /plugin/private/{pluginName}/prefabs` and `GET /plugin/private/{pluginName}/prefabs/source/{filename}`: uppercase defaults define components/actions. Read their Zod props/params and action handlers before authoring. The repository packages factory TS/TSX/CSS and helpers; native compilation produces CJS; native startup loads backend-accepted CJS and styles fresh on frontend reopen/reload. Settings links active sources. Runtime edits persist outside replaceable plugin assets; source PUT owns lint, compilation and publication. No caller-managed compile or catalog. Leave legacy saved catalogs/modules untouched.
-Prefabs may use HTTP `fetch`; native `siyuan`, frontend/backend, backend_core and exec_provider imports remain forbidden. Injected capabilities remain available.
-Verify authored OpenUI against the running feature's HTTP API, read back the stored source and inspect its rendered UI. Use the isolated real OKF copy, never live note data. See the [packaged skill](public/skills/siyuan-ontology/SKILL.md). Remote governance/anti-bypass is future [work](https://github.com/Winfred666/siyuan-ontology/issues/3), not a current guarantee.
+OpenUI source discovery, URI encoding and validated runtime edits: [packaged skill](public/skills/siyuan-ontology/SKILL.md). Use the isolated real OKF copy, never live notes. No catalog or caller-managed compiler; preserve legacy saved modules/catalogs. [Remote governance](https://github.com/Winfred666/siyuan-ontology/issues/3) remains future work.

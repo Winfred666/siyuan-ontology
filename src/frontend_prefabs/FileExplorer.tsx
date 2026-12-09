@@ -1,3 +1,4 @@
+/* openui://FileExplorer?runtime=mac&cwd=%2Ftmp&path=. */
 import { Suspense } from "react";
 import "./runtime-prefabs.css";
 import { defineComponent } from "@openuidev/react-lang";

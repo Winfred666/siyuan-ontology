@@ -12,7 +12,8 @@ const { createPrefabService } = await import('./prefab-service.ts');
 const { compilePrefab } = await import('./prefab-compiler.ts');
 hooks.deregister();
 
-const defaults = { 'Card.tsx': `import React from 'react';
+const example = '/* openui://Card */\n';
+const defaults = { 'Card.tsx': `${example}import React from 'react';
 import { OpenUIEnvironment } from './openui-environment';
 export const value: number = 7;
 export const compact = true;
@@ -97,10 +98,15 @@ test('lint, transpilation and persistence failures preserve the accepted pair', 
     await service.load();
     assert.equal((await call('/prefabs/source/Card.tsx', 'PUT', edited(13))).statusCode, 200);
     const before = raw(await call('/prefabs/compiled/Card.cjs'));
-    for (const source of ['export default ;', 'import native from "siyuan"; export default native;',
+    const missing = await call('/prefabs/source/Card.tsx', 'PUT', edited(13).replace(example, ''));
+    assert.equal(missing.statusCode, 400);
+    assert.match(json(missing).error, /Require one openui:\/\/Card usage comment/);
+    assert.equal(raw(await call('/prefabs/source/Card.tsx')), edited(13));
+    assert.equal(raw(await call('/prefabs/compiled/Card.cjs')), before);
+    for (const source of ['const broken = ; export default { name: "Card" };', 'import native from "siyuan"; export default native;',
         'import type { Plugin } from "siyuan"; export default 1;', 'void window.siyuan;',
         'import CodeMirror from "@uiw/react-codemirror"; export default CodeMirror;']) {
-        assert.equal((await call('/prefabs/source/Card.tsx', 'PUT', source)).statusCode, 400, source);
+        assert.equal((await call('/prefabs/source/Card.tsx', 'PUT', example + source)).statusCode, 400, source);
         assert.equal(raw(await call('/prefabs/source/Card.tsx')), edited(13));
         assert.equal(raw(await call('/prefabs/compiled/Card.cjs')), before);
     }
@@ -117,7 +123,7 @@ test('concurrent writes serialize and readers see only accepted source/CJS pairs
     await service.load();
     const first = call('/prefabs/source/Card.tsx', 'PUT', edited(5));
     assert.equal(raw(await call('/prefabs/source/Card.tsx')), defaults['Card.tsx']);
-    const rejected = call('/prefabs/source/Card.tsx', 'PUT', 'export default ;');
+    const rejected = call('/prefabs/source/Card.tsx', 'PUT', example + 'const broken = ; export default { name: "Card" };');
     const last = call('/prefabs/source/Other.ts', 'PUT', 'export default { name: "Other" };');
     assert.deepEqual((await Promise.all([first, rejected, last])).map(result => result.statusCode), [200, 400, 200]);
     assert.equal(await evaluate(raw(await call('/prefabs/compiled/Card.cjs'))).runValue(0), 5);
@@ -133,13 +139,13 @@ test('invalid routes, compiled writes, empty input and colliding entries do not 
     assert.equal((await call('/prefabs/source/../Card.tsx', 'PUT', 'export default 1;')).statusCode, 404);
     assert.equal((await call('/prefabs/source/Card.ts', 'PUT', 'export default 1;')).statusCode, 400);
     assert.equal(writes(), 0);
-    assert.throws(() => compilePrefab('Bad.tsx', 'export default ;'));
+    assert.throws(() => compilePrefab('Bad.tsx', '/* openui://Bad */\nconst broken = ; export default { name: "Bad" };'));
 });
 
 test('all helpers and CSS compile 1-to-1 and publish in one consistent map snapshot', async () => {
     const { service, call, writes } = fixture();
     await service.load();
-    const source = `import './card.css'; export { value } from './helper'; export const remote = () => import('https://esm.sh/zod');`;
+    const source = `${example}import './card.css'; export { value } from './helper'; export const remote = () => import('https://esm.sh/zod'); export default { name: 'Card' };`;
     for (const [name, value] of Object.entries({ 'helper.ts': 'export const value: number = 42;', 'card.css': '.card{color:red}', 'Card.tsx': source })) {
         assert.equal((await call(`/prefabs/source/${name}`, 'PUT', value)).statusCode, 200);
         assert.equal(raw(await call(`/prefabs/source/${name}`)), value);

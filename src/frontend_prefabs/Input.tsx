@@ -1,3 +1,4 @@
+/* openui://Input?name=draft&label=Draft&value=Hello+world */
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import { reactive, useStateField } from "@openuidev/react-lang";

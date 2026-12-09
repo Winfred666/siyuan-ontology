@@ -1,3 +1,4 @@
+/* openui://Text?text=Hello+world */
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 

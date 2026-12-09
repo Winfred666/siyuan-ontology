@@ -1,3 +1,4 @@
+/* openui://WebView?url=https%3A%2F%2Fexample.com%2F%3Fq%3Dhello+world%26part%3D2%23section */
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import { useContext } from "react";

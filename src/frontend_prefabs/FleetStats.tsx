@@ -1,3 +1,4 @@
+/* openui://FleetStats?machine=mac&runtime=mac */
 import { useEffect, useState, useCallback, useContext } from "react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
