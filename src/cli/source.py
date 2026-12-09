@@ -12,7 +12,12 @@ GUIDANCE = (
     'and inspect the live response before writing ;;;openui. '
     'To create or fix a prefab, send edited TS/TSX as the raw body with develop to the live source URL. '
     'The server owns lint, compilation and publication. Read back accepted source/CJS; '
-    'reopen/reload the frontend and inspect rendering separately.'
+    'reopen/reload the frontend and inspect rendering separately. '
+    'Use note-write/note_write with the native /mcp URL for document.create and block.insert/append/prepend/update, passing unchanged arguments. '
+    'Touched surviving blocks receive bookmark=agent-proposed only when empty. '
+    'Length warnings are advisory: 100 prose words/CJK characters per document and a configurable block limit; code/OpenUI excluded. '
+    'Use geometry-read/geometry_read and geometry-update/geometry_update for parent-relative custom-canvas=x,y,width,height. '
+    'Native tools own validation. Read native state before retrying partial or interrupted writes.'
 )
 
 

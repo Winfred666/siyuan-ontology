@@ -2,6 +2,8 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent
 
 from .http import request
+from .native import events, geometry
+from .notes import note_write as write_native_note
 from .source import GUIDANCE, search_source
 
 server = MCPServer('siyuan-cli', instructions=GUIDANCE)
@@ -45,6 +47,27 @@ def run(method: str, url: str, body: str = '',
 def develop(url: str, source: str, headers: dict[str, str] | None = None) -> CallToolResult:
     """PUT edited TS/TSX to the live source URL. Server owns lint/compile; read back then inspect rendering."""
     return run('PUT', url, source, {'Content-Type': 'text/plain; charset=utf-8', **(headers or {})})
+
+
+@server.tool()
+async def note_write(url: str, tool: str, arguments: dict, block_limit: int = 20,
+                     headers: dict[str, str] | None = None) -> CallToolResult:
+    """Wrap native HTTP MCP document.create and block.insert/append/prepend/update; preserve bookmarks. Warn above 100 prose words/CJK characters
+    or block_limit document blocks (<=0 disables). Code/OpenUI excluded. Native tools own validation.
+    """
+    return result(await events(write_native_note, url, tool, arguments, block_limit, headers))
+
+
+@server.tool()
+async def geometry_read(url: str, id: str, headers: dict[str, str] | None = None) -> CallToolResult:
+    """Read native custom-canvas over HTTP MCP."""
+    return result(await events(geometry, url, id, headers=headers))
+
+
+@server.tool()
+async def geometry_update(url: str, id: str, value: str, headers: dict[str, str] | None = None) -> CallToolResult:
+    """Set parent-relative custom-canvas=x,y,width,height; preserve other attrs and user bookmarks; read back."""
+    return result(await events(geometry, url, id, value, headers))
 
 
 def main():
