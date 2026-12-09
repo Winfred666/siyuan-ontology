@@ -6,14 +6,16 @@ from .layout import beside, number
 from .native import NATIVE_ERRORS, call, connect, propose, request
 from .notes import snapshot
 from .prose import warnings
+from .provenance import validate
 
 
-def create_node(url, notebook, path, markdown, near, side='right', gap=24, block_limit=20, headers=None):
+def create_node(url, notebook, path, markdown, near, side='right', gap=24, block_limit=20, headers=None, agent_uri=None):
     """Create a 60x60 leaf beside a same-parent anchor, scanning occupied sibling boxes.
 
     Uses native notebook,path,markdown fields. near is required; no grouping, collapse,
     hierarchy moves or existing-document overwrite. Prose/count warnings are advisory.
     """
+    agent_uri = validate(agent_uri)
     near = node_id(near)
     number(gap, 0)
     if side not in {'right', 'below', 'left', 'above'}:
@@ -40,7 +42,7 @@ def create_node(url, notebook, path, markdown, near, side='right', gap=24, block
             blocks = snapshot(client, id)
             output['warnings'].extend(warnings(id, blocks, block_limit))
             for block in sorted({id, *blocks}):
-                if propose(client, block):
+                if propose(client, block, agent_uri=agent_uri):
                     output['tagged'].append(block)
         except NATIVE_ERRORS as error:
             failed = True

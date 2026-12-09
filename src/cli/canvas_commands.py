@@ -7,6 +7,7 @@ import typer
 from .canvas import layout
 from .create import create_node
 from .native import events
+from .provenance import provenance
 
 Headers = Annotated[str, typer.Option(help='JSON headers with Authorization: Token <token>.')]
 Near = Annotated[str | None, typer.Option(help='Optional same-parent anchor document ID.')]
@@ -15,12 +16,13 @@ Nodes = Annotated[list[str], typer.Argument(help='Same-parent document IDs, in s
 
 def register(app, emit, parse):
     @app.command('create-node')
+    @provenance(option=True)
     def create(url: str, notebook: str, path: str, markdown: str,
                near: Annotated[str, typer.Option(help='Required linked anchor document ID.')],
-               side: str = 'right', gap: float = 24, block_limit: int = 20, headers: Headers = '{}'):
+               agent_uri: str, side: str = 'right', gap: float = 24, block_limit: int = 20, headers: Headers = '{}'):
         """Create a 60x60 leaf beside an anchor; scan saved sibling geometry. Markdown - reads stdin."""
         emit(events(create_node, url, notebook, path, sys.stdin.read() if markdown == '-' else markdown,
-                    near, side, gap, block_limit, parse(headers)))
+                    near, side, gap, block_limit, parse(headers), agent_uri=agent_uri))
 
     @app.command('pack')
     def pack(url: str, node_ids: Nodes, near: Near = None, gap: float = 24, headers: Headers = '{}'):

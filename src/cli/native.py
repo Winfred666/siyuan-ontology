@@ -37,7 +37,7 @@ def call(client, route, **arguments):
     return request(client, route, **arguments)['data']
 
 
-def propose(client, id, previous=None):
+def propose(client, id, previous=None, agent_uri=None):
     current = call(client, '/api/attr/getBlockAttrs', id=id)
     previous = previous or {}
     patch = {key: value for key, value in previous.items() if key not in current and key not in {'id', 'updated'}}
@@ -46,6 +46,8 @@ def propose(client, id, previous=None):
         patch['bookmark'] = bookmark
     if not bookmark:
         patch['bookmark'] = 'agent-proposed'
+    if agent_uri is not None:
+        patch['custom-agent-uri'] = agent_uri
     if patch:
         call(client, '/api/attr/setBlockAttrs', id=id, attrs=patch)
     return not bookmark

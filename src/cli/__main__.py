@@ -8,6 +8,7 @@ from .canvas_commands import register
 from .http import compact, request
 from .native import events, geometry
 from .notes import note_write
+from .provenance import provenance
 from .source import GUIDANCE, search_source
 
 app = typer.Typer(help=GUIDANCE, add_completion=False)
@@ -64,13 +65,15 @@ def develop(url: str, source: Annotated[str, typer.Argument(help='Raw edited sou
 
 
 @app.command('note-write')
+@provenance(option=True)
 def write_note(url: str, tool: str,
                arguments: Annotated[str, typer.Argument(help='Native block REST fields plus action as JSON, or - for stdin.')],
+               agent_uri: str,
                block_limit: Annotated[int, typer.Option(help='Advisory document block limit; <=0 disables. Code/OpenUI excluded.')] = 20,
                headers: Headers = '{}'):
     """Wrap block.insert/append/prepend/update over localhost REST; use create-node for new documents."""
     args = parse_headers(sys.stdin.read() if arguments == '-' else arguments)
-    emit(events(note_write, url, tool, args, block_limit, parse_headers(headers)))
+    emit(events(note_write, url, tool, args, block_limit, parse_headers(headers), agent_uri=agent_uri))
 
 
 @app.command('geometry-read')

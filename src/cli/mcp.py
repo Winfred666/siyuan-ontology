@@ -5,6 +5,7 @@ from .canvas_tools import register
 from .http import request
 from .native import events, geometry
 from .notes import note_write as write_native_note
+from .provenance import provenance
 from .source import GUIDANCE, search_source
 
 server = MCPServer('siyuan-cli', instructions=GUIDANCE)
@@ -51,13 +52,14 @@ def develop(url: str, source: str, headers: dict[str, str] | None = None) -> Cal
 
 
 @server.tool()
-def note_write(url: str, tool: str, arguments: dict, block_limit: int = 20,
+@provenance()
+def note_write(url: str, tool: str, arguments: dict, agent_uri: str, block_limit: int = 20,
                headers: dict[str, str] | None = None) -> CallToolResult:
     """Wrap native REST block.insert/append/prepend/update; use create_node for documents.
     Use native block REST fields. Preserve bookmarks; warn above 100 prose words/CJK characters per block
     or block_limit document blocks (<=0 disables). Code/OpenUI excluded. Native tools own validation.
     """
-    return result(events(write_native_note, url, tool, arguments, block_limit, headers))
+    return result(events(write_native_note, url, tool, arguments, block_limit, headers, agent_uri=agent_uri))
 
 
 @server.tool()

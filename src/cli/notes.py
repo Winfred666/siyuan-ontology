@@ -1,6 +1,7 @@
 """Allowlisted native JSON writes with scoped metadata preservation and advisory warnings."""
 from .native import NATIVE_ERRORS, call, connect, propose, request
 from .prose import Blocks, warnings
+from .provenance import validate
 
 WRITES = {
     ('block', 'insert'): '/api/block/insertBlock',
@@ -25,7 +26,7 @@ def descendants(blocks, target):
     return result
 
 
-def note_write(url, tool, arguments, block_limit=20, headers=None):
+def note_write(url, tool, arguments, block_limit=20, headers=None, agent_uri=None):
     """Use native REST block fields (dataType,data,placement/id).
 
     Only block.insert/append/prepend/update are supported; use create-node for documents.
@@ -35,6 +36,7 @@ def note_write(url, tool, arguments, block_limit=20, headers=None):
     action = arguments.get('action') if isinstance(arguments, dict) else None
     if not isinstance(action, str) or (tool, action) not in WRITES:
         return {'error': 'unsupported-operation', 'tool': tool, 'action': action, 'write_applied': False}, True
+    agent_uri = validate(agent_uri)
     payload = {key: value for key, value in arguments.items() if key != 'action'}
     with connect(url, headers) as client:
         before, notices = {}, []
@@ -76,7 +78,7 @@ def note_write(url, tool, arguments, block_limit=20, headers=None):
         output['touched'] = sorted(set(output['touched']))
         for id in output['touched']:
             try:
-                if propose(client, id, saved.get(id)):
+                if propose(client, id, saved.get(id), agent_uri):
                     output['tagged'].append(id)
             except NATIVE_ERRORS as error:
                 failed = True

@@ -10,6 +10,7 @@ from .notes import WRITES, note_write
 
 DOC, OLD, NEW, CODE, UI = [f'20261209051934-{s}' for s in ('doc0000', 'old0000', 'new0000', 'code000', 'open000')]
 ORIGIN = 'http://localhost:6806'
+URI = 'agent://sessions/test'
 CLIENT = httpx.Client
 
 
@@ -65,7 +66,7 @@ class NoteTests(unittest.TestCase):
         after += dom(UI, 'ui ' * 200, 'NodeCustomBlock', 'data-info="ontology/openui"')
         args = {'action': 'append', 'parentID': DOC, 'dataType': 'markdown', 'data': 'unchanged 汉字'}
         with backend(old, after) as (calls, state):
-            output, failed = note_write(ORIGIN, 'block', args, 1, {'Authorization': 'Token test'})
+            output, failed = note_write(ORIGIN, 'block', args, 1, {'Authorization': 'Token test'}, agent_uri=URI)
         self.assertFalse(failed)
         self.assertEqual(set(output['tagged']), {NEW, CODE, UI})
         self.assertEqual([w['count'] for w in output['warnings']], [101, 2])
@@ -79,7 +80,7 @@ class NoteTests(unittest.TestCase):
         for tool, action in [('file', 'write'), ('block', 'create'), ('document', 'append'), ('block', 'get'),
                              ('document', 'create'), ('document', 'delete'), ('arbitrary', 'update'), ('block', None), ('block', ['update'])]:
             with self.subTest(tool=tool, action=action), backend() as (calls, _):
-                output, failed = note_write(ORIGIN, tool, {'action': action, 'id': OLD})
+                output, failed = note_write(ORIGIN, tool, {'action': action, 'id': OLD}, agent_uri=URI)
             self.assertTrue(failed)
             self.assertEqual(output['error'], 'unsupported-operation')
             self.assertFalse(output['write_applied'])
@@ -87,7 +88,7 @@ class NoteTests(unittest.TestCase):
 
     def test_native_rejection_preserves_json_code_and_does_not_retry_or_tag(self):
         with backend(dom(OLD), reject=True) as (calls, _):
-            output = events(note_write, ORIGIN, 'block', {'action': 'update', 'id': OLD, 'data': 'bad'})
+            output = events(note_write, ORIGIN, 'block', {'action': 'update', 'id': OLD, 'data': 'bad'}, agent_uri=URI)
         self.assertTrue(output[0][1])
         self.assertEqual(json.loads(output[0][0])['native']['code'], -1)
         self.assertEqual(sum(p == '/api/block/updateBlock' for p, _, _ in calls), 1)
@@ -95,7 +96,7 @@ class NoteTests(unittest.TestCase):
 
     def test_post_write_tag_failure_reports_applied_state(self):
         with backend(dom(OLD), dom(OLD, 'new'), tag_error=True):
-            output, failed = note_write(ORIGIN, 'block', {'action': 'update', 'id': OLD, 'data': 'new'})
+            output, failed = note_write(ORIGIN, 'block', {'action': 'update', 'id': OLD, 'data': 'new'}, agent_uri=URI)
         self.assertTrue(failed)
         self.assertTrue(output['write_applied'])
         self.assertEqual(output['warnings'][0]['kind'], 'bookmark')

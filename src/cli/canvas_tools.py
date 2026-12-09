@@ -2,18 +2,20 @@
 from .canvas import layout
 from .create import create_node as create
 from .native import events
+from .provenance import provenance
 
 
 def register(server, result):
     @server.tool()
-    def create_node(url: str, notebook: str, path: str, markdown: str, near: str,
+    @provenance()
+    def create_node(url: str, notebook: str, path: str, markdown: str, near: str, agent_uri: str,
                     side: str = 'right', gap: float = 24, block_limit: int = 20,
                     headers: dict[str, str] | None = None):
         """Create a 60x60 leaf beside a required same-parent anchor, scanning saved sibling geometry.
         side=right|below|left|above. Use native notebook,path,markdown; no overwrite or hierarchy moves.
         Prose/block-count warnings are advisory, excluding code/OpenUI. Preserve bookmarks.
         """
-        return result(events(create, url, notebook, path, markdown, near, side, gap, block_limit, headers))
+        return result(events(create, url, notebook, path, markdown, near, side, gap, block_limit, headers, agent_uri=agent_uri))
 
     @server.tool()
     def pack(url: str, node_ids: list[str], near: str | None = None, gap: float = 24,
