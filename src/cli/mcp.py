@@ -1,23 +1,50 @@
-from typing import Any
-
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent
 
-from .http import compact
-from .http import execute as request_exec
+from .http import request
+from .source import GUIDANCE, search_source
 
-server = MCPServer('siyuan-cli')
+server = MCPServer('siyuan-cli', instructions=GUIDANCE)
 
 
-@server.tool(name='exec')
-def execute(payload: dict[str, Any]) -> CallToolResult:
-    """POST an unchanged JSON payload to the published /exec service."""
+def result(events) -> CallToolResult:
     content = []
     failed = False
-    for text, error in request_exec(compact(payload)):
+    for text, error in events:
         content.append(TextContent(type='text', text=text))
         failed = failed or error
     return CallToolResult(content=content, is_error=failed)
+
+
+@server.tool(name='list')
+def list_sources(url: str, headers: dict[str, str] | None = None) -> CallToolResult:
+    """GET the live /prefabs inventory."""
+    return result(request('GET', url, headers=headers))
+
+
+@server.tool()
+def search(url: str, query: str, headers: dict[str, str] | None = None) -> CallToolResult:
+    """Search live TS/TSX from the /prefabs inventory for definitions, examples and fetch calls."""
+    return result(search_source(url, query, headers))
+
+
+@server.tool()
+def read(url: str, headers: dict[str, str] | None = None) -> CallToolResult:
+    """GET accepted runtime source from /prefabs/source/{filename}."""
+    return result(request('GET', url, headers=headers))
+
+
+@server.tool()
+def run(method: str, url: str, body: str = '',
+        headers: dict[str, str] | None = None) -> CallToolResult:
+    """Send unchanged standard HTTP to the source-defined URL; verify responses before OpenUI writes."""
+    return result(request(method, url, body, headers))
+
+
+@server.tool()
+def develop(url: str, source: str, headers: dict[str, str] | None = None) -> CallToolResult:
+    """PUT edited TS/TSX to the live source URL. Server owns lint/compile; read back then inspect rendering."""
+    return run('PUT', url, source, {'Content-Type': 'text/plain; charset=utf-8', **(headers or {})})
 
 
 def main():

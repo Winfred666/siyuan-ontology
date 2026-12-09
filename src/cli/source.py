@@ -1,0 +1,36 @@
+import json
+from collections.abc import Iterator
+from urllib.parse import quote
+
+from .http import compact, request
+
+GUIDANCE = (
+    'List active sources at the live /plugin/private/{pluginName}/prefabs endpoint; '
+    'search them and read /plugin/private/{pluginName}/prefabs/source/{filename}. '
+    'Inspect definitions, Zod params, usage examples and fetch calls. '
+    'Use run with the source-defined method, endpoint, headers and body (including POST /exec) '
+    'and inspect the live response before writing ;;;openui. '
+    'To create or fix a prefab, send edited TS/TSX as the raw body with develop to the live source URL. '
+    'The server owns lint, compilation and publication. Read back accepted source/CJS; '
+    'reopen/reload the frontend and inspect rendering separately.'
+)
+
+
+def search_source(url: str, query: str, headers: dict[str, str] | None = None) -> Iterator[tuple[str, bool]]:
+    for text, error in request('GET', url, headers=headers):
+        if error:
+            yield text, error
+            return
+        matches = []
+        for entry in json.loads(text)['body']['files']:
+            name = entry['source']
+            if not name.endswith(('.ts', '.tsx')):
+                continue
+            for source, error in request('GET', url.rstrip('/') + '/source/' + quote(name, safe=''), headers=headers):
+                if error:
+                    yield source, error
+                    return
+                matches.extend({'file': name, 'line': line, 'text': content}
+                               for line, content in enumerate(json.loads(source)['body'].splitlines(), 1)
+                               if query.casefold() in content.casefold())
+        yield compact({'matches': matches}), False

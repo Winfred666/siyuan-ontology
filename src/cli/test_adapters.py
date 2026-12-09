@@ -7,9 +7,9 @@ import httpx
 from typer.testing import CliRunner
 
 from .__main__ import app
-from .http import compact, execute
 from .mcp import main as run_stdio
 from .mcp import server
+from .source import GUIDANCE
 
 
 @contextmanager
@@ -18,83 +18,112 @@ def backend(response, status=200, content_type='application/json'):
 
     def respond(request):
         requests.append(request)
-        return httpx.Response(status, content=response, headers={'Content-Type': content_type})
+        return response(request) if callable(response) else httpx.Response(status, content=response, headers={'Content-Type': content_type})
 
     with (httpx.Client(transport=httpx.MockTransport(respond)) as client,
           patch('cli.http.httpx.stream', side_effect=client.stream)):
         yield requests
 
 
-class TransportTests(unittest.TestCase):
-    def test_default_url_and_unvalidated_body(self):
-        payload = '{"argv":[],"unknown":"汉字"}'
-        with patch.dict('os.environ', {}, clear=True), backend('{"error":"backend rejection"}', 400) as requests:
-            self.assertEqual(list(execute(payload)), [('{"error":"backend rejection"}', True)])
-        self.assertEqual(str(requests[0].url), 'http://127.0.0.1:50572/exec')
-        self.assertEqual(requests[0].method, 'POST')
+class AdapterTests(unittest.TestCase):
+    def test_list_and_read_use_live_endpoints_and_forward_headers(self):
+        for command, url, body, content_type, expected in [
+            ('list', 'http://native.test/prefabs', '{"files":[{"source":"Exec.ts","compiled":"Exec.cjs"}]}',
+             'application/json', {'files': [{'source': 'Exec.ts', 'compiled': 'Exec.cjs'}]}),
+            ('read', 'http://native.test/prefabs/source/Exec.ts', 'export const source = "汉字";\n',
+             'text/plain', 'export const source = "汉字";\n'),
+        ]:
+            with backend(body, content_type=content_type) as requests:
+                result = CliRunner().invoke(app, [command, url, '--headers', '{"Authorization":"Token test"}'])
+            self.assertEqual(result.exit_code, 0, result.stdout)
+            self.assertEqual(json.loads(result.stdout)['body'], expected)
+            self.assertEqual(str(requests[0].url), url)
+            self.assertEqual(requests[0].method, 'GET')
+            self.assertEqual(requests[0].headers['Authorization'], 'Token test')
+        self.assertNotIn('private feature environment', GUIDANCE)
+        self.assertNotIn('checkout', GUIDANCE)
+
+    def test_search_reads_live_inventory_and_ts_sources_without_an_index(self):
+        def respond(request):
+            if request.url.path == '/prefabs':
+                return httpx.Response(200, json={'files': [{'source': name} for name in ['Exec.ts', 'Card.tsx', 'style.css']]})
+            return httpx.Response(200, text='first line\nconst response = await fetch("/exec");\n')
+
+        with backend(respond) as requests:
+            result = CliRunner().invoke(app, ['search', 'http://native.test/prefabs', 'FETCH', '--headers', '{"Authorization":"Token test"}'])
+        self.assertEqual(result.exit_code, 0, result.stdout)
+        self.assertEqual([str(request.url) for request in requests], ['http://native.test/prefabs',
+                         'http://native.test/prefabs/source/Exec.ts', 'http://native.test/prefabs/source/Card.tsx'])
+        self.assertTrue(all(request.headers['Authorization'] == 'Token test' for request in requests))
+        self.assertEqual(json.loads(result.stdout)['matches'], [
+            {'file': name, 'line': 2, 'text': 'const response = await fetch("/exec");'} for name in ['Exec.ts', 'Card.tsx']])
+
+    def test_run_forwards_body_without_domain_validation(self):
+        payload = '{invalid JSON 汉字'
+        with backend('{"error":"backend rejection"}', 400) as requests:
+            result = CliRunner().invoke(app, ['run', 'POST', 'http://runtime.test/exec', '--body', '-',
+                                             '--headers', '{"Content-Type":"application/json"}'], input=payload)
+        self.assertEqual(result.exit_code, 1)
+        self.assertEqual(json.loads(result.stdout)['body'], {'error': 'backend rejection'})
+        self.assertEqual(json.loads(result.stdout)['status'], 400)
         self.assertEqual(requests[0].content, payload.encode('utf-8'))
         self.assertEqual(requests[0].headers['Content-Type'], 'application/json')
-        self.assertGreater(requests[0].extensions['timeout']['read'], 60)
 
-    def test_cli_stdin_and_compact_response(self):
-        with (patch.dict('os.environ', {'ONTOLOGY_BACKEND_URL': 'http://backend.test/prefix/'}),
-              backend('{ "exit_code": 7, "stdout": "汉字\\n", "stderr": "" }') as requests):
-            result = CliRunner().invoke(app, ['exec'], input='{"argv":["example"]}')
+    def test_develop_sends_stdin_or_literal_source_never_a_file(self):
+        for args, stdin, expected in [([], 'export default {};', b'export default {};'),
+                                      (['/local/source.tsx'], None, b'/local/source.tsx')]:
+            with backend('{"source":"New.tsx","compiled":"New.cjs"}') as requests:
+                result = CliRunner().invoke(app, ['develop', 'http://native.test/prefabs/source/New.tsx', *args], input=stdin)
+            self.assertEqual(result.exit_code, 0, result.stdout)
+            self.assertEqual(requests[0].method, 'PUT')
+            self.assertEqual(requests[0].content, expected)
+            self.assertEqual(requests[0].headers['Content-Type'], 'text/plain; charset=utf-8')
+            self.assertEqual(json.loads(result.stdout)['body']['compiled'], 'New.cjs')
+
+    def test_exec_sse_frames_remain_compact_json_lines(self):
+        stream = ': ready\n\ndata: {"type":"stdout",\ndata: "text":"hi"}\n\n'
+        stream += 'data: {"type":"exit","exit_code":0}\n\n'
+        with backend(stream, content_type='text/event-stream; charset=utf-8'):
+            result = CliRunner().invoke(app, ['run', 'POST', 'http://runtime.test/exec', '--body', '{"stream":true}'])
         self.assertEqual(result.exit_code, 0, result.stdout)
-        self.assertEqual(result.stdout, '{"exit_code":7,"stdout":"汉字\\n","stderr":""}\n')
-        self.assertEqual(str(requests[0].url), 'http://backend.test/prefix/exec')
-        self.assertEqual(json.loads(requests[0].content), {'argv': ['example']})
+        self.assertEqual([json.loads(line)['body'] for line in result.stdout.splitlines()],
+                         [{'type': 'stdout', 'text': 'hi'}, {'type': 'exit', 'exit_code': 0}])
 
-    def test_cli_passes_malformed_json_to_backend(self):
-        with backend('{"error":"invalid JSON"}', 400) as requests:
-            result = CliRunner().invoke(app, ['exec', '{invalid'])
-        self.assertEqual(requests[0].content, b'{invalid')
-        self.assertEqual(result.exit_code, 1)
-        self.assertEqual(result.stdout, '{"error":"invalid JSON"}\n')
-
-    def test_stream_events_become_json_lines(self):
-        stream = ': ready\n\ndata: { "type": "stdout", "text": "hi" }\n\n'
-        stream += ': heartbeat\n\ndata: {"type":"exit","exit_code":0}\n\n'
-        with backend(stream, content_type='text/event-stream; charset=utf-8') as requests:
-            result = CliRunner().invoke(app, ['exec', '{"argv":["example"],"stream":true}'])
-        self.assertEqual(result.exit_code, 0, result.stdout)
-        self.assertEqual(result.stdout, '{"type":"stdout","text":"hi"}\n{"type":"exit","exit_code":0}\n')
-        self.assertTrue(json.loads(requests[0].content)['stream'])
-
-    def test_transport_failure_is_compact_json(self):
+    def test_transport_failures_for_source_operations_are_json_errors(self):
         with patch('cli.http.httpx.stream', side_effect=httpx.ConnectError('unavailable')):
-            result = CliRunner().invoke(app, ['exec', '{}'])
-        self.assertEqual(result.exit_code, 1)
-        self.assertEqual(result.stdout, '{"error":"unavailable"}\n')
-
-    def test_non_json_response_is_a_transport_failure(self):
-        with backend('bad gateway', 502):
-            result = CliRunner().invoke(app, ['exec', '{}'])
-        self.assertEqual(result.exit_code, 1)
-        self.assertIn('error', json.loads(result.stdout))
-
-    def test_stdio_only_entrypoint(self):
-        with patch.object(server, 'run') as run:
-            run_stdio()
-        run.assert_called_once_with(transport='stdio')
+            for args in [['list', 'http://native.test/prefabs'], ['read', 'http://native.test/prefabs/source/Exec.ts'],
+                         ['search', 'http://native.test/prefabs', 'fetch']]:
+                result = CliRunner().invoke(app, args)
+                self.assertEqual(result.exit_code, 1)
+                self.assertEqual(json.loads(result.stdout), {'error': 'unavailable'})
 
 
 class MCPTests(unittest.IsolatedAsyncioTestCase):
-    async def test_only_published_tool_is_exposed(self):
-        self.assertEqual([tool.name for tool in await server.list_tools()], ['exec'])
-
-    async def test_mcp_forwards_payload_and_backend_errors(self):
-        payload = {'argv': [], 'unknown': {'nested': '汉字'}}
-        for status in [200, 400, 501]:
-            with self.subTest(status=status), backend('{"error":"backend decision"}', status) as requests:
-                result = await server.call_tool('exec', {'payload': payload})
-            self.assertEqual(json.loads(requests[0].content), payload)
-            self.assertEqual(result.is_error, status >= 400)
-            self.assertEqual(result.content[0].text, '{"error":"backend decision"}')
-
-    async def test_mcp_preserves_stream_events(self):
-        event = {'type': 'exit', 'exit_code': 0}
-        with backend('data: ' + compact(event) + '\n\n', content_type='text/event-stream'):
-            result = await server.call_tool('exec', {'payload': {'stream': True}})
+    async def test_stdio_tools_share_http_only_adapters(self):
+        tools = await server.list_tools()
+        self.assertEqual({tool.name for tool in tools}, {'list', 'search', 'read', 'run', 'develop'})
+        for tool in tools:
+            self.assertNotIn('root', tool.input_schema['properties'])
+        with patch.object(server, 'run') as run:
+            run_stdio()
+        run.assert_called_once_with(transport='stdio')
+        for name, url, body, content_type in [
+            ('list', 'http://native.test/prefabs', '{"files":[]}', 'application/json'),
+            ('read', 'http://native.test/prefabs/source/Exec.ts', 'export default {};', 'text/plain'),
+        ]:
+            with backend(body, content_type=content_type) as requests:
+                result = await server.call_tool(name, {'url': url, 'headers': {'Authorization': 'Token test'}})
+            self.assertFalse(result.is_error)
+            self.assertEqual(str(requests[0].url), url)
+            self.assertEqual(requests[0].headers['Authorization'], 'Token test')
+        with backend('{"exit_code":0,"stdout":"hi","stderr":""}') as requests:
+            result = await server.call_tool('run', {'method': 'POST', 'url': 'http://runtime.test/exec',
+                                                   'body': '{"argv":["example"]}', 'headers': {'Content-Type': 'application/json'}})
         self.assertFalse(result.is_error)
-        self.assertEqual(result.content[0].text, compact(event))
+        self.assertEqual(requests[0].content, b'{"argv":["example"]}')
+        self.assertEqual(json.loads(result.content[0].text)['body']['exit_code'], 0)
+        with backend('{"error":"compiler rejection"}', 400) as requests:
+            result = await server.call_tool('develop', {'url': 'http://native.test/prefabs/source/New.tsx', 'source': 'export default ;'})
+        self.assertTrue(result.is_error)
+        self.assertEqual(requests[0].content, b'export default ;')
+        self.assertEqual(json.loads(result.content[0].text)['body'], {'error': 'compiler rejection'})
