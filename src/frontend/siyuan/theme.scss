@@ -50,3 +50,29 @@
     --openui-success-background: color-mix(in srgb, var(--openui-text-success-primary) 18%, transparent);
     --openui-danger-background: color-mix(in srgb, var(--openui-text-danger-primary) 18%, transparent);
 }
+
+.protyle-wysiwyg [data-node-id][bookmark="agent-proposed"] {
+    background-color: rgb(255 214 64 / 16%);
+
+    > .protyle-attr > .protyle-attr--bookmark { display: none; }
+}
+
+.protyle-wysiwyg .protyle-attr:has(> .okf-agent-action) { opacity: 1; }
+
+.okf-agent-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 2px;
+    margin: 0 2px;
+    border: 0;
+    border-radius: var(--b3-border-radius);
+    color: var(--b3-theme-on-surface);
+    background: var(--b3-theme-surface);
+    cursor: pointer;
+
+    svg { width: 12px; height: 12px; }
+    &:hover, &:focus-visible { color: var(--b3-theme-primary); background: var(--b3-theme-primary-lightest); }
+}
