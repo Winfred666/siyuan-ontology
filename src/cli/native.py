@@ -1,57 +1,44 @@
-"""Small adapters for the host's native HTTP MCP tools."""
-import re
-from contextlib import asynccontextmanager
+"""Synchronous HTTPX adapters for the localhost SiYuan JSON API."""
+from contextlib import contextmanager
 
-from anyio import BrokenResourceError, ClosedResourceError, EndOfStream
-from mcp import ClientSession
-from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
-from mcp.shared.exceptions import MCPError
+import httpx
 
 from .http import compact
 
-BLOCK_ID = r'\d{14}-[a-z0-9]{7}'
-
-
-def text_of(reply):
-    return '\n'.join(item.text for item in reply.content if item.type == 'text')
-
 
 class NativeError(Exception):
-    pass
+    def __init__(self, payload):
+        self.payload = payload
+        super().__init__(payload['msg'])
 
 
-NATIVE_ERRORS = (NativeError, MCPError, ExceptionGroup, OSError, ValueError, RuntimeError,
-                 BrokenResourceError, ClosedResourceError, EndOfStream)
+NATIVE_ERRORS = (NativeError, httpx.HTTPError, httpx.InvalidURL, ValueError)
 
 
-async def call(session, tool, **arguments):
-    reply = await session.call_tool(tool, arguments)
-    if reply.is_error:
-        raise NativeError(text_of(reply))
-    return reply
+@contextmanager
+def connect(url, headers):
+    origin = httpx.URL(url)
+    if origin.scheme != 'http' or origin.host not in {'localhost', '127.0.0.1', '::1'} or origin.path not in {'', '/'}:
+        raise ValueError('Use the localhost SiYuan HTTP origin, without an endpoint path.')
+    with httpx.Client(base_url=url, headers=headers, timeout=65) as client:
+        yield client
 
 
-@asynccontextmanager
-async def connect(url, headers):
-    async with (create_mcp_http_client(headers=headers) as client,
-                streamable_http_client(url, http_client=client) as streams,
-                ClientSession(*streams) as session):
-        await session.initialize()
-        yield session
+def request(client, route, **arguments):
+    response = client.post(route, json=arguments)
+    response.raise_for_status()
+    payload = response.json()
+    if payload['code'] != 0:
+        raise NativeError(payload)
+    return payload
 
 
-def attributes(reply):
-    # The installed attr.get returns bullet-form text, including multiline values.
-    return {key: value.removesuffix('\n') for key, value in re.findall(
-        r'^- ([^:\n]+): ([\s\S]*?)(?=\n- [^:\n]+: |\Z)', text_of(reply), re.MULTILINE)}
+def call(client, route, **arguments):
+    return request(client, route, **arguments)['data']
 
 
-def attribute(reply, name):
-    return attributes(reply).get(name, '')
-
-
-async def propose(session, id, previous=None):
-    current = attributes(await call(session, 'attr', action='get', id=id))
+def propose(client, id, previous=None):
+    current = call(client, '/api/attr/getBlockAttrs', id=id)
     previous = previous or {}
     patch = {key: value for key, value in previous.items() if key not in current and key not in {'id', 'updated'}}
     bookmark = previous.get('bookmark') or current.get('bookmark')
@@ -60,30 +47,31 @@ async def propose(session, id, previous=None):
     if not bookmark:
         patch['bookmark'] = 'agent-proposed'
     if patch:
-        await call(session, 'attr', action='set', id=id, attrs=patch)
+        call(client, '/api/attr/setBlockAttrs', id=id, attrs=patch)
     return not bookmark
 
 
-async def geometry(url, id, value=None, headers=None):
-    """Read or replace native custom-canvas=x,y,width,height; coordinates are parent-relative."""
-    async with connect(url, headers) as session:
-        attrs = await call(session, 'attr', action='get', id=id)
+def geometry(url, id, value=None, headers=None):
+    """Read or replace parent-relative custom-canvas=x,y,width,height, preserving other attrs."""
+    with connect(url, headers) as client:
+        attrs = call(client, '/api/attr/getBlockAttrs', id=id)
         if value is not None:
-            reply = await session.call_tool('attr', {'action': 'set', 'id': id, 'attrs': {'custom-canvas': value}})
-            if reply.is_error:
-                return {'native': reply.model_dump(mode='json', by_alias=True, exclude_none=True)}, True
+            request(client, '/api/attr/setBlockAttrs', id=id, attrs={'custom-canvas': value})
             try:
-                await propose(session, id)
+                propose(client, id)
+                attrs = call(client, '/api/attr/getBlockAttrs', id=id)
             except NATIVE_ERRORS as error:
                 return {'geometry_applied': True, 'error': str(error), 'id': id}, True
-            attrs = await call(session, 'attr', action='get', id=id)
-        return {'id': id, 'custom-canvas': attribute(attrs, 'custom-canvas')}, False
+        return {'id': id, 'custom-canvas': attrs.get('custom-canvas', '')}, False
 
 
-async def events(operation, *args, **kwargs):
+def events(operation, *args, **kwargs):
     try:
-        payload, failed = await operation(*args, **kwargs)
+        payload, failed = operation(*args, **kwargs)
         return [(compact(payload), failed)]
     except NATIVE_ERRORS as error:
         # No retries: a transport failure during a native write may have committed.
-        return [(compact({'error': str(error), 'guidance': 'Read current native state before retrying a write.'}), True)]
+        payload = {'error': str(error), 'guidance': 'Read current native state before retrying a write.'}
+        if isinstance(error, NativeError):
+            payload['native'] = error.payload
+        return [(compact(payload), True)]

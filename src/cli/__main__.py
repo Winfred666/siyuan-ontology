@@ -1,9 +1,7 @@
 import json
 import sys
-from functools import partial
 from typing import Annotated
 
-import anyio
 import typer
 
 from .http import compact, request
@@ -66,24 +64,24 @@ def develop(url: str, source: Annotated[str, typer.Argument(help='Raw edited sou
 
 @app.command('note-write')
 def write_note(url: str, tool: str,
-               arguments: Annotated[str, typer.Argument(help='Unchanged native block/document arguments as JSON, or - for stdin.')],
+               arguments: Annotated[str, typer.Argument(help='Native REST fields plus action as JSON, or - for stdin. Create uses notebook,path,markdown.')],
                block_limit: Annotated[int, typer.Option(help='Advisory document block limit; <=0 disables. Code/OpenUI excluded.')] = 20,
                headers: Headers = '{}'):
-    """Wrap document.create and block.insert/append/prepend/update over native HTTP MCP; bookmark and warn, never reject long prose."""
+    """Wrap document.create and block.insert/append/prepend/update over localhost HTTP REST; bookmark and warn, never reject long prose."""
     args = parse_headers(sys.stdin.read() if arguments == '-' else arguments)
-    emit(anyio.run(partial(events, note_write, url, tool, args, block_limit, parse_headers(headers))))
+    emit(events(note_write, url, tool, args, block_limit, parse_headers(headers)))
 
 
 @app.command('geometry-read')
 def read_geometry(url: str, id: str, headers: Headers = '{}'):
-    """Read the document's native custom-canvas attribute over HTTP MCP."""
-    emit(anyio.run(partial(events, geometry, url, id, headers=parse_headers(headers))))
+    """Read the document's native custom-canvas attribute over HTTP REST."""
+    emit(events(geometry, url, id, headers=parse_headers(headers)))
 
 
 @app.command('geometry-update')
 def update_geometry(url: str, id: str, value: str, headers: Headers = '{}'):
     """Set custom-canvas to parent-relative x,y,width,height; preserve other attrs and user bookmarks."""
-    emit(anyio.run(partial(events, geometry, url, id, value, parse_headers(headers))))
+    emit(events(geometry, url, id, value, parse_headers(headers)))
 
 
 @app.command('mcp')

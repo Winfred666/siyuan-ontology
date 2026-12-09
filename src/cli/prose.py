@@ -39,13 +39,13 @@ class Blocks(HTMLParser):
 
 
 def warnings(document, blocks, block_limit):
-    prose = [block['text'] for block in blocks.values() if not block['excluded']]
-    content = '\n'.join(prose)
-    # One CJK character equals one prose word; other words use Unicode boundaries.
-    words = len(CJK.findall(content)) + len(re.findall(r'\w+', CJK.sub(' ', content)))
+    prose = {id: block['text'] for id, block in blocks.items() if not block['excluded']}
     result = []
-    if words > 100:
-        result.append({'kind': 'prose-length', 'document': document, 'count': words, 'limit': 100})
+    for id, content in prose.items():
+        # One CJK character equals one prose word; other words use Unicode boundaries.
+        words = len(CJK.findall(content)) + len(re.findall(r'\w+', CJK.sub(' ', content)))
+        if words > 100:
+            result.append({'kind': 'prose-length', 'document': document, 'block': id, 'count': words, 'limit': 100})
     if block_limit > 0 and len(prose) > block_limit:
         result.append({'kind': 'document-block-count', 'document': document, 'count': len(prose), 'limit': block_limit})
     return result

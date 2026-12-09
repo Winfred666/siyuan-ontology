@@ -50,24 +50,25 @@ def develop(url: str, source: str, headers: dict[str, str] | None = None) -> Cal
 
 
 @server.tool()
-async def note_write(url: str, tool: str, arguments: dict, block_limit: int = 20,
-                     headers: dict[str, str] | None = None) -> CallToolResult:
-    """Wrap native HTTP MCP document.create and block.insert/append/prepend/update; preserve bookmarks. Warn above 100 prose words/CJK characters
+def note_write(url: str, tool: str, arguments: dict, block_limit: int = 20,
+               headers: dict[str, str] | None = None) -> CallToolResult:
+    """Wrap native REST document.create and block.insert/append/prepend/update; preserve bookmarks.
+    Use native REST fields (create: notebook,path,markdown). Warn above 100 prose words/CJK characters per block
     or block_limit document blocks (<=0 disables). Code/OpenUI excluded. Native tools own validation.
     """
-    return result(await events(write_native_note, url, tool, arguments, block_limit, headers))
+    return result(events(write_native_note, url, tool, arguments, block_limit, headers))
 
 
 @server.tool()
-async def geometry_read(url: str, id: str, headers: dict[str, str] | None = None) -> CallToolResult:
-    """Read native custom-canvas over HTTP MCP."""
-    return result(await events(geometry, url, id, headers=headers))
+def geometry_read(url: str, id: str, headers: dict[str, str] | None = None) -> CallToolResult:
+    """Read native custom-canvas over HTTP REST."""
+    return result(events(geometry, url, id, headers=headers))
 
 
 @server.tool()
-async def geometry_update(url: str, id: str, value: str, headers: dict[str, str] | None = None) -> CallToolResult:
+def geometry_update(url: str, id: str, value: str, headers: dict[str, str] | None = None) -> CallToolResult:
     """Set parent-relative custom-canvas=x,y,width,height; preserve other attrs and user bookmarks; read back."""
-    return result(await events(geometry, url, id, value, headers))
+    return result(events(geometry, url, id, value, headers))
 
 
 def main():

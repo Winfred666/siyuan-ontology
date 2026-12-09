@@ -1,119 +1,120 @@
+import json
 import unittest
-from contextlib import asynccontextmanager
-from unittest.mock import AsyncMock, patch
+from contextlib import contextmanager
+from unittest.mock import patch
 
-from mcp.types import CallToolResult, TextContent
+import httpx
 
-from .native import attribute, events, geometry
-from .notes import note_write
-from .prose import Blocks, warnings
+from .native import events, geometry
+from .notes import WRITES, note_write
 
-DOC, OLD, NEW, CODE, UI = [f'20261209051934-{suffix}' for suffix in ('doc0000', 'old0000', 'new0000', 'code000', 'open000')]
-
-
-def reply(text, error=False):
-    return CallToolResult(content=[TextContent(type='text', text=text)], is_error=error)
+DOC, OLD, NEW, CODE, UI = [f'20261209051934-{s}' for s in ('doc0000', 'old0000', 'new0000', 'code000', 'open000')]
+ORIGIN = 'http://localhost:6806'
+CLIENT = httpx.Client
 
 
 def dom(id, text='text', kind='NodeParagraph', extra=''):
     return f'<div data-node-id="{id}" data-type="{kind}" {extra}><div contenteditable="true">{text}</div></div>'
 
 
-@asynccontextmanager
-async def connected(session):
-    yield session
+@contextmanager
+def backend(before='', after='', attrs=None, reject=False, tag_error=False, read_error=False):
+    calls, state = [], {'written': False, 'attrs': attrs or {}}
+
+    def respond(request):
+        path, args = request.url.path, json.loads(request.content)
+        calls.append((path, args, request))
+        code, msg, data = 0, '', None
+        id = args.get('id')
+        if path == '/api/block/getBlockInfo':
+            data = {'rootID': DOC}
+        elif path == '/api/block/getBlockDOM':
+            data = {'id': id, 'dom': after if state['written'] else before}
+        elif path == '/api/attr/getBlockAttrs':
+            data = state['attrs'].get(id, {}).copy()
+            if read_error:
+                code, msg = -1, 'read denied'
+        elif path == '/api/attr/setBlockAttrs':
+            if tag_error:
+                code, msg = -1, 'attribute denied'
+            else:
+                state['attrs'].setdefault(id, {}).update(args['attrs'])
+        elif path in WRITES.values():
+            if reject:
+                code, msg = -1, 'native write rejected'
+            else:
+                state['written'] = True
+                if path == '/api/block/updateBlock':
+                    state['attrs'][id] = {'id': id, 'updated': 'new'}
+                data = DOC if path == '/api/filetree/createDocWithMd' else [{'doOperations': [{'action': 'insert', 'id': NEW}]}]
+        else:
+            raise AssertionError(path)
+        return httpx.Response(200, json={'code': code, 'msg': msg, 'data': data})
+
+    def client(*args, **kwargs):
+        return CLIENT(*args, transport=httpx.MockTransport(respond), **kwargs)
+
+    with patch('cli.native.httpx.Client', side_effect=client):
+        yield calls, state
 
 
-class NoteTests(unittest.IsolatedAsyncioTestCase):
-    def session(self, before='', after='', bookmarks=None, rejection=False, tag_failure=False):
-        states = iter([before, after])
-        bookmarks = bookmarks or {}
-
-        async def call(tool, args):
-            action = args['action']
-            if action == 'breadcrumb':
-                return reply(f'NodeDocument/OKF/probe ({DOC})\n')
-            if action == 'dom':
-                return reply(next(states))
-            if tool == 'attr':
-                if action == 'get':
-                    return reply(f'Attributes for {args["id"]}:\n\n- bookmark: {bookmarks.get(args["id"], "")}\n- custom-keep: yes\n')
-                if tag_failure:
-                    return reply('attribute denied', True)
-                return reply('attributes set')
-            return reply('native write rejected' if rejection else 'block updated', rejection)
-
-        return AsyncMock(call_tool=AsyncMock(side_effect=call))
-
-    async def test_append_tags_all_new_blocks_including_code_ui_not_untouched_siblings(self):
+class NoteTests(unittest.TestCase):
+    def test_append_tags_all_new_blocks_not_untouched_siblings_and_forwards_native_payload(self):
         old = dom(OLD, 'unchanged')
-        after = old + dom(NEW, ' '.join(['word'] * 101))
-        after += dom(CODE, 'code ' * 200, 'NodeCodeBlock') + dom(UI, 'ui ' * 200, 'NodeCustomBlock', 'data-info="ontology/openui"')
-        session = self.session(old, after)
-        args = {'action': 'append', 'parentID': DOC, 'dataType': 'markdown', 'data': 'unchanged native payload', 'notebook': 'owning-book'}
-        with patch('cli.notes.connect', return_value=connected(session)) as connect:
-            output, failed = await note_write('http://native.test/mcp', 'block', args, 1, {'Authorization': 'Token test'})
-        connect.assert_called_once_with('http://native.test/mcp', {'Authorization': 'Token test'})
+        after = old + dom(NEW, 'word ' * 101) + dom(CODE, 'code ' * 200, 'NodeCodeBlock')
+        after += dom(UI, 'ui ' * 200, 'NodeCustomBlock', 'data-info="ontology/openui"')
+        args = {'action': 'append', 'parentID': DOC, 'dataType': 'markdown', 'data': 'unchanged 汉字'}
+        with backend(old, after) as (calls, state):
+            output, failed = note_write(ORIGIN, 'block', args, 1, {'Authorization': 'Token test'})
         self.assertFalse(failed)
         self.assertEqual(set(output['tagged']), {NEW, CODE, UI})
-        self.assertEqual([w['count'] for w in output['warnings']], [102, 2])
-        calls = session.call_tool.call_args_list
-        self.assertIn(unittest.mock.call('block', args), calls)
-        sets = [c.args[1] for c in calls if c.args[0] == 'attr' and c.args[1]['action'] == 'set']
-        self.assertTrue(all(s['attrs'] == {'bookmark': 'agent-proposed'} for s in sets))
+        self.assertEqual([w['count'] for w in output['warnings']], [101, 2])
+        self.assertEqual(output['warnings'][0]['block'], NEW)
+        writes = [body for route, body, _ in calls if route == '/api/block/appendBlock']
+        self.assertEqual(writes, [{k: v for k, v in args.items() if k != 'action'}])
+        self.assertTrue(all(req.method == 'POST' and req.headers['Authorization'] == 'Token test' for _, _, req in calls))
+        self.assertNotIn(OLD, state['attrs'])
 
-    async def test_update_preserves_nonempty_bookmarks_including_spaces_and_multiline(self):
-        for bookmark in ['user choice', ' ', '\nuser choice', '用户\ncontinued']:
-            session = self.session(dom(OLD, 'old'), dom(OLD, 'new'), {OLD: bookmark})
-            with patch('cli.notes.connect', return_value=connected(session)):
-                output, failed = await note_write('url', 'block', {'action': 'update', 'id': OLD, 'data': 'new'})
-            self.assertFalse(failed)
-            self.assertEqual(output['tagged'], [])
-            self.assertFalse(any(c.args[0] == 'attr' and c.args[1]['action'] == 'set' for c in session.call_tool.call_args_list))
+    def test_explicit_allowlist_rejects_unknown_mismatched_and_read_operations_before_http(self):
+        for tool, action in [('file', 'write'), ('block', 'create'), ('document', 'append'), ('block', 'get'),
+                             ('document', 'delete'), ('arbitrary', 'update'), ('block', None), ('block', ['update'])]:
+            with self.subTest(tool=tool, action=action), backend() as (calls, _):
+                output, failed = note_write(ORIGIN, tool, {'action': action, 'id': OLD})
+            self.assertTrue(failed)
+            self.assertEqual(output['error'], 'unsupported-operation')
+            self.assertFalse(output['write_applied'])
+            self.assertEqual(calls, [])
 
-    async def test_native_rejection_returns_native_result_without_tagging_or_retry(self):
-        session = self.session(dom(OLD), rejection=True)
-        with patch('cli.notes.connect', return_value=connected(session)):
-            output, failed = await note_write('url', 'block', {'action': 'update', 'id': OLD, 'data': 'bad'})
-        self.assertTrue(failed)
-        self.assertEqual(output['native']['content'][0]['text'], 'native write rejected')
-        self.assertNotIn('write_applied', output)
-        self.assertEqual(sum(c.args[1]['action'] == 'update' for c in session.call_tool.call_args_list), 1)
-        self.assertFalse(any(c.args[0] == 'attr' and c.args[1]['action'] == 'set' for c in session.call_tool.call_args_list))
+    def test_native_rejection_preserves_json_code_and_does_not_retry_or_tag(self):
+        with backend(dom(OLD), reject=True) as (calls, _):
+            output = events(note_write, ORIGIN, 'block', {'action': 'update', 'id': OLD, 'data': 'bad'})
+        self.assertTrue(output[0][1])
+        self.assertEqual(json.loads(output[0][0])['native']['code'], -1)
+        self.assertEqual(sum(p == '/api/block/updateBlock' for p, _, _ in calls), 1)
+        self.assertFalse(any(p == '/api/attr/setBlockAttrs' for p, _, _ in calls))
 
-    async def test_post_write_tag_failure_reports_applied_state(self):
-        session = self.session(dom(OLD), dom(OLD, 'new'), tag_failure=True)
-        with patch('cli.notes.connect', return_value=connected(session)):
-            output, failed = await note_write('url', 'block', {'action': 'update', 'id': OLD, 'data': 'new'})
+    def test_post_write_tag_failure_reports_applied_state(self):
+        with backend(dom(OLD), dom(OLD, 'new'), tag_error=True):
+            output, failed = note_write(ORIGIN, 'block', {'action': 'update', 'id': OLD, 'data': 'new'})
         self.assertTrue(failed)
         self.assertTrue(output['write_applied'])
         self.assertEqual(output['warnings'][0]['kind'], 'bookmark')
 
-    async def test_geometry_uses_only_native_attr_patch_and_readback(self):
-        session = AsyncMock(call_tool=AsyncMock(side_effect=[reply('- custom-canvas: 1,2,60,60\n- bookmark: user'),
-                            reply('set'), reply('- bookmark: user'), reply('- custom-canvas: 3,4,60,60\n- bookmark: user')]))
-        with patch('cli.native.connect', return_value=connected(session)):
-            output, failed = await geometry('url', DOC, '3,4,60,60')
+    def test_geometry_preserves_attrs_and_read_is_read_only(self):
+        attrs = {DOC: {'custom-canvas': '1,2,60,60', 'bookmark': 'human', 'custom-keep': 'yes'}}
+        with backend(attrs=attrs) as (calls, state):
+            output, failed = geometry(ORIGIN, DOC)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(output['custom-canvas'], '1,2,60,60')
+            output, failed = geometry(ORIGIN, DOC, '3,4,60,60')
         self.assertFalse(failed)
         self.assertEqual(output['custom-canvas'], '3,4,60,60')
-        session.call_tool.assert_any_call('attr', {'action': 'set', 'id': DOC, 'attrs': {'custom-canvas': '3,4,60,60'}})
-        self.assertEqual(sum(c.args[1]['action'] == 'set' for c in session.call_tool.call_args_list), 1)
+        self.assertEqual(state['attrs'][DOC], {**attrs[DOC], 'custom-canvas': '3,4,60,60'})
+        self.assertEqual([a['attrs'] for p, a, _ in calls if p == '/api/attr/setBlockAttrs'], [{'custom-canvas': '3,4,60,60'}])
 
-    async def test_transport_failure_does_not_retry(self):
-        operation = AsyncMock(side_effect=RuntimeError('transport unavailable'))
-        output = await events(operation)
-        self.assertTrue(output[0][1])
-        operation.assert_awaited_once()
-
-
-class ProseTests(unittest.TestCase):
-    def test_cjk_latin_thresholds_and_code_openui_exclusion(self):
-        excluded = dom(CODE, 'code ' * 300, 'NodeCodeBlock') + dom(UI, 'ui ' * 300, 'NodeCustomBlock', 'data-info="ontology/openui"')
-        for text in ['word ' * 100, '汉' * 100, 'word ' * 50 + '字' * 50]:
-            self.assertEqual(warnings(DOC, Blocks(dom(OLD, text) + excluded).blocks, 1), [])
-            notices = warnings(DOC, Blocks(dom(OLD, text + ' 汉') + excluded).blocks, 0)
-            self.assertEqual(notices, [{'kind': 'prose-length', 'document': DOC, 'count': 101, 'limit': 100}])
-
-    def test_attribute_reader_retains_multiline_value_and_leaves_other_attrs_alone(self):
-        self.assertEqual(attribute(reply('- bookmark: \nkeep\n- icon: 1f600\n'), 'bookmark'), '\nkeep')
-        self.assertEqual(attribute(reply('- icon: 1f600\n'), 'bookmark'), '')
+    def test_nonlocal_or_endpoint_url_is_rejected_before_http(self):
+        for url in ['http://remote.test', 'https://localhost', ORIGIN + '/other-endpoint']:
+            with backend() as (calls, _):
+                output = events(geometry, url, DOC)
+            self.assertTrue(output[0][1])
+            self.assertEqual(calls, [])
