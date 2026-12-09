@@ -23,6 +23,12 @@ test('URL APIs preserve nested values, canonicalize name/query order and defer v
   assert.deepEqual(binding.props, { runtime: 'mac', cwd, path });
   assert.equal(binding.uri, parseOpenUiUri(`openui://fileexplorer?${new URLSearchParams({ path, cwd, runtime: 'mac' })}`, components).uri);
   assert.deepEqual(parseOpenUiUri('openui://TEXT?text=%24literal%20%22%29&count=2', components).props, { text: '$literal ")', count: 2 });
+  const exactNames = ['FileExplorer', 'FleetStats', 'Git'].map(name => defineComponent({ name, description: '', props: z.object({}), component: () => null }));
+  for (const component of exactNames) {
+    assert.equal(parseOpenUiUri(`openui://${component.name}`, exactNames).prefabName, component.name);
+    assert.equal(parseOpenUiUri(`openui://${component.name.toLowerCase()}`, exactNames).prefabName, component.name);
+  }
+  for (const slug of ['file-explorer', 'fleet-stats']) assert.throws(() => parseOpenUiUri(`openui://${slug}`, exactNames), /Unknown OpenUI prefab/);
   assert.throws(() => parseOpenUiUri('openui://Missing', components), /Unknown OpenUI prefab/);
   assert.throws(() => parseOpenUiUri('openui://FileExplorer?root=not-an-alias', components), /runtime|cwd/);
   for (const href of ['file:///notes/a', 'https://example.com/', 'siyuan://blocks/document', 'vscode://file/a', '/relative']) {
