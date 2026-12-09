@@ -46,7 +46,7 @@ def backend(before='', after='', attrs=None, reject=False, tag_error=False, read
                 state['written'] = True
                 if path == '/api/block/updateBlock':
                     state['attrs'][id] = {'id': id, 'updated': 'new'}
-                data = DOC if path == '/api/filetree/createDocWithMd' else [{'doOperations': [{'action': 'insert', 'id': NEW}]}]
+                data = [{'doOperations': [{'action': 'insert', 'id': NEW}]}]
         else:
             raise AssertionError(path)
         return httpx.Response(200, json={'code': code, 'msg': msg, 'data': data})
@@ -77,7 +77,7 @@ class NoteTests(unittest.TestCase):
 
     def test_explicit_allowlist_rejects_unknown_mismatched_and_read_operations_before_http(self):
         for tool, action in [('file', 'write'), ('block', 'create'), ('document', 'append'), ('block', 'get'),
-                             ('document', 'delete'), ('arbitrary', 'update'), ('block', None), ('block', ['update'])]:
+                             ('document', 'create'), ('document', 'delete'), ('arbitrary', 'update'), ('block', None), ('block', ['update'])]:
             with self.subTest(tool=tool, action=action), backend() as (calls, _):
                 output, failed = note_write(ORIGIN, tool, {'action': action, 'id': OLD})
             self.assertTrue(failed)

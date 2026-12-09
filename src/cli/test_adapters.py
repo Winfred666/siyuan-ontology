@@ -101,7 +101,8 @@ class AdapterTests(unittest.TestCase):
 class MCPTests(unittest.IsolatedAsyncioTestCase):
     async def test_stdio_tools_share_http_only_adapters(self):
         tools = await server.list_tools()
-        self.assertEqual({tool.name for tool in tools}, {'list', 'search', 'read', 'run', 'develop', 'note_write', 'geometry_read', 'geometry_update'})
+        self.assertEqual({tool.name for tool in tools}, {'list', 'search', 'read', 'run', 'develop', 'note_write', 'geometry_read', 'geometry_update',
+                                                        'create_node', 'pack', 'stack', 'align', 'distribute', 'move_group'})
         for tool in tools:
             self.assertNotIn('root', tool.input_schema['properties'])
         with patch.object(server, 'run') as run:

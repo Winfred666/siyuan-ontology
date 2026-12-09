@@ -9,7 +9,7 @@ from .__main__ import app
 from .mcp import server
 from .native import events, geometry
 from .notes import note_write
-from .test_notes import DOC, NEW, OLD, ORIGIN, backend, dom
+from .test_notes import DOC, OLD, ORIGIN, backend, dom
 
 
 class PreservationTests(unittest.TestCase):
@@ -31,13 +31,6 @@ class PreservationTests(unittest.TestCase):
         self.assertTrue(failed)
         self.assertFalse(output['write_applied'])
         self.assertFalse(any(p == '/api/block/updateBlock' for p, _, _ in calls))
-
-    def test_create_tags_document_and_all_children_using_native_json_id(self):
-        with backend(after=dom(NEW)) as (calls, _):
-            output, failed = note_write(ORIGIN, 'document', {'action': 'create', 'notebook': 'book', 'path': '/new', 'markdown': 'body'})
-        self.assertFalse(failed)
-        self.assertEqual(set(output['tagged']), {DOC, NEW})
-        self.assertEqual(calls[0][0:2], ('/api/filetree/createDocWithMd', {'notebook': 'book', 'path': '/new', 'markdown': 'body'}))
 
     def test_geometry_empty_bookmark_gets_proposed_without_changing_other_attrs(self):
         with backend(attrs={DOC: {'icon': '1f600', 'tags': 'type/context'}}) as (_, state):

@@ -1,6 +1,7 @@
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent
 
+from .canvas_tools import register
 from .http import request
 from .native import events, geometry
 from .notes import note_write as write_native_note
@@ -52,8 +53,8 @@ def develop(url: str, source: str, headers: dict[str, str] | None = None) -> Cal
 @server.tool()
 def note_write(url: str, tool: str, arguments: dict, block_limit: int = 20,
                headers: dict[str, str] | None = None) -> CallToolResult:
-    """Wrap native REST document.create and block.insert/append/prepend/update; preserve bookmarks.
-    Use native REST fields (create: notebook,path,markdown). Warn above 100 prose words/CJK characters per block
+    """Wrap native REST block.insert/append/prepend/update; use create_node for documents.
+    Use native block REST fields. Preserve bookmarks; warn above 100 prose words/CJK characters per block
     or block_limit document blocks (<=0 disables). Code/OpenUI excluded. Native tools own validation.
     """
     return result(events(write_native_note, url, tool, arguments, block_limit, headers))
@@ -69,6 +70,9 @@ def geometry_read(url: str, id: str, headers: dict[str, str] | None = None) -> C
 def geometry_update(url: str, id: str, value: str, headers: dict[str, str] | None = None) -> CallToolResult:
     """Set parent-relative custom-canvas=x,y,width,height; preserve other attrs and user bookmarks; read back."""
     return result(events(geometry, url, id, value, headers))
+
+
+register(server, result)
 
 
 def main():

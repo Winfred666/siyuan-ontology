@@ -3,7 +3,6 @@ from .native import NATIVE_ERRORS, call, connect, propose, request
 from .prose import Blocks, warnings
 
 WRITES = {
-    ('document', 'create'): '/api/filetree/createDocWithMd',
     ('block', 'insert'): '/api/block/insertBlock',
     ('block', 'append'): '/api/block/appendBlock',
     ('block', 'prepend'): '/api/block/prependBlock',
@@ -27,9 +26,9 @@ def descendants(blocks, target):
 
 
 def note_write(url, tool, arguments, block_limit=20, headers=None):
-    """Use native REST fields: create(notebook,path,markdown), or block(dataType,data,placement/id).
+    """Use native REST block fields (dataType,data,placement/id).
 
-    Only document.create and block.insert/append/prepend/update are supported.
+    Only block.insert/append/prepend/update are supported; use create-node for documents.
     Warnings cover each prose block above 100 word/CJK units and document block counts,
     excluding code/OpenUI. block_limit <= 0 disables the document count warning.
     """
@@ -59,9 +58,6 @@ def note_write(url, tool, arguments, block_limit=20, headers=None):
         reply = request(client, WRITES[tool, action], **payload)
         output = {'native': reply, 'warnings': notices, 'write_applied': True, 'touched': [], 'tagged': []}
         roots = set(before)
-        if tool == 'document':
-            roots.add(reply['data'])
-            output['touched'].append(reply['data'])
         failed = bool(notices)
         for root in sorted(roots):
             try:
