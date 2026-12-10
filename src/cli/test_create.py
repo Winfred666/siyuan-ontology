@@ -6,7 +6,7 @@ from typer.testing import CliRunner
 from .__main__ import app
 from .create import create_node
 from .layout import overlaps, rectangle
-from .native import events
+from .native import PROPOSED, events
 from .test_canvas_native import BOOK, A, B, C, backend
 from .test_notes import NEW, ORIGIN, UI, URI, dom
 
@@ -24,9 +24,10 @@ class CreateTests(unittest.TestCase):
         self.assertEqual(output['id'], NEW)
         self.assertTrue(output['write_applied'])
         self.assertEqual([w['kind'] for w in output['warnings']], ['prose-length'])
-        self.assertEqual(attrs[NEW]['bookmark'], 'agent-proposed')
+        self.assertEqual(attrs[NEW][PROPOSED], '1')
+        self.assertNotIn('bookmark', attrs[NEW])
         self.assertEqual(attrs[NEW]['custom-keep'], 'native')
-        self.assertEqual(attrs[UI]['bookmark'], 'agent-proposed')
+        self.assertEqual(attrs[UI][PROPOSED], '1')
         for id in [A, B, C]:
             self.assertEqual(attrs[id], before[id])
             self.assertFalse(overlaps(rectangle(attrs[NEW]['custom-canvas']), rectangle(attrs[id]['custom-canvas']), 24))

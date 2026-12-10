@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import httpx
 
-from .native import events, geometry
+from .native import PROPOSED, events, geometry
 from .notes import WRITES, note_write
 
 DOC, OLD, NEW, CODE, UI = [f'20261209051934-{s}' for s in ('doc0000', 'old0000', 'new0000', 'code000', 'open000')]
@@ -99,7 +99,7 @@ class NoteTests(unittest.TestCase):
             output, failed = note_write(ORIGIN, 'block', {'action': 'update', 'id': OLD, 'data': 'new'}, agent_uri=URI)
         self.assertTrue(failed)
         self.assertTrue(output['write_applied'])
-        self.assertEqual(output['warnings'][0]['kind'], 'bookmark')
+        self.assertEqual(output['warnings'][0]['kind'], 'proposal')
 
     def test_geometry_preserves_attrs_and_read_is_read_only(self):
         attrs = {DOC: {'custom-canvas': '1,2,60,60', 'bookmark': 'human', 'custom-keep': 'yes'}}
@@ -110,8 +110,8 @@ class NoteTests(unittest.TestCase):
             output, failed = geometry(ORIGIN, DOC, '3,4,60,60')
         self.assertFalse(failed)
         self.assertEqual(output['custom-canvas'], '3,4,60,60')
-        self.assertEqual(state['attrs'][DOC], {**attrs[DOC], 'custom-canvas': '3,4,60,60'})
-        self.assertEqual([a['attrs'] for p, a, _ in calls if p == '/api/attr/setBlockAttrs'], [{'custom-canvas': '3,4,60,60'}])
+        self.assertEqual(state['attrs'][DOC], {**attrs[DOC], 'custom-canvas': '3,4,60,60', PROPOSED: '1'})
+        self.assertEqual([a['attrs'] for p, a, _ in calls if p == '/api/attr/setBlockAttrs'], [{'custom-canvas': '3,4,60,60'}, {PROPOSED: '1'}])
 
     def test_nonlocal_or_endpoint_url_is_rejected_before_http(self):
         for url in ['http://remote.test', 'https://localhost', ORIGIN + '/other-endpoint']:

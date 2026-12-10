@@ -13,6 +13,7 @@ class NativeError(Exception):
 
 
 NATIVE_ERRORS = (NativeError, httpx.HTTPError, httpx.InvalidURL, ValueError)
+PROPOSED = 'custom-ontology-agent-proposed'
 
 
 @contextmanager
@@ -41,16 +42,13 @@ def propose(client, id, previous=None, agent_uri=None):
     current = call(client, '/api/attr/getBlockAttrs', id=id)
     previous = previous or {}
     patch = {key: value for key, value in previous.items() if key not in current and key not in {'id', 'updated'}}
-    bookmark = previous.get('bookmark') or current.get('bookmark')
-    if previous.get('bookmark') and current.get('bookmark') != bookmark:
-        patch['bookmark'] = bookmark
-    if not bookmark:
-        patch['bookmark'] = 'agent-proposed'
+    if 'bookmark' in previous and current.get('bookmark') != previous['bookmark']:
+        patch['bookmark'] = previous['bookmark']
+    patch[PROPOSED] = '1'
     if agent_uri is not None:
         patch['custom-agent-uri'] = agent_uri
-    if patch:
-        call(client, '/api/attr/setBlockAttrs', id=id, attrs=patch)
-    return not bookmark
+    call(client, '/api/attr/setBlockAttrs', id=id, attrs=patch)
+    return current.get(PROPOSED) != '1'
 
 
 def geometry(url, id, value=None, headers=None):

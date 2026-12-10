@@ -1,7 +1,7 @@
 import unittest
 
 from .create import create_node
-from .native import events
+from .native import PROPOSED, events
 from .notes import note_write
 from .provenance import validate
 from .test_canvas_native import BOOK, A
@@ -20,7 +20,7 @@ class ProvenanceWriteTests(unittest.TestCase):
             self.assertEqual(set(output['touched']), {NEW, CODE, UI})
             self.assertEqual(state['attrs'][OLD], original[OLD])
             for id in [NEW, CODE, UI]:
-                self.assertEqual(state['attrs'][id], {'bookmark': 'agent-proposed', 'custom-agent-uri': URI})
+                self.assertEqual(state['attrs'][id], {PROPOSED: '1', 'custom-agent-uri': URI})
             for route, args, _ in calls:
                 if route == '/api/attr/setBlockAttrs':
                     self.assertNotIn('memo', args['attrs'])
@@ -35,6 +35,7 @@ class ProvenanceWriteTests(unittest.TestCase):
         self.assertEqual(set(output['touched']), {OLD, NEW, CODE})
         for id in output['touched']:
             self.assertEqual(state['attrs'][id]['custom-agent-uri'], URI)
+            self.assertEqual(state['attrs'][id][PROPOSED], '1')
             self.assertEqual(state['attrs'][id]['bookmark'], 'human')
             self.assertEqual(state['attrs'][id]['custom-keep'], 'yes')
             self.assertEqual(state['attrs'][id]['memo'], 'same')
@@ -46,6 +47,7 @@ class ProvenanceWriteTests(unittest.TestCase):
         self.assertFalse(failed)
         for id in [OLD, NEW, CODE, UI]:
             self.assertEqual(attrs[id]['custom-agent-uri'], URI)
+            self.assertEqual(attrs[id][PROPOSED], '1')
         self.assertNotIn('custom-agent-uri', attrs[A])
 
     def test_direct_operations_fail_closed_without_valid_uri_before_any_http(self):

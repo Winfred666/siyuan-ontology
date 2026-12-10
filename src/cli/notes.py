@@ -82,5 +82,5 @@ def note_write(url, tool, arguments, block_limit=20, headers=None, agent_uri=Non
                     output['tagged'].append(id)
             except NATIVE_ERRORS as error:
                 failed = True
-                notices.append({'kind': 'bookmark', 'id': id, 'error': str(error)})
+                notices.append({'kind': 'proposal', 'id': id, 'error': str(error)})
         return output, failed

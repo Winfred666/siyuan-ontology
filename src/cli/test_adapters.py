@@ -42,6 +42,8 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(requests[0].headers['Authorization'], 'Token test')
         self.assertNotIn('private feature environment', GUIDANCE)
         self.assertNotIn('checkout', GUIDANCE)
+        self.assertIn('custom-ontology-agent-proposed="1"', GUIDANCE)
+        self.assertNotIn('bookmark=agent-proposed', GUIDANCE)
 
     def test_search_reads_live_inventory_and_ts_sources_without_an_index(self):
         def respond(request):
