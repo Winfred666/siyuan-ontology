@@ -1,9 +1,9 @@
-"""Synchronous HTTPX adapters for the localhost SiYuan JSON API."""
+"""Synchronous HTTPX adapters for the SiYuan JSON REST API."""
 from contextlib import contextmanager
 
 import httpx
 
-from .http import compact
+from .http import compact, connection
 
 
 class NativeError(Exception):
@@ -17,10 +17,8 @@ PROPOSED = 'custom-ontology-agent-proposed'
 
 
 @contextmanager
-def connect(url, headers):
-    origin = httpx.URL(url)
-    if origin.scheme != 'http' or origin.host not in {'localhost', '127.0.0.1', '::1'} or origin.path not in {'', '/'}:
-        raise ValueError('Use the localhost SiYuan HTTP origin, without an endpoint path.')
+def connect():
+    url, headers = connection()
     with httpx.Client(base_url=url, headers=headers, timeout=65) as client:
         yield client
 
@@ -51,9 +49,9 @@ def propose(client, id, previous=None, agent_uri=None):
     return current.get(PROPOSED) != '1'
 
 
-def geometry(url, id, value=None, headers=None):
+def geometry(id, value=None):
     """Read or replace parent-relative custom-canvas=x,y,width,height, preserving other attrs."""
-    with connect(url, headers) as client:
+    with connect() as client:
         attrs = call(client, '/api/attr/getBlockAttrs', id=id)
         if value is not None:
             request(client, '/api/attr/setBlockAttrs', id=id, attrs={'custom-canvas': value})

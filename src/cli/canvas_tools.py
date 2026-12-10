@@ -8,38 +8,35 @@ from .provenance import provenance
 def register(server, result):
     @server.tool()
     @provenance()
-    def create_node(url: str, notebook: str, path: str, markdown: str, near: str, agent_uri: str,
-                    side: str = 'right', gap: float = 24, block_limit: int = 20,
-                    headers: dict[str, str] | None = None):
+    def create_node(notebook: str, path: str, markdown: str, near: str, agent_uri: str,
+                    side: str = 'right', gap: float = 24, block_limit: int = 20):
         """Create a 60x60 leaf beside a required same-parent anchor, scanning saved sibling geometry.
         side=right|below|left|above. Use native notebook,path,markdown; no overwrite or hierarchy moves.
         Prose/block-count warnings are advisory, excluding code/OpenUI. Preserve bookmarks.
         """
-        return result(events(create, url, notebook, path, markdown, near, side, gap, block_limit, headers, agent_uri=agent_uri))
+        return result(events(create, notebook, path, markdown, near, side, gap, block_limit, agent_uri=agent_uri))
 
     @server.tool()
-    def pack(url: str, node_ids: list[str], near: str | None = None, gap: float = 24,
-             headers: dict[str, str] | None = None):
+    def pack(node_ids: list[str], near: str | None = None, gap: float = 24):
         """Compact non-overlapping same-parent bin packing; requires saved sibling geometry."""
-        return result(events(layout, url, 'pack', node_ids, near=near, gap=gap, headers=headers))
+        return result(events(layout, 'pack', node_ids, near=near, gap=gap))
 
     @server.tool()
-    def stack(url: str, node_ids: list[str], axis: str = 'row', near: str | None = None, gap: float = 20,
-              headers: dict[str, str] | None = None):
+    def stack(node_ids: list[str], axis: str = 'row', near: str | None = None, gap: float = 20):
         """Uniform edge gaps in input order; axis=row|col. Change geometry, never hierarchy."""
-        return result(events(layout, url, 'stack', node_ids, near=near, gap=gap, axis=axis, headers=headers))
+        return result(events(layout, 'stack', node_ids, near=near, gap=gap, axis=axis))
 
     @server.tool()
-    def align(url: str, node_ids: list[str], edge: str, headers: dict[str, str] | None = None):
+    def align(node_ids: list[str], edge: str):
         """Align selection bounds: left|center-x|right|top|center-y|bottom."""
-        return result(events(layout, url, 'align', node_ids, edge=edge, headers=headers))
+        return result(events(layout, 'align', node_ids, edge=edge))
 
     @server.tool()
-    def distribute(url: str, node_ids: list[str], axis: str, headers: dict[str, str] | None = None):
+    def distribute(node_ids: list[str], axis: str):
         """Equal edge gaps keeping outer endpoints; axis=horizontal|vertical."""
-        return result(events(layout, url, 'distribute', node_ids, axis=axis, headers=headers))
+        return result(events(layout, 'distribute', node_ids, axis=axis))
 
     @server.tool()
-    def move_group(url: str, node_ids: list[str], dx: float, dy: float, headers: dict[str, str] | None = None):
+    def move_group(node_ids: list[str], dx: float, dy: float):
         """Translate same-parent nodes, preserving their relative offsets and sizes."""
-        return result(events(layout, url, 'move-group', node_ids, dx=dx, dy=dy, headers=headers))
+        return result(events(layout, 'move-group', node_ids, dx=dx, dy=dy))

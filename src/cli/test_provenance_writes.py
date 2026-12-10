@@ -6,7 +6,7 @@ from .notes import note_write
 from .provenance import validate
 from .test_canvas_native import BOOK, A
 from .test_canvas_native import backend as canvas_backend
-from .test_notes import CODE, DOC, NEW, OLD, ORIGIN, UI, URI, backend, dom
+from .test_notes import CODE, DOC, NEW, OLD, UI, URI, backend, dom
 
 
 class ProvenanceWriteTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class ProvenanceWriteTests(unittest.TestCase):
             original = {OLD: {'bookmark': 'human', 'custom-agent-uri': 'host://old/run', 'memo': 'untouched'}}
             after = dom(OLD) + dom(NEW) + dom(CODE, 'source', 'NodeCodeBlock') + dom(UI, 'ui', 'NodeCustomBlock')
             with backend(dom(OLD), after, original) as (calls, state):
-                output, failed = note_write(ORIGIN, 'block', {'action': action, 'dataType': 'markdown', 'data': 'body', **placement}, agent_uri=URI)
+                output, failed = note_write('block', {'action': action, 'dataType': 'markdown', 'data': 'body', **placement}, agent_uri=URI)
             self.assertFalse(failed)
             self.assertEqual(set(output['touched']), {NEW, CODE, UI})
             self.assertEqual(state['attrs'][OLD], original[OLD])
@@ -30,7 +30,7 @@ class ProvenanceWriteTests(unittest.TestCase):
                  f'<div data-node-id="{NEW}" data-type="NodeListItem">{dom(CODE)}</div></div>' + dom(UI))
         original = {id: {'bookmark': 'human', 'custom-agent-uri': 'host://old/run', 'custom-keep': 'yes', 'memo': 'same'} for id in [OLD, NEW, CODE, UI]}
         with backend(after, after, original) as (_, state):
-            output, failed = note_write(ORIGIN, 'block', {'action': 'update', 'id': OLD, 'dataType': 'markdown', 'data': 'body'}, agent_uri=URI)
+            output, failed = note_write('block', {'action': 'update', 'id': OLD, 'dataType': 'markdown', 'data': 'body'}, agent_uri=URI)
         self.assertFalse(failed)
         self.assertEqual(set(output['touched']), {OLD, NEW, CODE})
         for id in output['touched']:
@@ -43,7 +43,7 @@ class ProvenanceWriteTests(unittest.TestCase):
 
     def test_create_stamps_document_and_every_content_block_not_anchor(self):
         with canvas_backend(dom(OLD) + dom(NEW) + dom(CODE) + dom(UI)) as (_, _, attrs):
-            _, failed = create_node(ORIGIN, BOOK, '/parent/new', 'body', A, agent_uri=URI)
+            _, failed = create_node(BOOK, '/parent/new', 'body', A, agent_uri=URI)
         self.assertFalse(failed)
         for id in [OLD, NEW, CODE, UI]:
             self.assertEqual(attrs[id]['custom-agent-uri'], URI)
@@ -53,8 +53,8 @@ class ProvenanceWriteTests(unittest.TestCase):
     def test_direct_operations_fail_closed_without_valid_uri_before_any_http(self):
         for invalid in [None, '', ' ', 'relative', 'https:', 'https://[bad']:
             with backend() as (calls, _):
-                for operation, args in [(note_write, (ORIGIN, 'block', {'action': 'append'})),
-                                        (create_node, (ORIGIN, BOOK, '/parent/new', 'body', A))]:
+                for operation, args in [(note_write, ('block', {'action': 'append'})),
+                                        (create_node, (BOOK, '/parent/new', 'body', A))]:
                     output = events(operation, *args, agent_uri=invalid)
                     self.assertTrue(output[0][1])
             self.assertEqual(calls, [])

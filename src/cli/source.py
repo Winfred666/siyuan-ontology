@@ -4,6 +4,8 @@ from urllib.parse import quote
 
 from .http import compact, request
 
+INVENTORY = '/plugin/private/ontology/prefabs'
+
 GUIDANCE = (
     'List active sources at the live /plugin/private/{pluginName}/prefabs endpoint; '
     'search them and read /plugin/private/{pluginName}/prefabs/source/{filename}. '
@@ -13,7 +15,7 @@ GUIDANCE = (
     'To create or fix a prefab, send edited TS/TSX as the raw body with develop to the live source URL. '
     'The server owns lint, compilation and publication. Read back accepted source/CJS; '
     'reopen/reload the frontend and inspect rendering separately. '
-    'Use note-write/note_write with the localhost HTTP origin for block.insert/append/prepend/update, passing native REST fields plus action. Unknown or mismatched operations are rejected before HTTP. '
+    'Set SIYUAN_URL and SIYUAN_TOKEN in the CLI or stdio MCP host environment. Use note-write/note_write for block.insert/append/prepend/update, passing native REST fields plus action. Unknown or mismatched operations are rejected before HTTP. '
     'Touched surviving blocks receive custom-ontology-agent-proposed="1"; bookmarks and memo stay unchanged. '
     'Length warnings are advisory: 100 prose words/CJK characters per block and a configurable document block limit; code/OpenUI excluded. '
     'Use geometry-read/geometry_read and geometry-update/geometry_update for parent-relative custom-canvas=x,y,width,height. '

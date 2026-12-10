@@ -8,7 +8,7 @@ from .create import create_node
 from .layout import overlaps, rectangle
 from .native import PROPOSED, events
 from .test_canvas_native import BOOK, A, B, C, backend
-from .test_notes import NEW, ORIGIN, UI, URI, dom
+from .test_notes import NEW, UI, URI, dom
 
 
 class CreateTests(unittest.TestCase):
@@ -17,8 +17,8 @@ class CreateTests(unittest.TestCase):
         content += dom(UI, 'ui ' * 200, 'NodeCustomBlock', 'data-info="ontology/openui"')
         with backend(content) as (calls, _, attrs):
             before = {id: a.copy() for id, a in attrs.items()}
-            output, failed = create_node(ORIGIN, BOOK, '/parent/new', 'body', 'siyuan://blocks/' + A, block_limit=0,
-                                         headers={'Authorization': 'Token test'}, agent_uri=URI)
+            output, failed = create_node(BOOK, '/parent/new', 'body', 'siyuan://blocks/' + A, block_limit=0,
+                                         agent_uri=URI)
         self.assertFalse(failed, output)
         self.assertEqual(calls[0][0], '/api/sqlite/flushTransaction')
         self.assertEqual(output['id'], NEW)
@@ -37,7 +37,7 @@ class CreateTests(unittest.TestCase):
 
     def test_count_warning_does_not_reject_creation(self):
         with backend(dom(NEW) + dom(UI)):
-            output, failed = create_node(ORIGIN, BOOK, '/parent/new', 'body', A, block_limit=1, agent_uri=URI)
+            output, failed = create_node(BOOK, '/parent/new', 'body', A, block_limit=1, agent_uri=URI)
         self.assertFalse(failed)
         self.assertEqual([w['kind'] for w in output['warnings']], ['document-block-count'])
 
@@ -45,7 +45,7 @@ class CreateTests(unittest.TestCase):
         for override in [{'near': ''}, {'near': NEW}, {'side': 'diagonal'}, {'gap': -1}, {'gap': float('nan')},
                          {'notebook': 'other'}, {'path': '/other/new'}, {'path': '/parent/anchor'},
                          {'path': '/parent/../new'}, {'path': '/parent//new'}, {'path': 'new'}]:
-            args = {'agent_uri': URI, 'url': ORIGIN, 'notebook': BOOK, 'path': '/parent/new', 'markdown': 'body', 'near': A}
+            args = {'agent_uri': URI, 'notebook': BOOK, 'path': '/parent/new', 'markdown': 'body', 'near': A}
             args.update(override)
             with self.subTest(override=override), backend() as (calls, _, _):
                 output = events(create_node, **args)
@@ -53,13 +53,13 @@ class CreateTests(unittest.TestCase):
             self.assertFalse(any(p == '/api/filetree/createDocWithMd' for p, _, _ in calls))
         with backend() as (calls, _, attrs):
             attrs[B].pop('custom-canvas')
-            output = events(create_node, ORIGIN, BOOK, '/parent/new', 'body', A, agent_uri=URI)
+            output = events(create_node, BOOK, '/parent/new', 'body', A, agent_uri=URI)
         self.assertTrue(output[0][1])
         self.assertFalse(any(p == '/api/filetree/createDocWithMd' for p, _, _ in calls))
 
     def test_post_create_failure_reports_new_document_and_does_not_retry(self):
         with backend(fail_attr=NEW) as (calls, _, _):
-            output, failed = create_node(ORIGIN, BOOK, '/parent/new', 'body', A, agent_uri=URI)
+            output, failed = create_node(BOOK, '/parent/new', 'body', A, agent_uri=URI)
         self.assertTrue(failed)
         self.assertTrue(output['write_applied'])
         self.assertEqual(output['id'], NEW)
@@ -67,11 +67,11 @@ class CreateTests(unittest.TestCase):
 
     def test_cli_requires_near_and_removes_raw_document_create(self):
         with backend() as (calls, _, _):
-            result = CliRunner().invoke(app, ['create-node', '--agent-uri', URI, ORIGIN, BOOK, '/parent/new', 'body'])
+            result = CliRunner().invoke(app, ['create-node', '--agent-uri', URI, BOOK, '/parent/new', 'body'])
         self.assertEqual(result.exit_code, 2)
         self.assertEqual(calls, [])
         with backend() as (calls, _, _):
-            result = CliRunner().invoke(app, ['note-write', '--agent-uri', URI, ORIGIN, 'document', '{"action":"create"}'])
+            result = CliRunner().invoke(app, ['note-write', '--agent-uri', URI, 'document', '{"action":"create"}'])
         self.assertEqual(result.exit_code, 1)
         self.assertEqual(json.loads(result.stdout)['error'], 'unsupported-operation')
         self.assertEqual(calls, [])

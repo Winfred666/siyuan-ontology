@@ -26,7 +26,7 @@ def descendants(blocks, target):
     return result
 
 
-def note_write(url, tool, arguments, block_limit=20, headers=None, agent_uri=None):
+def note_write(tool, arguments, block_limit=20, agent_uri=None):
     """Use native REST block fields (dataType,data,placement/id).
 
     Only block.insert/append/prepend/update are supported; use create-node for documents.
@@ -38,7 +38,7 @@ def note_write(url, tool, arguments, block_limit=20, headers=None, agent_uri=Non
         return {'error': 'unsupported-operation', 'tool': tool, 'action': action, 'write_applied': False}, True
     agent_uri = validate(agent_uri)
     payload = {key: value for key, value in arguments.items() if key != 'action'}
-    with connect(url, headers) as client:
+    with connect() as client:
         before, notices = {}, []
         if tool == 'block':
             for key in ('id', 'parentID', 'previousID', 'nextID'):

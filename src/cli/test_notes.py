@@ -55,7 +55,8 @@ def backend(before='', after='', attrs=None, reject=False, tag_error=False, read
     def client(*args, **kwargs):
         return CLIENT(*args, transport=httpx.MockTransport(respond), **kwargs)
 
-    with patch('cli.native.httpx.Client', side_effect=client):
+    with (patch('cli.native.httpx.Client', side_effect=client),
+          patch.dict('os.environ', {'SIYUAN_URL': ORIGIN, 'SIYUAN_TOKEN': 'test'})):
         yield calls, state
 
 
@@ -66,7 +67,7 @@ class NoteTests(unittest.TestCase):
         after += dom(UI, 'ui ' * 200, 'NodeCustomBlock', 'data-info="ontology/openui"')
         args = {'action': 'append', 'parentID': DOC, 'dataType': 'markdown', 'data': 'unchanged 汉字'}
         with backend(old, after) as (calls, state):
-            output, failed = note_write(ORIGIN, 'block', args, 1, {'Authorization': 'Token test'}, agent_uri=URI)
+            output, failed = note_write('block', args, 1, agent_uri=URI)
         self.assertFalse(failed)
         self.assertEqual(set(output['tagged']), {NEW, CODE, UI})
         self.assertEqual([w['count'] for w in output['warnings']], [101, 2])
@@ -80,7 +81,7 @@ class NoteTests(unittest.TestCase):
         for tool, action in [('file', 'write'), ('block', 'create'), ('document', 'append'), ('block', 'get'),
                              ('document', 'create'), ('document', 'delete'), ('arbitrary', 'update'), ('block', None), ('block', ['update'])]:
             with self.subTest(tool=tool, action=action), backend() as (calls, _):
-                output, failed = note_write(ORIGIN, tool, {'action': action, 'id': OLD}, agent_uri=URI)
+                output, failed = note_write(tool, {'action': action, 'id': OLD}, agent_uri=URI)
             self.assertTrue(failed)
             self.assertEqual(output['error'], 'unsupported-operation')
             self.assertFalse(output['write_applied'])
@@ -88,7 +89,7 @@ class NoteTests(unittest.TestCase):
 
     def test_native_rejection_preserves_json_code_and_does_not_retry_or_tag(self):
         with backend(dom(OLD), reject=True) as (calls, _):
-            output = events(note_write, ORIGIN, 'block', {'action': 'update', 'id': OLD, 'data': 'bad'}, agent_uri=URI)
+            output = events(note_write, 'block', {'action': 'update', 'id': OLD, 'data': 'bad'}, agent_uri=URI)
         self.assertTrue(output[0][1])
         self.assertEqual(json.loads(output[0][0])['native']['code'], -1)
         self.assertEqual(sum(p == '/api/block/updateBlock' for p, _, _ in calls), 1)
@@ -96,7 +97,7 @@ class NoteTests(unittest.TestCase):
 
     def test_post_write_tag_failure_reports_applied_state(self):
         with backend(dom(OLD), dom(OLD, 'new'), tag_error=True):
-            output, failed = note_write(ORIGIN, 'block', {'action': 'update', 'id': OLD, 'data': 'new'}, agent_uri=URI)
+            output, failed = note_write('block', {'action': 'update', 'id': OLD, 'data': 'new'}, agent_uri=URI)
         self.assertTrue(failed)
         self.assertTrue(output['write_applied'])
         self.assertEqual(output['warnings'][0]['kind'], 'proposal')
@@ -104,18 +105,11 @@ class NoteTests(unittest.TestCase):
     def test_geometry_preserves_attrs_and_read_is_read_only(self):
         attrs = {DOC: {'custom-canvas': '1,2,60,60', 'bookmark': 'human', 'custom-keep': 'yes'}}
         with backend(attrs=attrs) as (calls, state):
-            output, failed = geometry(ORIGIN, DOC)
+            output, failed = geometry(DOC)
             self.assertEqual(len(calls), 1)
             self.assertEqual(output['custom-canvas'], '1,2,60,60')
-            output, failed = geometry(ORIGIN, DOC, '3,4,60,60')
+            output, failed = geometry(DOC, '3,4,60,60')
         self.assertFalse(failed)
         self.assertEqual(output['custom-canvas'], '3,4,60,60')
         self.assertEqual(state['attrs'][DOC], {**attrs[DOC], 'custom-canvas': '3,4,60,60', PROPOSED: '1'})
         self.assertEqual([a['attrs'] for p, a, _ in calls if p == '/api/attr/setBlockAttrs'], [{'custom-canvas': '3,4,60,60'}, {PROPOSED: '1'}])
-
-    def test_nonlocal_or_endpoint_url_is_rejected_before_http(self):
-        for url in ['http://remote.test', 'https://localhost', ORIGIN + '/other-endpoint']:
-            with backend() as (calls, _):
-                output = events(geometry, url, DOC)
-            self.assertTrue(output[0][1])
-            self.assertEqual(calls, [])

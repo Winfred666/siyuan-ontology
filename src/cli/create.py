@@ -9,7 +9,7 @@ from .prose import warnings
 from .provenance import validate
 
 
-def create_node(url, notebook, path, markdown, near, side='right', gap=24, block_limit=20, headers=None, agent_uri=None):
+def create_node(notebook, path, markdown, near, side='right', gap=24, block_limit=20, agent_uri=None):
     """Create a 60x60 leaf beside a same-parent anchor, scanning occupied sibling boxes.
 
     Uses native notebook,path,markdown fields. near is required; no grouping, collapse,
@@ -23,7 +23,7 @@ def create_node(url, notebook, path, markdown, near, side='right', gap=24, block
     target = PurePosixPath(path)
     if not path.startswith('/') or str(target) != path or '..' in target.parts or path == '/':
         raise ValueError('Use a canonical absolute native document title path.')
-    with connect(url, headers) as client:
+    with connect() as client:
         call(client, '/api/sqlite/flushTransaction')
         anchor = document(client, near)
         if notebook != anchor['box'] or target.parent != PurePosixPath(anchor['hpath']).parent:

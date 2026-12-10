@@ -8,14 +8,14 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from typer.testing import CliRunner
 
-from .__main__ import emit, parse_headers, write_note
+from .__main__ import emit, write_note
 from .canvas_commands import register as commands
 from .canvas_tools import register as tools
 from .mcp import note_write, result
 from .native import PROPOSED
 from .provenance import provenance
 from .test_canvas_native import BOOK, A, backend
-from .test_notes import NEW, ORIGIN, dom
+from .test_notes import NEW, dom
 from .test_notes import backend as note_backend
 
 URI = 'ADE://outer/session/unchanged%2Fpart?run=1#comment'
@@ -28,7 +28,7 @@ def surfaces(source=None):
         env['AGENT_SOURCE_URI'] = source
     with patch.dict('os.environ', env, clear=True):
         app.command('note-write')(provenance(option=True)(write_note.__wrapped__))
-        commands(app, emit, parse_headers)
+        commands(app, emit)
         server.tool()(provenance()(note_write.__wrapped__))
         tools(server, result)
     return app, server
@@ -57,10 +57,10 @@ class SurfaceTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('agent_uri', schemas[name]['properties'])
             self.assertNotIn('agent_uri', schemas[name]['required'])
         for name, positional, arguments in [
-            ('create-node', [ORIGIN, BOOK, '/parent/new', 'body', '--near', A],
-             {'url': ORIGIN, 'notebook': BOOK, 'path': '/parent/new', 'markdown': 'body', 'near': A}),
-            ('note-write', [ORIGIN, 'block', json.dumps({'action': 'append', 'parentID': A, 'data': 'body'})],
-             {'url': ORIGIN, 'tool': 'block', 'arguments': {'action': 'append', 'parentID': A, 'data': 'body'}}),
+            ('create-node', [BOOK, '/parent/new', 'body', '--near', A],
+             {'notebook': BOOK, 'path': '/parent/new', 'markdown': 'body', 'near': A}),
+            ('note-write', ['block', json.dumps({'action': 'append', 'parentID': A, 'data': 'body'})],
+             {'tool': 'block', 'arguments': {'action': 'append', 'parentID': A, 'data': 'body'}}),
         ]:
             with writing(name) as attrs:
                 written = CliRunner().invoke(app, [name, *positional])
@@ -82,10 +82,10 @@ class SurfaceTests(unittest.IsolatedAsyncioTestCase):
             app, server = surfaces(source)
             schemas = {tool.name: tool.input_schema for tool in await server.list_tools()}
             for name, positional, arguments in [
-                ('create-node', [ORIGIN, BOOK, '/parent/new', 'body', '--near', A],
-                 {'url': ORIGIN, 'notebook': BOOK, 'path': '/parent/new', 'markdown': 'body', 'near': A}),
-                ('note-write', [ORIGIN, 'block', '{"action":"append"}'],
-                 {'url': ORIGIN, 'tool': 'block', 'arguments': {'action': 'append'}}),
+                ('create-node', [BOOK, '/parent/new', 'body', '--near', A],
+                 {'notebook': BOOK, 'path': '/parent/new', 'markdown': 'body', 'near': A}),
+                ('note-write', ['block', '{"action":"append"}'],
+                 {'tool': 'block', 'arguments': {'action': 'append'}}),
             ]:
                 self.assertIn('agent_uri', schemas[name.replace('-', '_')]['required'])
                 help = CliRunner().invoke(app, [name, '--help'])
@@ -106,9 +106,9 @@ class SurfaceTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_env_is_not_replaced_or_inferred(self):
         app, server = surfaces('not a URI')
         with backend() as (calls, _, _):
-            written = CliRunner().invoke(app, ['note-write', ORIGIN, 'block', '{"action":"append"}'])
+            written = CliRunner().invoke(app, ['note-write', 'block', '{"action":"append"}'])
             self.assertEqual(written.exit_code, 1)
-            written = await server.call_tool('note_write', {'url': ORIGIN, 'tool': 'block', 'arguments': {'action': 'append'}})
+            written = await server.call_tool('note_write', {'tool': 'block', 'arguments': {'action': 'append'}})
             self.assertTrue(written.is_error)
         self.assertEqual(calls, [])
 

@@ -20,7 +20,8 @@ def backend(response, status=200, content_type='application/json'):
         requests.append(request)
         return response(request) if callable(response) else httpx.Response(status, content=response, headers={'Content-Type': content_type})
 
-    with (httpx.Client(transport=httpx.MockTransport(respond)) as client,
+    with (patch.dict('os.environ', {'SIYUAN_URL': 'http://native.test', 'SIYUAN_TOKEN': 'test'}),
+          httpx.Client(transport=httpx.MockTransport(respond)) as client,
           patch('cli.http.httpx.stream', side_effect=client.stream)):
         yield requests
 
@@ -28,13 +29,13 @@ def backend(response, status=200, content_type='application/json'):
 class AdapterTests(unittest.TestCase):
     def test_list_and_read_use_live_endpoints_and_forward_headers(self):
         for command, url, body, content_type, expected in [
-            ('list', 'http://native.test/prefabs', '{"files":[{"source":"Exec.ts","compiled":"Exec.cjs"}]}',
+            ('list', 'http://native.test/plugin/private/ontology/prefabs', '{"files":[{"source":"Exec.ts","compiled":"Exec.cjs"}]}',
              'application/json', {'files': [{'source': 'Exec.ts', 'compiled': 'Exec.cjs'}]}),
-            ('read', 'http://native.test/prefabs/source/Exec.ts', 'export const source = "汉字";\n',
+            ('read', 'http://native.test/plugin/private/ontology/prefabs/source/Exec.ts', 'export const source = "汉字";\n',
              'text/plain', 'export const source = "汉字";\n'),
         ]:
             with backend(body, content_type=content_type) as requests:
-                result = CliRunner().invoke(app, [command, url, '--headers', '{"Authorization":"Token test"}'])
+                result = CliRunner().invoke(app, ([command] if command == 'list' else [command, url]))
             self.assertEqual(result.exit_code, 0, result.stdout)
             self.assertEqual(json.loads(result.stdout)['body'], expected)
             self.assertEqual(str(requests[0].url), url)
@@ -47,15 +48,15 @@ class AdapterTests(unittest.TestCase):
 
     def test_search_reads_live_inventory_and_ts_sources_without_an_index(self):
         def respond(request):
-            if request.url.path == '/prefabs':
+            if request.url.path == '/plugin/private/ontology/prefabs':
                 return httpx.Response(200, json={'files': [{'source': name} for name in ['Exec.ts', 'Card.tsx', 'style.css']]})
             return httpx.Response(200, text='first line\nconst response = await fetch("/exec");\n')
 
         with backend(respond) as requests:
-            result = CliRunner().invoke(app, ['search', 'http://native.test/prefabs', 'FETCH', '--headers', '{"Authorization":"Token test"}'])
+            result = CliRunner().invoke(app, ['search', 'FETCH'])
         self.assertEqual(result.exit_code, 0, result.stdout)
-        self.assertEqual([str(request.url) for request in requests], ['http://native.test/prefabs',
-                         'http://native.test/prefabs/source/Exec.ts', 'http://native.test/prefabs/source/Card.tsx'])
+        self.assertEqual([str(request.url) for request in requests], ['http://native.test/plugin/private/ontology/prefabs',
+                         'http://native.test/plugin/private/ontology/prefabs/source/Exec.ts', 'http://native.test/plugin/private/ontology/prefabs/source/Card.tsx'])
         self.assertTrue(all(request.headers['Authorization'] == 'Token test' for request in requests))
         self.assertEqual(json.loads(result.stdout)['matches'], [
             {'file': name, 'line': 2, 'text': 'const response = await fetch("/exec");'} for name in ['Exec.ts', 'Card.tsx']])
@@ -75,7 +76,7 @@ class AdapterTests(unittest.TestCase):
         for args, stdin, expected in [([], 'export default {};', b'export default {};'),
                                       (['/local/source.tsx'], None, b'/local/source.tsx')]:
             with backend('{"source":"New.tsx","compiled":"New.cjs"}') as requests:
-                result = CliRunner().invoke(app, ['develop', 'http://native.test/prefabs/source/New.tsx', *args], input=stdin)
+                result = CliRunner().invoke(app, ['develop', 'http://native.test/plugin/private/ontology/prefabs/source/New.tsx', *args], input=stdin)
             self.assertEqual(result.exit_code, 0, result.stdout)
             self.assertEqual(requests[0].method, 'PUT')
             self.assertEqual(requests[0].content, expected)
@@ -92,9 +93,10 @@ class AdapterTests(unittest.TestCase):
                          [{'type': 'stdout', 'text': 'hi'}, {'type': 'exit', 'exit_code': 0}])
 
     def test_transport_failures_for_source_operations_are_json_errors(self):
-        with patch('cli.http.httpx.stream', side_effect=httpx.ConnectError('unavailable')):
-            for args in [['list', 'http://native.test/prefabs'], ['read', 'http://native.test/prefabs/source/Exec.ts'],
-                         ['search', 'http://native.test/prefabs', 'fetch']]:
+        with (patch('cli.http.httpx.stream', side_effect=httpx.ConnectError('unavailable')),
+              patch.dict('os.environ', {'SIYUAN_URL': 'http://native.test', 'SIYUAN_TOKEN': 'test'})):
+            for args in [['list'], ['read', 'http://native.test/plugin/private/ontology/prefabs/source/Exec.ts'],
+                         ['search', 'fetch']]:
                 result = CliRunner().invoke(app, args)
                 self.assertEqual(result.exit_code, 1)
                 self.assertEqual(json.loads(result.stdout), {'error': 'unavailable'})
@@ -111,11 +113,11 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             run_stdio()
         run.assert_called_once_with(transport='stdio')
         for name, url, body, content_type in [
-            ('list', 'http://native.test/prefabs', '{"files":[]}', 'application/json'),
-            ('read', 'http://native.test/prefabs/source/Exec.ts', 'export default {};', 'text/plain'),
+            ('list', 'http://native.test/plugin/private/ontology/prefabs', '{"files":[]}', 'application/json'),
+            ('read', 'http://native.test/plugin/private/ontology/prefabs/source/Exec.ts', 'export default {};', 'text/plain'),
         ]:
             with backend(body, content_type=content_type) as requests:
-                result = await server.call_tool(name, {'url': url, 'headers': {'Authorization': 'Token test'}})
+                result = await server.call_tool(name, ({} if name == 'list' else {'url': url}))
             self.assertFalse(result.is_error)
             self.assertEqual(str(requests[0].url), url)
             self.assertEqual(requests[0].headers['Authorization'], 'Token test')
@@ -126,7 +128,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(requests[0].content, b'{"argv":["example"]}')
         self.assertEqual(json.loads(result.content[0].text)['body']['exit_code'], 0)
         with backend('{"error":"compiler rejection"}', 400) as requests:
-            result = await server.call_tool('develop', {'url': 'http://native.test/prefabs/source/New.tsx', 'source': 'export default ;'})
+            result = await server.call_tool('develop', {'url': 'http://native.test/plugin/private/ontology/prefabs/source/New.tsx', 'source': 'export default ;'})
         self.assertTrue(result.is_error)
         self.assertEqual(requests[0].content, b'export default ;')
         self.assertEqual(json.loads(result.content[0].text)['body'], {'error': 'compiler rejection'})

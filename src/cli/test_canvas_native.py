@@ -54,7 +54,8 @@ def backend(dom_after=None, fail_attr=None):
     def client(*args, **kwargs):
         return CLIENT(*args, transport=httpx.MockTransport(respond), **kwargs)
 
-    with patch('cli.native.httpx.Client', side_effect=client):
+    with (patch('cli.native.httpx.Client', side_effect=client),
+          patch.dict('os.environ', {'SIYUAN_URL': ORIGIN, 'SIYUAN_TOKEN': 'test'})):
         yield calls, docs, attrs
 
 
@@ -66,7 +67,7 @@ class CanvasNativeTests(unittest.TestCase):
             with backend() as (calls, docs, attrs):
                 before_docs = {id: d.copy() for id, d in docs.items()}
                 before_attrs = {id: a.copy() for id, a in attrs.items()}
-                output, failed = layout(ORIGIN, operation, [B, C], headers={'Authorization': 'Token test'}, **options)
+                output, failed = layout(operation, [B, C], **options)
             self.assertFalse(failed, output)
             self.assertEqual(calls[0][0], '/api/sqlite/flushTransaction')
             self.assertEqual(docs, before_docs)
@@ -100,13 +101,13 @@ class CanvasNativeTests(unittest.TestCase):
                     options['near'] = B
                 else:
                     ids = []
-                output = events(layout, ORIGIN, 'pack', ids, **options)
+                output = events(layout, 'pack', ids, **options)
             self.assertTrue(output[0][1], failure)
             self.assertFalse(any(p == '/api/attr/setBlockAttrs' for p, _, _ in calls))
 
     def test_partial_geometry_write_reports_ids_for_native_read_before_retry(self):
         with backend(fail_attr=C):
-            output, failed = layout(ORIGIN, 'move-group', [B, C], dx=10, dy=20)
+            output, failed = layout('move-group', [B, C], dx=10, dy=20)
         self.assertTrue(failed)
         self.assertEqual(output['geometry_applied'], [B])
         self.assertIn('Read current native state', output['guidance'])

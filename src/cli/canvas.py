@@ -58,14 +58,14 @@ def apply(client, updates):
     return output, False
 
 
-def layout(url, operation, node_ids, *, near=None, headers=None, **options):
+def layout(operation, node_ids, *, near=None, **options):
     ids = [node_id(id) for id in node_ids]
     if not ids or len(ids) != len(set(ids)):
         raise ValueError('Select a nonempty list of distinct document IDs.')
     near = node_id(near) if near else None
     if near in ids:
         raise ValueError('Anchor must not be part of the selection.')
-    with connect(url, headers) as client:
+    with connect() as client:
         call(client, '/api/sqlite/flushTransaction')
         docs = [document(client, id) for id in ids + ([near] if near else [])]
         if len({parent(doc) for doc in docs}) != 1:

@@ -6,7 +6,7 @@ from .http import request
 from .native import events, geometry
 from .notes import note_write as write_native_note
 from .provenance import provenance
-from .source import GUIDANCE, search_source
+from .source import GUIDANCE, INVENTORY, search_source
 
 server = MCPServer('siyuan-cli', instructions=GUIDANCE)
 
@@ -21,15 +21,15 @@ def result(events) -> CallToolResult:
 
 
 @server.tool(name='list')
-def list_sources(url: str, headers: dict[str, str] | None = None) -> CallToolResult:
+def list_sources() -> CallToolResult:
     """GET the live /prefabs inventory."""
-    return result(request('GET', url, headers=headers))
+    return result(request('GET', INVENTORY))
 
 
 @server.tool()
-def search(url: str, query: str, headers: dict[str, str] | None = None) -> CallToolResult:
+def search(query: str) -> CallToolResult:
     """Search live TS/TSX from the /prefabs inventory for definitions, examples and fetch calls."""
-    return result(search_source(url, query, headers))
+    return result(search_source(INVENTORY, query))
 
 
 @server.tool()
@@ -53,25 +53,24 @@ def develop(url: str, source: str, headers: dict[str, str] | None = None) -> Cal
 
 @server.tool()
 @provenance()
-def note_write(url: str, tool: str, arguments: dict, agent_uri: str, block_limit: int = 20,
-               headers: dict[str, str] | None = None) -> CallToolResult:
+def note_write(tool: str, arguments: dict, agent_uri: str, block_limit: int = 20) -> CallToolResult:
     """Wrap native REST block.insert/append/prepend/update; use create_node for documents.
     Use native block REST fields. Preserve bookmarks; warn above 100 prose words/CJK characters per block
     or block_limit document blocks (<=0 disables). Code/OpenUI excluded. Native tools own validation.
     """
-    return result(events(write_native_note, url, tool, arguments, block_limit, headers, agent_uri=agent_uri))
+    return result(events(write_native_note, tool, arguments, block_limit, agent_uri=agent_uri))
 
 
 @server.tool()
-def geometry_read(url: str, id: str, headers: dict[str, str] | None = None) -> CallToolResult:
+def geometry_read(id: str) -> CallToolResult:
     """Read native custom-canvas over HTTP REST."""
-    return result(events(geometry, url, id, headers=headers))
+    return result(events(geometry, id))
 
 
 @server.tool()
-def geometry_update(url: str, id: str, value: str, headers: dict[str, str] | None = None) -> CallToolResult:
+def geometry_update(id: str, value: str) -> CallToolResult:
     """Set parent-relative custom-canvas=x,y,width,height; preserve other attrs and user bookmarks; read back."""
-    return result(events(geometry, url, id, value, headers))
+    return result(events(geometry, id, value))
 
 
 register(server, result)
