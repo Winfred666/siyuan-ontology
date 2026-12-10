@@ -1,0 +1,44 @@
+import { fetchSyncPost } from "siyuan";
+
+export const BEFORE_AGENT = "custom-ontology-before-agent";
+export const NEW_BLOCK = "__NEW__";
+
+export async function clearBeforeAttr(ids: string[]) {
+    for (const id of ids) {
+        const result = await fetchSyncPost("/api/attr/setBlockAttrs", { id, attrs: { [BEFORE_AGENT]: "" } });
+        if (result.code !== 0) throw new Error(result.msg || "Could not confirm changes.");
+    }
+}
+
+export async function revertAgentBlock(id: string, extraClearIds: string[] = []): Promise<{ deleted: boolean }> {
+    const attrResp = await fetchSyncPost("/api/attr/getBlockAttrs", { id });
+    if (attrResp.code !== 0 || !attrResp.data || typeof attrResp.data !== "object") {
+        throw new Error(attrResp.msg || "Could not read block attributes.");
+    }
+    const attrs = attrResp.data as Record<string, string>;
+    const before = attrs[BEFORE_AGENT];
+    if (!before) throw new Error("Block has no pre-agent text.");
+    if (before === NEW_BLOCK) {
+        const deleted = await fetchSyncPost("/api/block/deleteBlock", { id });
+        if (deleted.code !== 0) throw new Error(deleted.msg || "Could not delete block.");
+        if (extraClearIds.length) await clearBeforeAttr(extraClearIds);
+        return { deleted: true };
+    }
+    const block = document.createElement("div");
+    block.setAttribute("data-node-id", id);
+    block.setAttribute("data-type", "NodeParagraph");
+    const editable = document.createElement("div");
+    editable.setAttribute("contenteditable", "true");
+    editable.textContent = before;
+    block.append(editable);
+    const updated = await fetchSyncPost("/api/block/updateBlock", { id, dataType: "dom", data: block.outerHTML });
+    if (updated.code !== 0) throw new Error(updated.msg || "Could not revert block.");
+    const restored: Record<string, string> = { [BEFORE_AGENT]: "" };
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key !== "id" && key !== "updated" && key !== BEFORE_AGENT) restored[key] = value.replace(/\n/g, "_esc_newline_");
+    }
+    const result = await fetchSyncPost("/api/attr/setBlockAttrs", { id, attrs: restored });
+    if (result.code !== 0) throw new Error(result.msg || "Block reverted; could not restore attributes.");
+    if (extraClearIds.length) await clearBeforeAttr(extraClearIds);
+    return { deleted: false };
+}
