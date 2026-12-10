@@ -1,9 +1,10 @@
 """Anchor-guarded native document creation, never a raw note-write operation."""
 from pathlib import PurePosixPath
 
+from .audit import stamp
 from .canvas import apply, document, node_id, read_rect, siblings
 from .layout import beside, number
-from .native import NATIVE_ERRORS, call, connect, propose, request
+from .native import NATIVE_ERRORS, call, connect, request
 from .notes import snapshot
 from .prose import warnings
 from .provenance import validate
@@ -42,8 +43,8 @@ def create_node(notebook, path, markdown, near, side='right', gap=24, block_limi
             blocks = snapshot(client, id)
             output['warnings'].extend(warnings(id, blocks, block_limit))
             for block in sorted({id, *blocks}):
-                if propose(client, block, agent_uri=agent_uri):
-                    output['tagged'].append(block)
+                stamp(client, block, agent_uri)
+                output['tagged'].append(block)
         except NATIVE_ERRORS as error:
             failed = True
             output['warnings'].append({'kind': 'inspection', 'error': str(error)})

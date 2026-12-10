@@ -4,9 +4,11 @@ import unittest
 from typer.testing import CliRunner
 
 from .__main__ import app
+from .audit import BEFORE
+from .audit import NEW as NEW_MARKER
 from .create import create_node
 from .layout import overlaps, rectangle
-from .native import PROPOSED, events
+from .native import events
 from .test_canvas_native import BOOK, A, B, C, backend
 from .test_notes import NEW, UI, URI, dom
 
@@ -24,10 +26,10 @@ class CreateTests(unittest.TestCase):
         self.assertEqual(output['id'], NEW)
         self.assertTrue(output['write_applied'])
         self.assertEqual([w['kind'] for w in output['warnings']], ['prose-length'])
-        self.assertEqual(attrs[NEW][PROPOSED], '1')
+        self.assertEqual(attrs[NEW][BEFORE], NEW_MARKER)
         self.assertNotIn('bookmark', attrs[NEW])
         self.assertEqual(attrs[NEW]['custom-keep'], 'native')
-        self.assertEqual(attrs[UI][PROPOSED], '1')
+        self.assertEqual(attrs[UI][BEFORE], NEW_MARKER)
         for id in [A, B, C]:
             self.assertEqual(attrs[id], before[id])
             self.assertFalse(overlaps(rectangle(attrs[NEW]['custom-canvas']), rectangle(attrs[id]['custom-canvas']), 24))

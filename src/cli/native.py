@@ -13,7 +13,6 @@ class NativeError(Exception):
 
 
 NATIVE_ERRORS = (NativeError, httpx.HTTPError, httpx.InvalidURL, ValueError)
-PROPOSED = 'custom-ontology-agent-proposed'
 
 
 @contextmanager
@@ -36,17 +35,11 @@ def call(client, route, **arguments):
     return request(client, route, **arguments)['data']
 
 
-def propose(client, id, previous=None, agent_uri=None):
-    current = call(client, '/api/attr/getBlockAttrs', id=id)
-    previous = previous or {}
-    patch = {key: value for key, value in previous.items() if key not in current and key not in {'id', 'updated'}}
-    if 'bookmark' in previous and current.get('bookmark') != previous['bookmark']:
-        patch['bookmark'] = previous['bookmark']
-    patch[PROPOSED] = '1'
-    if agent_uri is not None:
-        patch['custom-agent-uri'] = agent_uri
-    call(client, '/api/attr/setBlockAttrs', id=id, attrs=patch)
-    return current.get(PROPOSED) != '1'
+def restore(client, id, previous=None, **attrs):
+    # The indexed getter may still report attrs that updateBlock removed from the tree.
+    patch = {key: value.replace('\n', '_esc_newline_') for key, value in (previous or {}).items()
+             if key not in {'id', 'updated'}}
+    call(client, '/api/attr/setBlockAttrs', id=id, attrs={**patch, **attrs})
 
 
 def geometry(id, value=None):
@@ -56,7 +49,6 @@ def geometry(id, value=None):
         if value is not None:
             request(client, '/api/attr/setBlockAttrs', id=id, attrs={'custom-canvas': value})
             try:
-                propose(client, id)
                 attrs = call(client, '/api/attr/getBlockAttrs', id=id)
             except NATIVE_ERRORS as error:
                 return {'geometry_applied': True, 'error': str(error), 'id': id}, True

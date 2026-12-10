@@ -6,9 +6,10 @@ from unittest.mock import patch
 
 import httpx
 
+from .audit import BEFORE
 from .canvas import layout
 from .layout import overlaps, rectangle
-from .native import PROPOSED, events
+from .native import events
 from .test_notes import CODE, DOC, NEW, OLD, ORIGIN, UI, dom
 
 CLIENT = httpx.Client
@@ -40,7 +41,7 @@ def backend(dom_after=None, fail_attr=None):
             if args['id'] == fail_attr:
                 code, msg = -1, 'attribute denied'
             else:
-                attrs.setdefault(args['id'], {}).update(args['attrs'])
+                attrs.setdefault(args['id'], {}).update({key: value.strip().replace('_esc_newline_', '\n') if key == BEFORE else value for key, value in args['attrs'].items()})
         elif route == '/api/filetree/createDocWithMd':
             docs[NEW] = {'id': NEW, 'box': args['notebook'], 'path': f'/parent/{NEW}.sy', 'hpath': args['path']}
             attrs[NEW] = {'custom-keep': 'native'}
@@ -60,7 +61,7 @@ def backend(dom_after=None, fail_attr=None):
 
 
 class CanvasNativeTests(unittest.TestCase):
-    def test_layout_updates_only_geometry_and_proposal_attrs_not_bookmarks_or_hierarchy(self):
+    def test_layout_updates_only_geometry_not_audit_attrs_bookmarks_or_hierarchy(self):
         for operation, options in [('pack', {'near': A}), ('stack', {'near': A, 'axis': 'col'}),
                                    ('align', {'edge': 'left'}), ('distribute', {'axis': 'vertical'}),
                                    ('move-group', {'dx': 10, 'dy': -20})]:
@@ -74,13 +75,11 @@ class CanvasNativeTests(unittest.TestCase):
             self.assertEqual(attrs[A], before_attrs[A])
             self.assertEqual(attrs[B]['bookmark'], 'kept')
             self.assertEqual(attrs[C]['custom-keep'], 'yes')
-            self.assertEqual(attrs[B][PROPOSED], '1')
-            self.assertEqual(attrs[C][PROPOSED], '1')
             self.assertNotIn('bookmark', attrs[C])
             for route, args, req in calls:
                 self.assertEqual(req.headers['Authorization'], 'Token test')
                 if route == '/api/attr/setBlockAttrs':
-                    self.assertLessEqual(set(args['attrs']), {'custom-canvas', PROPOSED})
+                    self.assertLessEqual(set(args['attrs']), {'custom-canvas'})
             if operation in {'pack', 'stack'}:
                 rects = [rectangle(attrs[id]['custom-canvas']) for id in [A, B, C]]
                 self.assertFalse(any(overlaps(a, b) for i, a in enumerate(rects) for b in rects[i + 1:]))

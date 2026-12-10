@@ -1,5 +1,6 @@
 """Allowlisted native JSON writes with scoped metadata preservation and advisory warnings."""
-from .native import NATIVE_ERRORS, call, connect, propose, request
+from .audit import capture, stamp
+from .native import NATIVE_ERRORS, call, connect, request
 from .prose import Blocks, warnings
 from .provenance import validate
 
@@ -49,14 +50,16 @@ def note_write(tool, arguments, block_limit=20, agent_uri=None):
                             before[root] = snapshot(client, root)
                     except NATIVE_ERRORS as error:
                         notices.append({'kind': 'inspection', 'stage': 'before', 'error': str(error)})
-        saved = {}
-        if action == 'update' and payload.get('id'):
-            existing = {id: block for blocks in before.values() for id, block in blocks.items()}
-            for id in sorted(descendants(existing, payload['id'])):
-                try:
-                    saved[id] = call(client, '/api/attr/getBlockAttrs', id=id)
-                except NATIVE_ERRORS as error:
-                    return {'error': str(error), 'write_applied': False}, True
+        if notices:
+            return {'warnings': notices, 'write_applied': False}, True
+        try:
+            saved = {}
+            if action == 'update' and payload.get('id'):
+                for blocks in before.values():
+                    target = payload['id']
+                    saved.update(capture(client, descendants(blocks, target), blocks))
+        except NATIVE_ERRORS as error:
+            return {'error': str(error), 'write_applied': False}, True
         reply = request(client, WRITES[tool, action], **payload)
         output = {'native': reply, 'warnings': notices, 'write_applied': True, 'touched': [], 'tagged': []}
         roots = set(before)
@@ -66,10 +69,9 @@ def note_write(tool, arguments, block_limit=20, agent_uri=None):
                 after = snapshot(client, root)
                 touched = set(after) - set(before.get(root, {}))
                 target = payload.get('id')
-                if target in after or target == root:
+                if action == 'update' and (target in after or target == root):
                     touched.add(target)
-                    if action == 'update':
-                        touched.update(descendants(after, target))
+                    touched.update(descendants(after, target))
                 output['touched'].extend(sorted(touched))
                 notices.extend(warnings(root, after, block_limit))
             except NATIVE_ERRORS as error:
@@ -78,9 +80,9 @@ def note_write(tool, arguments, block_limit=20, agent_uri=None):
         output['touched'] = sorted(set(output['touched']))
         for id in output['touched']:
             try:
-                if propose(client, id, saved.get(id), agent_uri):
-                    output['tagged'].append(id)
+                stamp(client, id, agent_uri, saved.get(id))
+                output['tagged'].append(id)
             except NATIVE_ERRORS as error:
                 failed = True
-                notices.append({'kind': 'proposal', 'id': id, 'error': str(error)})
+                notices.append({'kind': 'audit', 'id': id, 'error': str(error)})
         return output, failed

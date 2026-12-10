@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 import httpx
 
-from .native import PROPOSED, events, geometry
+from .audit import BEFORE
+from .native import events, geometry
 from .notes import WRITES, note_write
 
 DOC, OLD, NEW, CODE, UI = [f'20261209051934-{s}' for s in ('doc0000', 'old0000', 'new0000', 'code000', 'open000')]
@@ -19,8 +20,8 @@ def dom(id, text='text', kind='NodeParagraph', extra=''):
 
 
 @contextmanager
-def backend(before='', after='', attrs=None, reject=False, tag_error=False, read_error=False):
-    calls, state = [], {'written': False, 'attrs': attrs or {}}
+def backend(before='', after='', attrs=None, reject=False, tag_error=False, read_error=False, stale_nested=False):
+    calls, state = [], {'written': False, 'attrs': attrs or {}, 'stale': {}}
 
     def respond(request):
         path, args = request.url.path, json.loads(request.content)
@@ -32,20 +33,24 @@ def backend(before='', after='', attrs=None, reject=False, tag_error=False, read
         elif path == '/api/block/getBlockDOM':
             data = {'id': id, 'dom': after if state['written'] else before}
         elif path == '/api/attr/getBlockAttrs':
-            data = state['attrs'].get(id, {}).copy()
+            data = state['stale'].get(id, state['attrs'].get(id, {})).copy()
             if read_error:
                 code, msg = -1, 'read denied'
         elif path == '/api/attr/setBlockAttrs':
             if tag_error:
                 code, msg = -1, 'attribute denied'
             else:
-                state['attrs'].setdefault(id, {}).update(args['attrs'])
+                state['attrs'].setdefault(id, {}).update({key: value.strip().replace('_esc_newline_', '\n') if key == BEFORE else value.replace('_esc_newline_', '\n') for key, value in args['attrs'].items()})
         elif path in WRITES.values():
             if reject:
                 code, msg = -1, 'native write rejected'
             else:
                 state['written'] = True
                 if path == '/api/block/updateBlock':
+                    if stale_nested:
+                        state['stale'] = {block: attrs.copy() for block, attrs in state['attrs'].items()}
+                        for block in state['stale']:
+                            state['attrs'][block] = {'id': block, 'updated': 'new'}
                     state['attrs'][id] = {'id': id, 'updated': 'new'}
                 data = [{'doOperations': [{'action': 'insert', 'id': NEW}]}]
         else:
@@ -70,6 +75,7 @@ class NoteTests(unittest.TestCase):
             output, failed = note_write('block', args, 1, agent_uri=URI)
         self.assertFalse(failed)
         self.assertEqual(set(output['tagged']), {NEW, CODE, UI})
+        self.assertNotIn(DOC, state['attrs'])
         self.assertEqual([w['count'] for w in output['warnings']], [101, 2])
         self.assertEqual(output['warnings'][0]['block'], NEW)
         writes = [body for route, body, _ in calls if route == '/api/block/appendBlock']
@@ -100,7 +106,7 @@ class NoteTests(unittest.TestCase):
             output, failed = note_write('block', {'action': 'update', 'id': OLD, 'data': 'new'}, agent_uri=URI)
         self.assertTrue(failed)
         self.assertTrue(output['write_applied'])
-        self.assertEqual(output['warnings'][0]['kind'], 'proposal')
+        self.assertEqual(output['warnings'][0]['kind'], 'audit')
 
     def test_geometry_preserves_attrs_and_read_is_read_only(self):
         attrs = {DOC: {'custom-canvas': '1,2,60,60', 'bookmark': 'human', 'custom-keep': 'yes'}}
@@ -111,5 +117,5 @@ class NoteTests(unittest.TestCase):
             output, failed = geometry(DOC, '3,4,60,60')
         self.assertFalse(failed)
         self.assertEqual(output['custom-canvas'], '3,4,60,60')
-        self.assertEqual(state['attrs'][DOC], {**attrs[DOC], 'custom-canvas': '3,4,60,60', PROPOSED: '1'})
-        self.assertEqual([a['attrs'] for p, a, _ in calls if p == '/api/attr/setBlockAttrs'], [{'custom-canvas': '3,4,60,60'}, {PROPOSED: '1'}])
+        self.assertEqual(state['attrs'][DOC], {**attrs[DOC], 'custom-canvas': '3,4,60,60'})
+        self.assertEqual([a['attrs'] for p, a, _ in calls if p == '/api/attr/setBlockAttrs'], [{'custom-canvas': '3,4,60,60'}])

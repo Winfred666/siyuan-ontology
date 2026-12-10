@@ -9,10 +9,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from typer.testing import CliRunner
 
 from .__main__ import emit, write_note
+from .audit import BEFORE
+from .audit import NEW as NEW_MARKER
 from .canvas_commands import register as commands
 from .canvas_tools import register as tools
 from .mcp import note_write, result
-from .native import PROPOSED
 from .provenance import provenance
 from .test_canvas_native import BOOK, A, backend
 from .test_notes import NEW, dom
@@ -66,7 +67,7 @@ class SurfaceTests(unittest.IsolatedAsyncioTestCase):
                 written = CliRunner().invoke(app, [name, *positional])
                 self.assertEqual(written.exit_code, 0, written.stdout)
                 self.assertEqual(attrs[NEW]['custom-agent-uri'], URI)
-                self.assertEqual(attrs[NEW][PROPOSED], '1')
+                self.assertEqual(attrs[NEW][BEFORE], NEW_MARKER)
             with backend() as (calls, _, _):
                 rejected = CliRunner().invoke(app, [name, *positional, '--agent-uri', 'host://override/run'])
                 self.assertEqual(rejected.exit_code, 2)
@@ -75,7 +76,7 @@ class SurfaceTests(unittest.IsolatedAsyncioTestCase):
                 written = await server.call_tool(name.replace('-', '_'), {**arguments, 'agent_uri': 'host://override/run'})
                 self.assertFalse(written.is_error, written)
                 self.assertEqual(attrs[NEW]['custom-agent-uri'], URI)
-                self.assertEqual(attrs[NEW][PROPOSED], '1')
+                self.assertEqual(attrs[NEW][BEFORE], NEW_MARKER)
 
     async def test_absent_or_empty_env_requires_uri_despite_other_host_env(self):
         for source in [None, '']:
@@ -90,7 +91,8 @@ class SurfaceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn('agent_uri', schemas[name.replace('-', '_')]['required'])
                 help = CliRunner().invoke(app, [name, '--help'])
                 self.assertIn('--agent-uri', help.stdout)
-                self.assertIn('outermost ADE/agent', help.stdout)
+                self.assertIn('outermost', help.stdout)
+                self.assertIn('ADE/agent', help.stdout)
                 with backend() as (calls, _, _):
                     written = CliRunner().invoke(app, [name, *positional])
                     self.assertEqual(written.exit_code, 2)

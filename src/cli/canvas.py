@@ -3,7 +3,7 @@ import re
 from pathlib import PurePosixPath
 
 from .layout import encode, plan, rectangle
-from .native import NATIVE_ERRORS, call, connect, propose
+from .native import NATIVE_ERRORS, call, connect
 
 
 def node_id(value):
@@ -46,8 +46,6 @@ def apply(client, updates):
             value = encode(rect)
             call(client, '/api/attr/setBlockAttrs', id=id, attrs={'custom-canvas': value})
             output['geometry_applied'].append(id)
-            if propose(client, id):
-                output['tagged'].append(id)
             output['geometry'][id] = call(client, '/api/attr/getBlockAttrs', id=id).get('custom-canvas', '')
             if rectangle(output['geometry'][id]) != rectangle(value):
                 raise ValueError('Native geometry read-back differs from requested geometry.')

@@ -16,7 +16,7 @@ GUIDANCE = (
     'The server owns lint, compilation and publication. Read back accepted source/CJS; '
     'reopen/reload the frontend and inspect rendering separately. '
     'Set SIYUAN_URL and SIYUAN_TOKEN in the CLI or stdio MCP host environment. Use note-write/note_write for block.insert/append/prepend/update, passing native REST fields plus action. Unknown or mismatched operations are rejected before HTTP. '
-    'Touched surviving blocks receive custom-ontology-agent-proposed="1"; bookmarks and memo stay unchanged. '
+    'Touched blocks store plain visible text in custom-ontology-before-agent (__NEW__ for new blocks) and custom-agent-uri. Repeat edits preserve the baseline and update the source URI. Bookmarks and memo stay unchanged. Geometry-only operations preserve audit attrs. '
     'Length warnings are advisory: 100 prose words/CJK characters per block and a configurable document block limit; code/OpenUI excluded. '
     'Use geometry-read/geometry_read and geometry-update/geometry_update for parent-relative custom-canvas=x,y,width,height. '
     'Create documents only with create-node/create_node(notebook,path,markdown,near); the linked anchor is required. '

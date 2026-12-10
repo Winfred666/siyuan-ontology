@@ -19,7 +19,14 @@ class Blocks(HTMLParser):
         excluded = excluded or (attrs.get('data-type') == 'NodeCodeBlock' or 'code' in attrs.get('data-type', '').split() or tag in {'pre', 'code'}) or attrs.get('data-info') in {'openui', 'ontology/openui'}
         editable = attrs.get('contenteditable', str(editable).lower()) == 'true'
         if 'data-node-id' in attrs:
-            self.blocks[id] = {'text': '', 'excluded': excluded, 'parent': parent}
+            self.blocks[id] = {'text': '', 'visible': '', 'excluded': excluded, 'parent': parent}
+        if attrs.get('contenteditable') == 'true':
+            for owner in {entry[1] for entry in self.stack} & self.blocks.keys():
+                if self.blocks[owner]['visible']:
+                    self.blocks[owner]['visible'] += '\n'
+        if tag == 'br' and editable:
+            for owner in {entry[1] for entry in self.stack} & self.blocks.keys():
+                self.blocks[owner]['visible'] += '\n'
         if tag in {'br', 'hr'} and id in self.blocks:
             self.blocks[id]['text'] += ' '
         if tag not in {'br', 'hr', 'img', 'input', 'meta', 'link', 'wbr', 'source', 'area', 'base', 'embed', 'param', 'track', 'col'}:
@@ -34,6 +41,9 @@ class Blocks(HTMLParser):
     def handle_data(self, data):
         if self.stack:
             _, id, excluded, editable = self.stack[-1]
+            if editable:
+                for owner in {entry[1] for entry in self.stack} & self.blocks.keys():
+                    self.blocks[owner]['visible'] += data.replace('\u200b', '').replace('\u2060', '')
             if id in self.blocks and editable and not excluded:
                 self.blocks[id]['text'] += data
 

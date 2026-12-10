@@ -6,10 +6,11 @@ import httpx
 from typer.testing import CliRunner
 
 from .__main__ import app
+from .audit import BEFORE
 from .mcp import server
-from .native import PROPOSED, connect, events, geometry, propose
+from .native import events, geometry
 from .notes import note_write
-from .test_notes import DOC, OLD, URI, backend, dom
+from .test_notes import CODE, DOC, NEW, OLD, URI, backend, dom
 
 
 class PreservationTests(unittest.TestCase):
@@ -19,11 +20,34 @@ class PreservationTests(unittest.TestCase):
             with backend(dom(OLD, 'old'), dom(OLD, 'new'), {OLD: original}) as (calls, state):
                 output, failed = note_write('block', {'action': 'update', 'id': OLD, 'data': 'new'}, agent_uri=URI)
             self.assertFalse(failed)
-            self.assertEqual(output['tagged'], [OLD])
-            self.assertEqual(state['attrs'][OLD], {**original, 'updated': 'new', 'custom-agent-uri': URI, PROPOSED: '1'})
-            patch_attrs = next(a['attrs'] for p, a, _ in calls if p == '/api/attr/setBlockAttrs')
+            self.assertEqual(set(output['tagged']), {OLD})
+            self.assertNotIn(DOC, state['attrs'])
+            self.assertEqual(state['attrs'][OLD], {**original, 'updated': 'new', 'custom-agent-uri': URI, BEFORE: state['attrs'][OLD][BEFORE]})
+            self.assertEqual(state['attrs'][OLD][BEFORE], 'old')
+            patch_attrs = next(a['attrs'] for p, a, _ in calls if p == '/api/attr/setBlockAttrs' and a['id'] == OLD)
             self.assertNotIn('updated', patch_attrs)
             self.assertNotIn('id', patch_attrs)
+
+    def test_compound_update_restores_saved_nested_attrs_even_when_getter_is_stale(self):
+        before = f'<div data-node-id="{OLD}" data-type="NodeList">{dom(NEW, "before one")}{dom(CODE, "before two")}</div>'
+        after = f'<div data-node-id="{OLD}" data-type="NodeList">{dom(NEW, "after one")}{dom(CODE, "before two")}</div>'
+        human = {'memo': 'reviewer-preserve-nested\n', 'bookmark': 'reviewer-human', 'custom-keep': 'reviewer-keep & literal'}
+        attrs = {id: {**human, 'id': id, 'updated': 'old', 'custom-agent-uri': URI,
+                      BEFORE: f'original {id}'} for id in [NEW, CODE]}
+        with backend(before, after, attrs, stale_nested=True) as (calls, state):
+            output, failed = note_write('block', {'action': 'update', 'id': OLD, 'dataType': 'markdown', 'data': '- after one\n- before two'}, agent_uri=URI)
+        self.assertFalse(failed, output)
+        for id in [NEW, CODE]:
+            self.assertIn(id, output['touched'])
+            for key, value in human.items():
+                self.assertEqual(state['attrs'][id][key], value)
+            self.assertEqual(state['attrs'][id][BEFORE], f'original {id}')
+            self.assertEqual(state['attrs'][id]['custom-agent-uri'], URI)
+            self.assertEqual(state['attrs'][id]['updated'], 'new')
+            written = next(args['attrs'] for route, args, _ in calls if route == '/api/attr/setBlockAttrs' and args['id'] == id)
+            self.assertEqual(written['memo'], 'reviewer-preserve-nested_esc_newline_')
+            self.assertNotIn('id', written)
+            self.assertNotIn('updated', written)
 
     def test_failed_preservation_preread_prevents_destructive_update(self):
         with backend(dom(OLD), read_error=True) as (calls, _):
@@ -32,26 +56,11 @@ class PreservationTests(unittest.TestCase):
         self.assertFalse(output['write_applied'])
         self.assertFalse(any(p == '/api/block/updateBlock' for p, _, _ in calls))
 
-    def test_geometry_proposes_without_adding_bookmark_or_changing_other_attrs(self):
+    def test_geometry_does_not_add_audit_attrs_or_change_user_attrs(self):
         with backend(attrs={DOC: {'icon': '1f600', 'tags': 'type/context'}}) as (_, state):
             _, failed = geometry(DOC, '3,4,60,60')
         self.assertFalse(failed)
-        self.assertEqual(state['attrs'][DOC], {'icon': '1f600', 'tags': 'type/context', 'custom-canvas': '3,4,60,60', PROPOSED: '1'})
-
-    def test_only_canonical_flag_controls_proposal_not_bookmarks(self):
-        for bookmark in [None, '', 'human', 'agent-proposed']:
-            for marker in [None, '', '1']:
-                original = {'memo': 'unchanged', 'custom-keep': 'yes'}
-                if bookmark is not None:
-                    original['bookmark'] = bookmark
-                if marker is not None:
-                    original[PROPOSED] = marker
-                with backend(attrs={DOC: original.copy()}) as (calls, state), connect() as client:
-                    tagged = propose(client, DOC)
-                self.assertEqual(tagged, marker != '1')
-                self.assertEqual(state['attrs'][DOC], {**original, PROPOSED: '1'})
-                writes = [args['attrs'] for route, args, _ in calls if route == '/api/attr/setBlockAttrs']
-                self.assertEqual(writes, [{PROPOSED: '1'}])
+        self.assertEqual(state['attrs'][DOC], {'icon': '1f600', 'tags': 'type/context', 'custom-canvas': '3,4,60,60'})
 
     def test_transport_failure_is_structured_without_retry(self):
         operation = Mock(side_effect=httpx.ConnectError('unavailable'))
