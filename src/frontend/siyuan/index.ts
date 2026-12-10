@@ -11,8 +11,10 @@ import { createNativeSettings } from "./settings";
 import { createHostCapabilities } from "./desktop";
 import { registerOpenUiUriTabs } from "./openui-uri";
 import { registerAgentBlocks } from "./agent-blocks";
+import { createSetup } from "./setup";
 
 export default class OntologyCanvasPlugin extends Plugin {
+    private setup?: ReturnType<typeof createSetup>;
     private canvas?: ReturnType<typeof registerCanvasTab>;
     private disposeMenu?: () => void;
     private disposeDrag?: () => void;
@@ -30,13 +32,20 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.uriTabs = registerOpenUiUriTabs(this, host);
         this.disposeAgentBlocks = registerAgentBlocks(this, this.uriTabs.openOpenUiUri);
         this.setting = createNativeSettings(debounceSettings);
+        this.setup = createSetup(this);
         this.canvas = registerCanvasTab(this, host);
         registerOpenUIBlocks(this, host, this.canvas.openInTab);
         this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));
         this.disposeDrag = registerDocumentDrag();
     }
 
+    onLayoutReady() {
+        void this.setup?.firstRun();
+    }
+
     onunload() {
+        this.setup?.dispose();
+        this.setup = undefined;
         this.disposeAgentBlocks?.();
         this.disposeAgentBlocks = undefined;
         this.uriTabs?.dispose();

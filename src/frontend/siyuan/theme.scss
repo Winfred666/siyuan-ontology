@@ -111,3 +111,41 @@
         &:disabled { opacity: 0.5; cursor: default; }
     }
 }
+
+.ontology-setup {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 20px 18px;
+    max-height: 75vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    input[type="checkbox"] { margin-right: 8px; }
+    &__steps { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--b3-border-color); }
+    &__step {
+        padding: 4px 10px;
+        border: 1px solid var(--b3-border-color);
+        border-radius: var(--b3-border-radius);
+        background: transparent;
+        color: var(--b3-theme-on-surface);
+        font-size: 12px;
+        cursor: pointer;
+        &.is-active { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); font-weight: 600; }
+        &:disabled { opacity: 0.45; cursor: not-allowed; }
+    }
+    &__body { display: flex; flex-direction: column; gap: 10px; min-height: 110px; }
+    &__heading, &__hint, &__status, &__muted, &__warn { margin: 0; }
+    &__hint { font-size: 12.5px; color: var(--b3-theme-on-surface); line-height: 1.45; }
+    &__muted { font-size: 12px; color: var(--b3-theme-on-surface-light, var(--b3-theme-on-surface)); }
+    &__warn { padding: 7px 10px; border-radius: var(--b3-border-radius); background: var(--b3-card-warning-background, var(--b3-theme-surface)); color: var(--b3-card-warning-color, var(--b3-theme-error)); font-size: 12px; line-height: 1.45; }
+    &__status { font-size: 12px; color: var(--b3-theme-primary); }
+    &__vault { margin: 0; padding: 10px 12px; border: 1px solid var(--b3-theme-primary); border-radius: var(--b3-border-radius); font-size: 13px; }
+    &__toggle { display: flex; align-items: center; font-weight: 600; cursor: pointer; font-size: 13px; }
+    &__copy { display: flex; flex-direction: column; gap: 5px; }
+    &__copy-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+    &__copy-actions { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+    &__copy pre { margin: 0; padding: 8px 10px; border-radius: var(--b3-border-radius); background: var(--b3-theme-surface); font-size: 12px; white-space: pre-wrap; user-select: text; max-height: 150px; overflow: auto; }
+    &__copy pre code { background: transparent; padding: 0; }
+    &__footer { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--b3-border-color); }
+    &__footer-actions { display: flex; gap: 8px; }
+}
