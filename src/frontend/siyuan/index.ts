@@ -12,6 +12,7 @@ import { createHostCapabilities } from "./desktop";
 import { registerOpenUiUriTabs } from "./openui-uri";
 import { registerAgentBlocks } from "./agent-blocks";
 import { createSetup } from "./setup";
+import { registerPendingDock } from "./pending";
 
 export default class OntologyCanvasPlugin extends Plugin {
     private setup?: ReturnType<typeof createSetup>;
@@ -19,6 +20,7 @@ export default class OntologyCanvasPlugin extends Plugin {
     private disposeMenu?: () => void;
     private disposeDrag?: () => void;
     private disposeAgentBlocks?: () => void;
+    private disposePending?: () => void;
     private uriTabs?: ReturnType<typeof registerOpenUiUriTabs>;
 
     async onload() {
@@ -28,6 +30,7 @@ export default class OntologyCanvasPlugin extends Plugin {
         const debounceSettings = createDebounceSettings(this);
         void debounceSettings.loaded.catch(reason => error(String(reason)));
         const host = createHostCapabilities(backend);
+        this.disposePending = registerPendingDock(this, uri => this.uriTabs?.openOpenUiUri(uri) ?? false);
         await registerNativePrefabs(this.name);
         this.uriTabs = registerOpenUiUriTabs(this, host);
         this.disposeAgentBlocks = registerAgentBlocks(this, this.uriTabs.openOpenUiUri);
@@ -44,6 +47,8 @@ export default class OntologyCanvasPlugin extends Plugin {
     }
 
     onunload() {
+        this.disposePending?.();
+        this.disposePending = undefined;
         this.setup?.dispose();
         this.setup = undefined;
         this.disposeAgentBlocks?.();

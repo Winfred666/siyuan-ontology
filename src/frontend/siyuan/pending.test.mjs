@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import ts from "typescript";
+
+const url = source => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
+const sdk = url(`export const calls = [], tabs = [], sources = [];
+    export const state = { result: {code: 0, data: []} };
+    export async function fetchSyncPost(route, data) { calls.push({route, data}); return state.result; }
+    export const openTab = options => tabs.push(options);`);
+const native = await import(sdk);
+const source = await readFile(new URL("./pending.ts", import.meta.url), "utf8");
+const compiled = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
+}).outputText.replace('from "siyuan"', `from ${JSON.stringify(sdk)}`).replace(
+    'import { openAgentUri } from "./agent-blocks";',
+    `import { sources } from ${JSON.stringify(sdk)}; const openAgentUri = (uri, open) => { sources.push(uri); open(uri); };`,
+);
+const { collectPending, registerPendingDock } = await import(url(compiled));
+const row = { id: "20261210000000-abcdefg", content: "Agent edited text <safe>", document_title: "Review file", updated: "20261210010000", source_uri: "openui://Text?text=source" };
+const label = `Diff ${row.document_title} · ${row.content}`;
+const sql = "SELECT b.id, b.content, b.updated, a.value AS source_uri, (SELECT content FROM blocks WHERE id = b.root_id) AS document_title FROM blocks b JOIN attributes p ON p.block_id = b.id AND p.name = 'custom-ontology-before-agent' AND p.value != '' LEFT JOIN attributes a ON a.block_id = b.id AND a.name = 'custom-agent-uri' ORDER BY b.updated DESC LIMIT -1";
+
+test("one exact collector yields flat native block items and optional safe sources", async () => {
+    native.calls.length = 0;
+    native.state.result = { code: 0, data: [row, { ...row, id: "second", content: "", source_uri: null }, { ...row, source_uri: "javascript:alert(1)" }] };
+    const items = await collectPending();
+    assert.deepEqual(native.calls, [{ route: "/api/query/sql", data: { stmt: sql } }]);
+    assert.deepEqual(items[0], { kind: "agent-edit", title: label, uri: `siyuan://blocks/${row.id}`, sourceUri: row.source_uri });
+    assert.deepEqual(items[1], { kind: "agent-edit", title: "Diff Review file · second", uri: "siyuan://blocks/second" });
+    assert.equal("sourceUri" in items[2], false);
+    native.state.result = { code: 0, data: null };
+    assert.deepEqual(await collectPending(), []);
+    native.state.result = { code: 1, msg: "Query failed" };
+    await assert.rejects(collectPending(), /Query failed/);
+    native.state.result = { code: 0, data: [row], limit: 64, truncated: true };
+    await assert.rejects(collectPending(), /incomplete.*64 rows/);
+});
+
+test("100 collected items retain server order without a client-side limit", async () => {
+    const rows = Array.from({ length: 100 }, (_, i) => ({ ...row, id: `block-${i}`, content: `Edit ${i}` }));
+    native.state.result = { code: 0, data: rows, limit: 0, truncated: false };
+    assert.deepEqual((await collectPending()).map(item => item.uri), rows.map(row => `siyuan://blocks/${row.id}`));
+});
+
+class Element {
+    children = []; attrs = {}; style = {};
+    constructor(ownerDocument) { this.ownerDocument = ownerDocument; }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    setAttribute(key, value) { this.attrs[key] = value; }
+    querySelector() { return this.button ??= new Element(this.ownerDocument); }
+}
+
+function setup(t) {
+    const oldTimeout = globalThis.setTimeout, oldClear = globalThis.clearTimeout;
+    const timers = new Map(); let timer = 0;
+    globalThis.setTimeout = (callback, ms) => { assert.equal(ms, 200); timers.set(++timer, callback); return timer; };
+    globalThis.clearTimeout = id => timers.delete(id);
+    t.after(() => { globalThis.setTimeout = oldTimeout; globalThis.clearTimeout = oldClear; });
+    native.calls.length = 0;
+    native.state.result = { code: 0, data: [] };
+    native.tabs.length = native.sources.length = 0;
+    const doc = { createElement: () => new Element(doc) }, element = new Element(doc), internal = [];
+    const events = new Map();
+    const eventBus = { on: (name, fn) => events.set(name, fn), off(name, fn) { assert.equal(events.get(name), fn); events.delete(name); } };
+    let options;
+    const app = {};
+    const dispose = registerPendingDock({ app, eventBus, addDock(value) { options = value; } }, uri => { internal.push(uri); return true; });
+    t.after(dispose);
+    const model = { element };
+    options.init.call(model);
+    const flush = async () => { await new Promise(resolve => setImmediate(resolve)); };
+    const debounce = async () => { const callbacks = [...timers.values()]; timers.clear(); callbacks.forEach(fn => fn()); await flush(); };
+    const emit = (name, detail = {}) => events.get(name)?.({ detail });
+    const wrapper = element.children[0], list = wrapper.children[0], refresh = wrapper.button;
+    return { options, app, model, element, wrapper, list, refresh, internal, timers, events, emit, flush, debounce, dispose };
+}
+
+test("native events coalesce one refresh, preserve navigation, and drive 100 to 99 to empty", async t => {
+    const s = setup(t), { list, refresh, timers, events, emit, flush, debounce } = s;
+    await flush();
+    assert.equal(s.options.type, "ontology_pending");
+    assert.equal(s.options.config.title, "Pending");
+    assert.equal(events.size, 2);
+    assert.equal(native.calls.length, 1);
+    assert.equal(timers.size, 0);
+    assert.equal(s.wrapper.style.height, "100%");
+    assert.equal(list.className, "b3-list fn__flex-1");
+    assert.equal(list.children[0].textContent, "No pending decisions");
+    native.state.result = { code: 0, data: [row] };
+    await refresh.onclick();
+    const pending = list.children[0], [target, source] = pending.children;
+    assert.equal(pending.className, "b3-list-item");
+    assert.equal(target.textContent, label);
+    target.onclick();
+    assert.deepEqual(native.tabs, [{ app: s.app, doc: { id: row.id, action: ["cb-get-hl", "cb-get-focus"] } }]);
+    source.onclick();
+    assert.deepEqual(s.internal, [row.source_uri]);
+    emit("ws-main", { cmd: "unrelated" }); assert.equal(timers.size, 0);
+    emit("sync-end"); await debounce();
+    assert.equal(list.children[0], pending, "unchanged results preserve keyboard focus");
+    const rows = Array.from({ length: 100 }, (_, i) => ({ ...row, id: `block-${i}` }));
+    native.state.result = { code: 0, data: rows, limit: 0, truncated: false };
+    const before = native.calls.length;
+    emit("ws-main", { cmd: "transactions" }); emit("ws-main", { cmd: "databaseIndexCommit" }); emit("sync-end");
+    assert.equal(timers.size, 1); assert.equal(native.calls.length, before);
+    await debounce(); assert.equal(native.calls.length, before + 1);
+    assert.equal(list.children.length, 100);
+    native.state.result = { code: 0, data: rows.slice(0, 50).concat(rows.slice(51)), limit: 0, truncated: false };
+    emit("ws-main", { cmd: "databaseIndexCommit" }); await debounce();
+    assert.equal(list.children.length, 99);
+    assert(!list.children.some(row => row.children[0].title === "siyuan://blocks/block-50"));
+    native.state.result = { code: 0, data: [] };
+    emit("ws-main", { cmd: "transactions" }); await debounce();
+    assert.equal(list.children[0].textContent, "No pending decisions");
+    native.state.result = { code: 1, msg: "Offline" };
+    await refresh.onclick(); assert.match(list.children[0].textContent, /Offline/);
+    native.state.result = { code: 0, data: [] };
+    s.options.init.call(s.model); await flush(); assert.equal(s.element.children.length, 1); assert.equal(events.size, 2);
+    const staleEvent = events.get("ws-main");
+    emit("sync-end"); assert.equal(timers.size, 1);
+    s.dispose(); s.dispose();
+    assert.equal(s.element.children.length, 0); assert.equal(timers.size, 0); assert.equal(events.size, 0);
+    target.onclick(); source.onclick();
+    staleEvent({ detail: { cmd: "transactions" } }); assert.equal(timers.size, 0);
+    s.options.init.call(s.model); s.options.destroy.call(s.model);
+    assert.equal(native.tabs.length, 1); assert.equal(s.internal.length, 1); assert.equal(s.element.children.length, 0);
+});
+
+test("events during a request queue one newer read; stale results and unloaded requests never render", async t => {
+    const s = setup(t); await s.flush();
+    let finishOld, finishNew;
+    native.state.result = new Promise(resolve => { finishOld = resolve; });
+    s.emit("ws-main", { cmd: "transactions" }); await s.debounce();
+    native.state.result = new Promise(resolve => { finishNew = resolve; });
+    s.emit("ws-main", { cmd: "databaseIndexCommit" }); await s.debounce();
+    assert.equal(native.calls.length, 2, "one read in flight");
+    finishOld({ code: 0, data: [{ ...row, content: "stale" }] }); await s.flush();
+    assert.equal(native.calls.length, 3);
+    assert.equal(s.list.children[0].textContent, "No pending decisions");
+    finishNew({ code: 0, data: [row] }); await s.flush();
+    assert.equal(s.list.children[0].children[0].textContent, label);
+    let finish;
+    native.state.result = new Promise(resolve => { finish = resolve; });
+    const pending = s.refresh.onclick(); s.dispose();
+    finish({ code: 0, data: [row] }); await pending; await s.flush();
+    assert.equal(s.element.children.length, 0); assert.equal(s.events.size, 0); assert.equal(s.timers.size, 0);
+});
