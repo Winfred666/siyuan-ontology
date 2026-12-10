@@ -28,7 +28,11 @@ export interface PrefabProps extends HostProps {
 function DefaultVaultCard({ node, mode, actions, DocumentEditor, interactive = true, homeFrame }: PrefabProps) {
     return <div className="okf-vault-card">
         <CardHeader node={node} mode={mode} actions={actions} view={false} homeFrame={homeFrame} />
-        {node.hasDocument !== false && <div className="okf-document-body nodrag nopan nowheel">
+        {node.hasDocument !== false && <div className="okf-document-body nodrag nopan"
+            onFocusCapture={event => event.currentTarget.classList.add("nowheel")}
+            onBlurCapture={event => {
+                if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.classList.remove("nowheel");
+            }}>
             <DocumentEditor nodeId={node.id} interactive={interactive} />
         </div>}
     </div>;

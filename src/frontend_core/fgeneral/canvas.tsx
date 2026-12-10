@@ -16,6 +16,7 @@ import { CanvasSearchProvider, useCanvasSearch } from "../fcomponent/canvas-sear
 import { CanvasSearch } from "../fcomponent/canvas-search";
 import { useCanvasCamera, type CameraCallbacks } from "./canvas-camera";
 import { focusCanvasNodes } from "./canvas-focus";
+import { listenForCanvasWheel } from "./canvas-wheel";
 import { FloatingEdge } from "../fcomponent/floating-edge";
 import { CanvasCard, type CanvasCardNode } from "../fcomponent/canvas-card";
 import { LinkedTargetOverlays } from "../fcomponent/linked-target-overlays";
@@ -24,6 +25,7 @@ import "../design_token/canvas.scss";
 
 const nodeTypes = { canvas: CanvasCard, frame: CanvasCard };
 const edgeTypes = { floating: FloatingEdge };
+const zoomBounds = { minZoom: 0.01, maxZoom: 2 };
 
 export interface CanvasProps extends HostProps {
     graph: VaultGraphPort & CameraCallbacks;
@@ -56,6 +58,11 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     const transfer = useDocumentDragExport();
     const nodesReady = useNodesInitialized();
     const pendingFocus = useRef<string | undefined>(undefined);
+    useEffect(() => {
+        const surface = canvasRef.current;
+        if (!surface || !visible || !flow.viewportInitialized) return;
+        return listenForCanvasWheel(surface, flow, zoomBounds);
+    }, [flow, visible]);
     const focusNode = useCallback((id: string) => {
         const surface = canvasRef.current;
         if (!visible || !flow.viewportInitialized || !surface?.checkVisibility({ visibilityProperty: true }) ||
@@ -180,7 +187,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
             }}>
             <CanvasSearch surfaceRef={canvasRef} nodes={nodes} visible={visible} select={selectSearchMatch} />
             {camera.loaded && <ReactFlow onlyRenderVisibleElements nodes={display.nodes} edges={display.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
-                proOptions={{ hideAttribution: true }} defaultViewport={camera.camera} minZoom={0.01} maxZoom={2} onMoveEnd={camera.onMoveEnd}
+                proOptions={{ hideAttribution: true }} defaultViewport={camera.camera} {...zoomBounds} onMoveEnd={camera.onMoveEnd}
                 onNodeClick={(event, node) => {
                     if (!visible) return;
                     setActiveNodeId(node.id);
@@ -197,7 +204,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
                 <Background variant={BackgroundVariant.Dots} gap={CELL} />
                 {visible && <LinkedTargetOverlays key={activeNodeId} activeId={activeNodeId} nodes={display.nodes} edges={edges} nodeTypes={nodeTypes} />}
                 <CanvasControls canvasRef={canvasRef} onPanStart={camera.onMinimapStart} onPanEnd={camera.onMinimapEnd}
-                    minZoom={0.01} maxZoom={2} />
+                    {...zoomBounds} />
             </ReactFlow>}
         </div>
     </div></CanvasDragProvider>;
