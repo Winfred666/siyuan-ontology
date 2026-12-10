@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { readSetupPolicies, checkSetupVault, setupHostEndpoint } from "./setup-api";
 import { cliHandoff, execHandoff } from "./setup-policy";
+import { agentHandoff } from "./setup-prompts";
 
 export type SetupState = { seen: boolean; cli: boolean; exec: boolean };
 
-type StepId = "vault" | "cli" | "exec";
+type StepId = "vault" | "cli" | "agents" | "exec";
 
 const STEPS: readonly { id: StepId; label: string }[] = [
     { id: "vault", label: "1. Vault" },
     { id: "cli", label: "2. CLI" },
-    { id: "exec", label: "3. /exec" },
+    { id: "agents", label: "3. Agents" },
+    { id: "exec", label: "4. /exec" },
 ];
 
 type Props = {
@@ -109,12 +111,17 @@ export function SetupView({ state, signal, save, close }: Props) {
                 </label>
                 <p className="ontology-setup__hint">Edit Canvas and notes from your terminal or agent. Needs Python 3 and <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener noreferrer">uv</a>.</p>
                 {cli && <>
-                    <p className="ontology-setup__hint">Installs <code>~/.local/bin/siyuan-cli</code>, updates AI/MCP permissions, and adds a short system prompt. Safe to rerun. Supply <code>SIYUAN_TOKEN</code> through your agent&apos;s secrets.</p>
+                    <p className="ontology-setup__hint">Installs <code>~/.local/bin/siyuan-cli</code> and sets AI/MCP permissions plus SiYuan’s agent prompt using existing connection configuration. Safe to rerun.</p>
                     <p className="ontology-setup__heading">Copy to your agent or run in command line</p>
                     {cliCommand
                         ? <CopyBlock title="CLI/stdio MCP" code={cliCommand} />
                         : <p role="status" className="ontology-setup__status">{cliError || "Preparing CLI command…"}</p>}
                 </>}
+            </>}
+
+            {step === "agents" && <>
+                <p className="ontology-setup__hint">Copy this to every agent working on your graph to initialize its instructions.</p>
+                <CopyBlock title="Agent initialization" code={agentHandoff} />
             </>}
 
             {step === "exec" && <>

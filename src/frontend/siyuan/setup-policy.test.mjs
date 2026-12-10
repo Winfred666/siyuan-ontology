@@ -3,7 +3,9 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
 
-const source = await readFile(new URL("./setup-policy.ts", import.meta.url), "utf8");
+const prompts = ts.transpileModule(await readFile(new URL("./setup-prompts.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
+const promptURL = `data:text/javascript;base64,${Buffer.from(prompts).toString("base64")}`;
+const source = (await readFile(new URL("./setup-policy.ts", import.meta.url), "utf8")).replace('"./setup-prompts"', JSON.stringify(promptURL));
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext } });
 const { setupPolicyPatch, cliHandoff, execHandoff, agentCapabilityNames, mcpCapabilityNames } =
     await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);

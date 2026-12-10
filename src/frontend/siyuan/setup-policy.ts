@@ -1,9 +1,9 @@
 import type { AICapabilityManifest, Config } from "siyuan";
+import { instructionMarker, siyuanInstructions } from "./setup-prompts";
 
 const shared = ["search", "sql", "outline", "ref", "image", "pdf"];
 export const agentCapabilityNames = [...shared, "mcp", "question", "todo_write"];
 export const mcpCapabilityNames = [...shared, "bookmark", "system", "workspace"];
-export const setupInstructions = "You are an AI assistant working in SiYuan Ontology. Use siyuan-cli for Canvas and note edits, or its stdio MCP tools (siyuan-cli mcp). Run siyuan-cli --help for commands. Supply SIYUAN_URL and SIYUAN_TOKEN through the host environment; read existing state before changing it.";
 const frontend = ["focus_block", "open_document", "open_search"];
 
 type Policies = Pick<Config.IAI, "agent" | "mcp">;
@@ -34,14 +34,14 @@ export function cliHandoff(endpoint: string, patch: ReturnType<typeof setupPolic
         throw new Error("Enter an HTTP(S) kernel URL without credentials, query or fragment.");
     }
     const safe = url.href.replace(/\/$/, "").replace(/["\\$`]/g, "\\$&");
-    return '# CLI/stdio MCP: inject SIYUAN_TOKEN through the host env/secret settings.\n' +
+    return '# CLI/stdio MCP: use the existing connection configuration.\n' +
         `export SIYUAN_URL="${safe}" SIYUAN_TOKEN
 export PATH="$HOME/.local/bin:$PATH"
 # Install the packaged CLI, update setup, then start stdio MCP. Requires Python 3 and uv.
 (
-  : "\${SIYUAN_TOKEN:?Inject SIYUAN_TOKEN through the host env/secret settings}" &&
+  : "\${SIYUAN_TOKEN:?Configured SIYUAN_TOKEN is unavailable}" &&
   python3 - <<'PYTHON' &&
-import json, os, shlex, shutil, subprocess, sys, urllib.request
+import json, os, re, shlex, shutil, subprocess, sys, urllib.request
 from pathlib import Path
 
 def request(path, body):
@@ -75,13 +75,15 @@ try:
         " --directory " + shlex.quote(str(runtime)) + ' --frozen --no-dev python -B -m cli "$@"\\n')
     program.chmod(0o755)
     subprocess.run([str(program), "--help"], stdout=subprocess.DEVNULL, check=True)
-    guidance = ${JSON.stringify(setupInstructions)}
     instructions = post("/api/ai/agent/getInstructions", {})
     content = instructions["content"]
-    if guidance not in content:
-        post("/api/ai/agent/setInstructions", {
-            "content": content + ("\\n\\n" if content else "") + guidance,
-            "revision": instructions["revision"]})
+    marker = ${JSON.stringify(instructionMarker)}
+    guidance = ${JSON.stringify(siyuanInstructions)}
+    paragraph = re.escape(marker) + r"\\n[^\\n]*(?:\\n(?!\\n)[^\\n]*)*"
+    remaining = re.sub(r"\\A" + paragraph + r"(?:\\n\\n|\\Z)|\\n\\n" + paragraph + r"(?=\\n\\n|\\Z)", "", content)
+    updated = marker + "\\n" + guidance + ("\\n\\n" + remaining if remaining else "")
+    if updated != content:
+        post("/api/ai/agent/setInstructions", {"content": updated, "revision": instructions["revision"]})
     post("/api/setting/patch", json.loads(${JSON.stringify(JSON.stringify(patch))}))
 except (OSError, ValueError, subprocess.SubprocessError):
     sys.exit("Could not install or configure siyuan-cli; MCP not started.")

@@ -46,7 +46,7 @@ export function createSetup(plugin: Pick<Plugin, "loadData" | "saveData" | "sett
         });
     };
     plugin.setting.addItem({
-        title: "Setup", description: "Set up your vault, CLI connection and optional /exec engine.", direction: "row",
+        title: "Setup", description: "Set up your vault, CLI, agents and optional /exec engine.", direction: "row",
         createActionElement() {
             const button = document.createElement("button");
             button.className = "b3-button b3-button--outline";
