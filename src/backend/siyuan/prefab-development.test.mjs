@@ -53,7 +53,7 @@ const raw = response => response.body.raw.data;
 test('single-file TSX preserves host imports, exports, CSS and native CDN import() without bundling', async () => {
     const { service, call, writes } = fixture();
     await service.load();
-    assert.equal(writes(), 0);
+    assert.equal(writes(), 1);
     assert.deepEqual(json(await call('/prefabs')), { files: [{ source: 'Card.tsx', compiled: 'Card.cjs' }] });
     assert.equal(raw(await call('/prefabs/source/Card.tsx')), defaults['Card.tsx']);
     const response = await call('/prefabs/compiled/Card.cjs');
@@ -70,27 +70,46 @@ test('single-file TSX preserves host imports, exports, CSS and native CDN import
     assert.equal(module.css, '.custom{display:flex}');
 });
 
-test('PUT persists the accepted pair; reload writes only when derived output changes and never replaces saved sources', async () => {
+test('fresh load seeds bundled sources and compiled artifacts once', async () => {
+    const { api, service, writes } = fixture();
+    await service.load();
+    assert.equal(writes(), 1);
+    const saved = await (await api.storage.get('prefab-development/accepted.json')).json();
+    assert.deepEqual(saved.sources, defaults);
+    assert.equal(saved.compiled['Card.cjs'], compilePrefab('Card.tsx', defaults['Card.tsx']));
+});
+
+test('load adds missing defaults without replacing saved user sources', async () => {
     const { api, service, call, writes } = fixture();
     await service.load();
     assert.equal((await call('/prefabs/source/Card.tsx', 'PUT', edited(29))).statusCode, 200);
-    await call('/prefabs/source/Other.ts', 'PUT', 'export default { name: "Other" };');
+    assert.equal((await call('/prefabs/source/Other.ts', 'PUT', 'export default 3;')).statusCode, 200);
+    const before = await (await api.storage.get('prefab-development/accepted.json')).json();
+    const beforeReload = writes();
+    const restarted = createPrefabService(api, { ...defaults, 'Factory.ts': 'export default 9;' });
+    await restarted.load();
+    assert.equal(writes(), beforeReload + 1);
+    const saved = await (await api.storage.get('prefab-development/accepted.json')).json();
+    assert.deepEqual(saved.sources, { ...before.sources, 'Factory.ts': 'export default 9;' });
+    assert.equal(saved.compiled['Card.cjs'], before.compiled['Card.cjs']);
+    assert.equal(evaluate(saved.compiled['Factory.cjs']).default, 9);
+    const response = await restarted.handle({ context: { path: '/prefabs/compiled/Card.cjs' }, request: { method: 'GET' } });
+    assert.equal(await evaluate(raw(response)).runValue(1), 30);
+});
+
+test('unchanged reload does not write, regardless of compiled key order', async () => {
+    const { api, service, call, writes } = fixture();
+    await service.load();
+    await call('/prefabs/source/Other.ts', 'PUT', 'export default 3;');
     const saved = await (await api.storage.get('prefab-development/accepted.json')).json();
     saved.compiled = Object.fromEntries(Object.entries(saved.compiled).reverse());
     await api.storage.put('prefab-development/accepted.json', JSON.stringify(saved));
     const beforeReload = writes();
-    const restarted = createPrefabService(api, { 'Factory.ts': 'export default 9;' });
+    const restarted = createPrefabService(api, defaults);
+    await restarted.load();
     await restarted.load();
     assert.equal(writes(), beforeReload);
-    saved.compiled['Card.cjs'] = 'obsolete output';
-    await api.storage.put('prefab-development/accepted.json', JSON.stringify(saved));
-    await restarted.load();
-    assert.equal(writes(), beforeReload + 2);
-    await restarted.load();
-    assert.equal(writes(), beforeReload + 2);
-    const response = await restarted.handle({ context: { path: '/prefabs/compiled/Card.cjs' }, request: { method: 'GET' } });
-    assert.equal(await evaluate(raw(response)).runValue(1), 30);
-    assert.deepEqual((await (await api.storage.get('prefab-development/accepted.json')).json()).sources, saved.sources);
+    assert.deepEqual(await (await api.storage.get('prefab-development/accepted.json')).json(), saved);
 });
 
 test('lint, transpilation and persistence failures preserve the accepted pair', async () => {
@@ -138,7 +157,7 @@ test('invalid routes, compiled writes, empty input and colliding entries do not 
     assert.equal((await call('/prefabs/source/Missing.ts')).statusCode, 404);
     assert.equal((await call('/prefabs/source/../Card.tsx', 'PUT', 'export default 1;')).statusCode, 404);
     assert.equal((await call('/prefabs/source/Card.ts', 'PUT', 'export default 1;')).statusCode, 400);
-    assert.equal(writes(), 0);
+    assert.equal(writes(), 1);
     assert.throws(() => compilePrefab('Bad.tsx', '/* openui://Bad */\nconst broken = ; export default { name: "Bad" };'));
 });
 
@@ -162,7 +181,7 @@ test('all helpers and CSS compile 1-to-1 and publish in one consistent map snaps
     assert.equal(raw(await call('/prefabs/compiled/card.css')), snapshot.compiled['card.css']);
     assert.equal((await call('/prefabs/compiled/card.css')).headers['Content-Type'][0], 'text/css; charset=utf-8');
     assert.equal((await call('/prefabs/source/helper.tsx', 'PUT', 'export const value = 0;')).statusCode, 400);
-    assert.equal(writes(), 3);
+    assert.equal(writes(), 4);
     assert.equal((await call('/prefabs/source/card.css', 'PUT', '')).statusCode, 200);
     assert.equal(raw(await call('/prefabs/compiled/card.css')), '');
 });

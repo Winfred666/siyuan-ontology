@@ -23,13 +23,12 @@ export class PrefabDevelopment {
 
     async load() {
         const saved = await this.storage.read();
-        const sources = saved?.sources ?? this.defaults;
+        const sources = { ...this.defaults, ...saved?.sources };
         try {
             const compiled = Object.fromEntries(Object.entries(sources)
                 .map(([name, source]) => [name.replace(/\.tsx?$/, ".cjs"), this.compile(name, source)]));
             const next = { sources, compiled };
-            if (saved && (Object.keys(compiled).length !== Object.keys(saved.compiled).length
-                || Object.entries(compiled).some(([name, output]) => saved.compiled[name] !== output))) await this.storage.write(next);
+            if (!saved || Object.keys(sources).length !== Object.keys(saved.sources).length) await this.storage.write(next);
             this.snapshot = next;
         } catch (error) {
             if (!saved) throw error;
