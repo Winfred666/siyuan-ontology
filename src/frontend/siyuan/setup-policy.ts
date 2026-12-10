@@ -3,6 +3,7 @@ import type { AICapabilityManifest, Config } from "siyuan";
 const shared = ["search", "sql", "outline", "ref", "image", "pdf"];
 export const agentCapabilityNames = [...shared, "mcp", "question", "todo_write"];
 export const mcpCapabilityNames = [...shared, "bookmark", "system", "workspace"];
+export const setupInstructions = "You are an AI assistant working in SiYuan Ontology. Use siyuan-cli for Canvas and note edits, or its stdio MCP tools (siyuan-cli mcp). Run siyuan-cli --help for commands. Supply SIYUAN_URL and SIYUAN_TOKEN through the host environment; read existing state before changing it.";
 const frontend = ["focus_block", "open_document", "open_search"];
 
 type Policies = Pick<Config.IAI, "agent" | "mcp">;
@@ -35,13 +36,57 @@ export function cliHandoff(endpoint: string, patch: ReturnType<typeof setupPolic
     const safe = url.href.replace(/\/$/, "").replace(/["\\$`]/g, "\\$&");
     return '# CLI/stdio MCP: inject SIYUAN_TOKEN through the host env/secret settings.\n' +
         `export SIYUAN_URL="${safe}" SIYUAN_TOKEN
-# Requires Python 3 and siyuan-cli on PATH. Run to apply permissions, then start stdio MCP.
+export PATH="$HOME/.local/bin:$PATH"
+# Install the packaged CLI, update setup, then start stdio MCP. Requires Python 3 and uv.
 (
   : "\${SIYUAN_TOKEN:?Inject SIYUAN_TOKEN through the host env/secret settings}" &&
-  siyuan-cli run POST /api/setting/patch --headers '{"Content-Type":"application/json"}' \\
-    --body '${JSON.stringify(patch).replace(/'/g, "'\\''")}' |
-    python3 -c 'import json,sys; r=json.load(sys.stdin); sys.exit(0 if r.get("status")==200 and r.get("body",{}).get("code")==0 else "Permissions were not applied; MCP not started.")' &&
-  siyuan-cli mcp
+  python3 - <<'PYTHON' &&
+import json, os, shlex, shutil, subprocess, sys, urllib.request
+from pathlib import Path
+
+def request(path, body):
+    req = urllib.request.Request(os.environ["SIYUAN_URL"] + path,
+        data=json.dumps(body).encode(), headers={"Content-Type": "application/json",
+            "Authorization": "Token " + os.environ["SIYUAN_TOKEN"]})
+    with urllib.request.urlopen(req, timeout=60) as response:
+        return response.read()
+
+def post(path, body):
+    reply = json.loads(request(path, body))
+    if reply.get("code") != 0:
+        raise ValueError("Native request failed")
+    return reply.get("data")
+
+try:
+    if not shutil.which("uv"):
+        sys.exit("Install uv first: https://docs.astral.sh/uv/getting-started/installation/")
+    source = "/data/plugins/ontology/runtime"
+    entries = post("/api/file/readDir", {"path": source + "/cli"})
+    files = ["pyproject.toml", "uv.lock", ".python-version"] + ["cli/" + item["name"]
+        for item in entries if not item["isDir"] and item["name"].endswith(".py") and not item["name"].startswith("test_")]
+    runtime = Path.home() / ".local/share/siyuan-cli/runtime"
+    shutil.rmtree(runtime / "cli", ignore_errors=True)
+    (runtime / "cli").mkdir(parents=True, exist_ok=True)
+    for name in files:
+        (runtime / name).write_bytes(request("/api/file/getFile", {"path": source + "/" + name}))
+    program = Path.home() / ".local/bin/siyuan-cli"
+    program.parent.mkdir(parents=True, exist_ok=True)
+    program.write_text("#!/bin/sh\\nexec uv run --project " + shlex.quote(str(runtime)) +
+        " --directory " + shlex.quote(str(runtime)) + ' --frozen --no-dev python -B -m cli "$@"\\n')
+    program.chmod(0o755)
+    subprocess.run([str(program), "--help"], stdout=subprocess.DEVNULL, check=True)
+    guidance = ${JSON.stringify(setupInstructions)}
+    instructions = post("/api/ai/agent/getInstructions", {})
+    content = instructions["content"]
+    if guidance not in content:
+        post("/api/ai/agent/setInstructions", {
+            "content": content + ("\\n\\n" if content else "") + guidance,
+            "revision": instructions["revision"]})
+    post("/api/setting/patch", json.loads(${JSON.stringify(JSON.stringify(patch))}))
+except (OSError, ValueError, subprocess.SubprocessError):
+    sys.exit("Could not install or configure siyuan-cli; MCP not started.")
+PYTHON
+  "$HOME/.local/bin/siyuan-cli" mcp
 )`;
 }
 

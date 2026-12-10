@@ -105,12 +105,12 @@ export function SetupView({ state, signal, save, close }: Props) {
             {step === "cli" && <>
                 <label className="ontology-setup__toggle">
                     <input type="checkbox" checked={cli} disabled={busy} onChange={event => setCli(event.target.checked)} />
-                    <span>Connect siyuan-cli</span>
+                    <span>Install siyuan-cli</span>
                 </label>
-                <p className="ontology-setup__hint">Edit Canvas from your terminal or AI agent. Requires Python 3 and <code>siyuan-cli</code> on your PATH (usually <code>~/.local/bin/siyuan-cli</code>). Supply <code>SIYUAN_TOKEN</code> through your agent host&apos;s secret/env settings.</p>
+                <p className="ontology-setup__hint">Edit Canvas and notes from your terminal or agent. Needs Python 3 and <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener noreferrer">uv</a>.</p>
                 {cli && <>
-                    <p className="ontology-setup__hint">Running this command limits SiYuan&apos;s built-in AI &amp; MCP to the recommended tools, then starts stdio MCP. All other capabilities are denied. Nothing changes just by copying or continuing Setup.</p>
-                    <h4 className="ontology-setup__heading">Copy to your agent or run in command line</h4>
+                    <p className="ontology-setup__hint">Installs <code>~/.local/bin/siyuan-cli</code>, updates AI/MCP permissions, and adds a short system prompt. Safe to rerun. Supply <code>SIYUAN_TOKEN</code> through your agent&apos;s secrets.</p>
+                    <p className="ontology-setup__heading">Copy to your agent or run in command line</p>
                     {cliCommand
                         ? <CopyBlock title="CLI/stdio MCP" code={cliCommand} />
                         : <p role="status" className="ontology-setup__status">{cliError || "Preparing CLI command…"}</p>}
@@ -126,7 +126,7 @@ export function SetupView({ state, signal, save, close }: Props) {
                 {exec && <>
                     <p className="ontology-setup__warn">Security risk: this service can run shell commands on your machine. Use it only in a trusted environment. The plugin never starts it for you.</p>
                     <p className="ontology-setup__hint">Run from a published <code>siyuan-ontology</code> checkout after <code>pnpm run build</code> has created <code>dist/runtime</code>.</p>
-                    <h4 className="ontology-setup__heading">Copy to your agent or run in command line</h4>
+                    <p className="ontology-setup__heading">Copy to your agent or run in command line</p>
                     <CopyBlock title="Optional /exec" code={execHandoff} />
                 </>}
             </>}
