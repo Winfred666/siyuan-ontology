@@ -1,6 +1,6 @@
 import CodeEditor from './code-input';
 import { CodeEditorSkeleton } from './prefab-skeleton';
-import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Button } from './prefab-controls';
 import { readFile, writeFile } from './runtime-files';
 import { errorMessage } from './runtime-files';
@@ -56,7 +56,7 @@ export function FileSession({ runtime, cwd, path, lines, onLinesChange }: FileSe
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); void save(); }
   }}>
     {error && <p role="alert">{error}</p>}
-    {draft ? <><Suspense fallback={<CodeEditorSkeleton />}><CodeEditor path={path} value={draft.working} onChange={onChange} saving={saving} lines={lines} onLinesChange={onLinesChange} /></Suspense>
+    {draft ? <><CodeEditor path={path} value={draft.working} onChange={onChange} saving={saving} lines={lines} onLinesChange={onLinesChange} />
       <footer><Button disabled={saving || !dirty} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button></footer></> : !error && <CodeEditorSkeleton />}
   </section>;
 }

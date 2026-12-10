@@ -1,4 +1,3 @@
-import { installNativeHostImports } from "./prefab-module";
 import { pluginBackend } from "./backend";
 import { registerNativePrefabs } from "./prefabs";
 import { Plugin, showMessage } from "siyuan";
@@ -24,26 +23,26 @@ export default class OntologyCanvasPlugin extends Plugin {
     private uriTabs?: ReturnType<typeof registerOpenUiUriTabs>;
 
     async onload() {
-        installNativeHostImports();
         const error = (message: string) => showMessage(message, 5000, "error");
-        const backend = pluginBackend(this);
         const debounceSettings = createDebounceSettings(this);
         void debounceSettings.loaded.catch(reason => error(String(reason)));
-        const host = createHostCapabilities(backend);
-        this.disposePending = registerPendingDock(this);
-        await registerNativePrefabs(this.name);
-        this.uriTabs = registerOpenUiUriTabs(this, host);
-        this.disposeAgentBlocks = registerAgentBlocks(this, this.uriTabs.openOpenUiUri);
         this.setting = createNativeSettings(debounceSettings);
         this.setup = createSetup(this);
+        this.disposeDrag = registerDocumentDrag();
+        await registerNativePrefabs(this.name);
+        if (!this.setup) return;
+        const backend = pluginBackend(this);
+        const host = createHostCapabilities(backend);
+        this.disposePending = registerPendingDock(this);
+        this.uriTabs = registerOpenUiUriTabs(this, host);
+        this.disposeAgentBlocks = registerAgentBlocks(this, this.uriTabs.openOpenUiUri);
         this.canvas = registerCanvasTab(this, host);
         registerOpenUIBlocks(this, host, this.canvas.openInTab);
         this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));
-        this.disposeDrag = registerDocumentDrag();
     }
 
-    onLayoutReady() {
-        void this.setup?.firstRun();
+    async onLayoutReady() {
+        await this.setup?.firstRun();
     }
 
     onunload() {

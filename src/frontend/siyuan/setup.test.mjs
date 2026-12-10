@@ -11,7 +11,7 @@ const code = outputText.replace(/import .* from "siyuan";/, "const { Dialog, sho
     .replace(/import .* from "react-dom\/client";/, "const { createRoot } = globalThis.setupTest;")
     .replace(/import .* from "\.\/setup-view";/, 'const SetupView = "SetupView"; const createView = (_, props) => props;');
 
-test("first layout opens once, Settings reopens, native state persists and unload tears down", async t => {
+test("incomplete Setup reopens, Finish persists, Settings always reopens and unload tears down", async t => {
     const dialogs = [], roots = [], saved = [];
     const oldDocument = globalThis.document;
     globalThis.document = { createElement() { return { remove() {} }; } };
@@ -31,16 +31,16 @@ test("first layout opens once, Settings reopens, native state persists and unloa
     await Promise.all([setup.firstRun(), setup.firstRun(), setup.open()]);
     assert.equal(dialogs.length, 1);
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(saved, [{ key: "setup", state: { seen: true, cli: true, exec: false } }]);
+    assert.deepEqual(saved, []);
     dialogs[0].destroy();
     assert.ok(roots[0].unmounted);
     assert.ok(roots[0].props.signal.aborted);
     await setup.firstRun();
-    assert.equal(dialogs.length, 1);
+    assert.equal(dialogs.length, 2);
     await setup.open();
     assert.equal(dialogs.length, 2);
-    await roots[1].props.save({ seen: true, cli: false, exec: true });
-    assert.deepEqual(saved.at(-1).state, { seen: true, cli: false, exec: true });
+    await roots[1].props.save({ complete: true });
+    assert.deepEqual(saved.at(-1).state, { complete: true });
     setup.dispose();
     assert.ok(roots[1].unmounted);
     assert.ok(roots[1].props.signal.aborted);

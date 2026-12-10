@@ -40,7 +40,7 @@ import './card.css'; import { helper } from './helper';
 import { z } from 'zod/v4';
 import type { HostCapabilities } from '../contracts/host-capabilities';
 import { useRuntimeHost } from '../frontend_core/fcomponent/runtime-host';
-const load = () => import('https://esm.sh/@codemirror/view');
+import { ArrowLeft } from 'lucide-react'; import CodeMirror from '@uiw/react-codemirror';
 void fetch('/api/read'); void window.fetch('/api/read'); void globalThis['fetch']('/api/read');
 `;
   try {
@@ -48,7 +48,7 @@ void fetch('/api/read'); void window.fetch('/api/read'); void globalThis['fetch'
     writeFileSync(file, allowed);
     assert.deepEqual(lintDomain(root), []);
     for (const name of ['siyuan', '../frontend/siyuan/desktop', '../backend/siyuan/backend',
-      '../backend_core/graph', '../exec_provider/commands', 'node:child_process', '@uiw/react-codemirror']) {
+      '../backend_core/graph', '../exec_provider/commands', 'node:child_process', '@codemirror/view', 'react-arborist']) {
       for (const code of [`import * as forbidden from '${name}';`, `export * from '${name}';`,
         `void import('${name}');`, `require('${name}');`, `import native = require('${name}');`]) {
         writeFileSync(file, code);
@@ -56,12 +56,13 @@ void fetch('/api/read'); void window.fetch('/api/read'); void globalThis['fetch'
       }
     }
     writeFileSync(file, "import remote from 'https://esm.sh/zod';");
-    assert.ok(lintDomain(root).some(error => error.includes('dynamic import()')));
+    assert.ok(lintDomain(root).some(error => error.includes('Forbidden prefab import')));
     for (const access of ['window.siyuan', "window['siyuan']"]) {
       writeFileSync(file, `void ${access};`);
       assert.ok(lintDomain(root).some(error => error.includes('Native globals')), access);
     }
     writeFileSync(file, allowed);
+    assert.deepEqual(lintPrefabSource('explorer-tree.tsx', "import { Tree } from 'react-arborist';"), []);
     const nested = join(root, 'src/frontend_prefabs/nested/Network.ts');
     mkdirSync(dirname(nested)); writeFileSync(nested, 'export const value = 1;');
     assert.ok(lintDomain(root).some(error => error.includes('must be flat')));

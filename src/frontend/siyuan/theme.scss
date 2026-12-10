@@ -134,12 +134,11 @@ $agent-modified: '#{$agent-pending}:not([custom-ontology-before-agent="__NEW__"]
     &__warn { padding: 7px 10px; border-radius: var(--b3-border-radius); background: var(--b3-card-warning-background, var(--b3-theme-surface)); color: var(--b3-card-warning-color, var(--b3-theme-error)); font-size: 12px; line-height: 1.45; }
     &__status { font-size: 12px; color: var(--b3-theme-primary); }
     &__vault { margin: 0; padding: 10px 12px; border: 1px solid var(--b3-theme-primary); border-radius: var(--b3-border-radius); font-size: 13px; }
-    &__toggle { display: flex; align-items: center; font-weight: 600; cursor: pointer; font-size: 13px; }
+    &__toggle { display: flex; align-items: center; font-weight: 600; cursor: default; font-size: 13px; }
     &__copy { display: flex; flex-direction: column; gap: 5px; }
     &__copy-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
     &__copy-actions { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-    &__copy pre { margin: 0; padding: 8px 10px; border-radius: var(--b3-border-radius); background: var(--b3-theme-surface); font-size: 12px; white-space: pre-wrap; user-select: text; max-height: 150px; overflow: auto; }
-    &__copy pre code { background: transparent; padding: 0; }
+    &__copy textarea { font-family: var(--b3-font-family-code); font-size: 12px; line-height: 1.5; white-space: pre; min-height: 150px; max-height: 300px; resize: vertical; }
     &__footer { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--b3-border-color); }
     &__footer-actions { display: flex; gap: 8px; }
 }

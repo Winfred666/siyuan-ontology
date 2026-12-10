@@ -28,53 +28,26 @@ export function setupPolicyPatch(capabilities: AICapabilityManifest[], ai: Polic
     } };
 }
 
+function localBootstrap(endpoint: string) {
+    const port = Number(new URL(endpoint).port) || (endpoint.startsWith("https:") ? 443 : 80);
+    return `    pid = subprocess.check_output(["lsof", "-t", "-iTCP:${port}", "-sTCP:LISTEN"], text=True).split()[0]
+    command = subprocess.check_output(["ps", "-p", pid, "-o", "command="], text=True)
+    if "SiYuan-Kernel" not in command:
+        raise ValueError("The local port does not belong to SiYuan.")
+    workspace = Path(command.split("--workspace", 1)[1].lstrip("= ").split(" --", 1)[0].strip().strip('"'))
+    sys.path.insert(0, str(workspace / "data/plugins/ontology/runtime"))`;
+}
+
 export function cliHandoff(endpoint: string, patch: ReturnType<typeof setupPolicyPatch>) {
-    const url = new URL(endpoint);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-        throw new Error("Enter an HTTP(S) kernel URL without credentials, query or fragment.");
-    }
-    const safe = url.href.replace(/\/$/, "").replace(/["\\$`]/g, "\\$&");
-    return '# CLI/stdio MCP: use the existing connection configuration.\n' +
-        `export SIYUAN_URL="${safe}" SIYUAN_TOKEN
-export PATH="$HOME/.local/bin:$PATH"
-# Install the packaged CLI, update setup, then start stdio MCP. Requires Python 3 and uv.
-(
-  : "\${SIYUAN_TOKEN:?Configured SIYUAN_TOKEN is unavailable}" &&
-  python3 - <<'PYTHON' &&
-import json, os, re, shlex, shutil, subprocess, sys, urllib.request
+    return `export PATH="$HOME/.local/bin:$PATH"
+python3 - <<'PYTHON'
+import json, re, subprocess, sys
 from pathlib import Path
-
-def request(path, body):
-    req = urllib.request.Request(os.environ["SIYUAN_URL"] + path,
-        data=json.dumps(body).encode(), headers={"Content-Type": "application/json",
-            "Authorization": "Token " + os.environ["SIYUAN_TOKEN"]})
-    with urllib.request.urlopen(req, timeout=60) as response:
-        return response.read()
-
-def post(path, body):
-    reply = json.loads(request(path, body))
-    if reply.get("code") != 0:
-        raise ValueError("Native request failed")
-    return reply.get("data")
-
 try:
-    if not shutil.which("uv"):
-        sys.exit("Install uv first: https://docs.astral.sh/uv/getting-started/installation/")
-    source = "/data/plugins/ontology/runtime"
-    entries = post("/api/file/readDir", {"path": source + "/cli"})
-    files = ["pyproject.toml", "uv.lock", ".python-version"] + ["cli/" + item["name"]
-        for item in entries if not item["isDir"] and item["name"].endswith(".py") and not item["name"].startswith("test_")]
-    runtime = Path.home() / ".local/share/siyuan-cli/runtime"
-    shutil.rmtree(runtime / "cli", ignore_errors=True)
-    (runtime / "cli").mkdir(parents=True, exist_ok=True)
-    for name in files:
-        (runtime / name).write_bytes(request("/api/file/getFile", {"path": source + "/" + name}))
-    program = Path.home() / ".local/bin/siyuan-cli"
-    program.parent.mkdir(parents=True, exist_ok=True)
-    program.write_text("#!/bin/sh\\nexec uv run --project " + shlex.quote(str(runtime)) +
-        " --directory " + shlex.quote(str(runtime)) + ' --frozen --no-dev python -B -m cli "$@"\\n')
-    program.chmod(0o755)
-    subprocess.run([str(program), "--help"], stdout=subprocess.DEVNULL, check=True)
+${localBootstrap(endpoint)}
+    from local import connection, install, request as post
+    connection(workspace)
+    _, _, program = install(workspace)
     instructions = post("/api/ai/agent/getInstructions", {})
     content = instructions["content"]
     marker = ${JSON.stringify(instructionMarker)}
@@ -85,12 +58,23 @@ try:
     if updated != content:
         post("/api/ai/agent/setInstructions", {"content": updated, "revision": instructions["revision"]})
     post("/api/setting/patch", json.loads(${JSON.stringify(JSON.stringify(patch))}))
-except (OSError, ValueError, subprocess.SubprocessError):
-    sys.exit("Could not install or configure siyuan-cli; MCP not started.")
-PYTHON
-  "$HOME/.local/bin/siyuan-cli" mcp
-)`;
+    print("CLI ready. For stdio MCP, run: " + str(program) + " mcp")
+except Exception:
+    sys.exit("Could not install or configure siyuan-cli. Open this workspace locally and check Python 3 and uv.")
+PYTHON`;
 }
 
-export const execHandoff = `# Optional /exec at http://127.0.0.1:8000/exec for FileExplorer/Git. Never auto-start from the plugin.
-OKF_RUNTIME_ROUTES='{"mac":"local","aliyun":"ssh:aliyun","pop-os":"ssh:pop-os"}' pnpm run runtime:serve`;
+export function execHandoff(endpoint: string) {
+    return `python3 - <<'PYTHON'
+import subprocess, sys
+from pathlib import Path
+try:
+${localBootstrap(endpoint)}
+    from local import serve
+    serve(workspace)
+except KeyboardInterrupt:
+    pass
+except Exception:
+    sys.exit("Could not start execution. Run on the SiYuan machine with Python 3 and uv installed.")
+PYTHON`;
+}

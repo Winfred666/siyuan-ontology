@@ -7,7 +7,7 @@ const prompts = ts.transpileModule(await readFile(new URL("./setup-prompts.ts", 
 const promptURL = `data:text/javascript;base64,${Buffer.from(prompts).toString("base64")}`;
 const source = (await readFile(new URL("./setup-policy.ts", import.meta.url), "utf8")).replace('"./setup-prompts"', JSON.stringify(promptURL));
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext } });
-const { setupPolicyPatch, cliHandoff, execHandoff, agentCapabilityNames, mcpCapabilityNames } =
+const { setupPolicyPatch, agentCapabilityNames, mcpCapabilityNames } =
     await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 const capabilities = [...new Set([...agentCapabilityNames, ...mcpCapabilityNames])].map(name =>
     ({ id: `native/backend/${name}`, source: "native", runtime: "kernel", name }));
@@ -37,13 +37,21 @@ test("native policies resolve manifest IDs, deny previous exceptions and patch n
     assert.throws(() => setupPolicyPatch([], ai), /No policies changed/);
 });
 
-test("handoff blocks match the shipped launcher and never interpolate a token", () => {
-    const patch = setupPolicyPatch(capabilities, { agent: {}, mcp: {} });
-    assert.ok(cliHandoff("http://127.0.0.1:62924/", patch).includes('export SIYUAN_URL="http://127.0.0.1:62924" SIYUAN_TOKEN'));
-    assert.equal(execHandoff, `# Optional /exec at http://127.0.0.1:8000/exec for FileExplorer/Git. Never auto-start from the plugin.
-OKF_RUNTIME_ROUTES='{"mac":"local","aliyun":"ssh:aliyun","pop-os":"ssh:pop-os"}' pnpm run runtime:serve`);
-    assert.match(cliHandoff("https://example.test/$(touch)/`echo`", patch), /\\\$\(touch\)/);
-    for (const endpoint of ["file:///secret", "https://user:token@example.test", "https://example.test?token=secret", "https://example.test#secret"]) {
-        assert.throws(() => cliHandoff(endpoint, patch));
-    }
+const apiSource = ts.transpileModule((await readFile(new URL('./setup-api.ts', import.meta.url), 'utf8'))
+    .replace('"./setup-policy"', JSON.stringify(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)),
+{ compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext } }).outputText;
+const { readSetupInstallation } = await import(`data:text/javascript;base64,${Buffer.from(apiSource).toString('base64')}`);
+
+test('installation checkboxes derive only from installer verification, not saved Setup choices', async t => {
+    const signal = new AbortController().signal;
+    t.mock.method(globalThis, 'fetch', async (path, options) => {
+        assert.equal(path, '/api/file/getFile');
+        assert.equal(JSON.parse(options.body).path, '/data/storage/petal/ontology/installation.json');
+        return Response.json({ code: 404 });
+    });
+    assert.deepEqual(await readSetupInstallation(signal), { cli: false, exec: false });
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ cli: true, exec: true }));
+    assert.deepEqual(await readSetupInstallation(signal), { cli: true, exec: true });
+    t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 503 }));
+    await assert.rejects(readSetupInstallation(signal), /installation status/);
 });

@@ -40,9 +40,11 @@ test('prefab settings lists discovered names and accepted runtime source endpoin
 import { resolve, dirname, extname } from 'node:path';
 import * as bridgeReact from 'react';
 import * as bridgeCharts from 'recharts';
-import * as bridgeJSX from 'react/jsx-runtime';
-import * as bridgeReactDOM from 'react-dom';
-import * as bridgeReactDOMClient from 'react-dom/client';
+import { ArrowLeft } from 'lucide-react';
+import CodeMirror from '@uiw/react-codemirror';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { defineComponent } from '@openuidev/react-lang';
+import { z } from 'zod/v4';
 
 function frontendModule(file) {
   const source = ts.transpileModule(readFileSync(file, 'utf8'), {
@@ -61,7 +63,7 @@ function frontendModule(file) {
   });
   return moduleURL(source);
 }
-const { installNativeHostImports, createPrefabLoader } = await import(frontendModule('src/frontend/siyuan/prefab-module.ts'));
+const { createPrefabLoader } = await import(frontendModule('src/frontend/siyuan/prefab-module.ts'));
 
 function documentFixture(t) {
   const original = globalThis.document;
@@ -75,55 +77,42 @@ function documentFixture(t) {
   return nodes;
 }
 
-test('native import map preserves actual React/ReactDOM/JSX export identity and installs once', async t => {
-  const nodes = documentFixture(t);
-  const original = globalThis.__ontologyFrontendHost;
-  t.after(() => { if (original === undefined) delete globalThis.__ontologyFrontendHost; else globalThis.__ontologyFrontendHost = original; });
-  installNativeHostImports(); installNativeHostImports();
-  assert.equal(nodes.length, 1);
-  assert.equal(nodes[0].type, 'importmap');
-  const { imports } = JSON.parse(nodes[0].textContent);
-  for (const [name, source] of Object.entries({ react: bridgeReact, 'react/jsx-runtime': bridgeJSX,
-    'react-dom': bridgeReactDOM, 'react-dom/client': bridgeReactDOMClient })) {
-    const actual = await import(imports[name]);
-    assert.equal(actual.default, source.default ?? source);
-    for (const key of Object.keys(source).filter(key => key !== 'default' && key !== '__esModule')) {
-      assert.equal(actual[key], source[key], `${name}.${key}`);
-    }
-  }
-});
-
 test('CJS loader shares helpers, resolves TS/TSX extensions and cycles, preserves actions and keyed CSS across reload', async t => {
   const nodes = documentFixture(t);
   const compile = source => ts.transpileModule(source, { fileName: 'module.tsx', compilerOptions: {
-    target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.NodeNext, jsx: ts.JsxEmit.ReactJSX,
+    target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.NodeNext, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
   } }).outputText;
   const compiled = {
-    'Card.cjs': compile(`import React from 'react'; import { value, shared } from './helper'; import './card.css';
+    'Card.cjs': compile(`import React from 'react'; import { ArrowLeft } from 'lucide-react'; import CodeMirror from '@uiw/react-codemirror'; import { value, shared } from './helper'; import './card.css';
       export const css = '.extra{color:red}'; export const compact = true;
-      export const onAction = async () => String(value); export const remote = () => import('https://esm.sh/zod');
-      export default { name: 'ActualName', shared, react: React, component: () => <div>{value}</div> };`),
+      export const onAction = async () => String(value);
+      export default { name: 'ActualName', shared, react: React, icon: ArrowLeft, editor: CodeMirror, component: () => <div>{value}</div> };`),
     'helper.cjs': compile(`export const value = 7; export const shared = {}; export { cycle } from './cycle.ts';`),
     'cycle.cjs': compile(`import { shared } from './helper.tsx'; export const cycle = () => shared;`),
     'card.css': '.card{display:flex}',
     'Other.cjs': 'module.exports = require("./helper");',
     'nothing.cjs': 'module.exports = null;',
+    'explorer-tree.cjs': 'module.exports = require("react-arborist");',
   };
   const load = createPrefabLoader(compiled);
   const module = load('Card.cjs');
   assert.equal(module.default.name, 'ActualName');
   assert.equal(module.default.react.createElement, bridgeReact.createElement);
+  assert.equal(module.default.icon, ArrowLeft);
+  assert.ok(module.default.editor === CodeMirror, "Bundled editor default export identity");
   assert.equal(await module.onAction(), '7');
   assert.equal(module.default.shared, load('Other.cjs').shared);
   assert.equal(load('helper.cjs').cycle(), load('Other.cjs').shared);
   assert.equal(load('Card.cjs'), module);
   assert.equal(load('nothing.cjs'), null);
+  assert.deepEqual(Object.keys(load('explorer-tree.cjs')), ['Tree']);
   assert.deepEqual(nodes.map(node => node.id), ['ontology-prefab:card.css', 'ontology-prefab:Card.cjs']);
   createPrefabLoader({ ...compiled, 'card.css': '.card{display:grid}' })('Card.cjs');
   assert.equal(nodes.length, 2);
   assert.equal(nodes[0].textContent, '.card{display:grid}');
   assert.throws(() => load('missing.cjs'), /module not found/);
   assert.throws(() => createPrefabLoader({ 'Bad.cjs': 'require("unprovided-vendor")' })('Bad.cjs'), /Unsupported prefab dependency/);
+  assert.throws(() => createPrefabLoader({ 'Bad.cjs': 'require("react-arborist")' })('Bad.cjs'), /Unsupported prefab dependency/);
 });
 
 
@@ -137,4 +126,36 @@ test('Recharts is bundled with native React and retains vendor identity across f
   assert.equal(first.react.createElement, bridgeReact.createElement);
   assert.equal(reenabled.react, first.react);
   assert.throws(() => createPrefabLoader({ 'Bad.cjs': 'require("recharts/umd")' })('Bad.cjs'), /Unsupported prefab dependency/);
+});
+
+test('OpenUI icons render compact standalone and stacked components, with native fallback for noncompact sources', async () => {
+  const { createElement, useContext } = bridgeReact;
+  const { DocumentIconRenderer } = await import(frontendModule('src/frontend_core/fcomponent/document-icon.tsx'));
+  const { OpenUIEnvironment } = await import(frontendModule('src/frontend_core/fcomponent/openui-environment.ts'));
+  const { createPrefabLibraries, getPrefabLibraries, setPrefabLibraries } = await import(frontendModule('src/frontend_core/fcomponent/prefab-library.tsx'));
+  const { openuiIconView } = await import(frontendModule('src/frontend_core/fcomponent/openui-library.tsx'));
+  const { default: Text } = await import(frontendModule('src/frontend_prefabs/Text.tsx'));
+  const Notice = defineComponent({ name: 'Notice', description: '', props: z.object({ text: z.string() }), component: ({ props }) => {
+    const Icon = useContext(DocumentIconRenderer), environment = useContext(OpenUIEnvironment);
+    return createElement('span', null, createElement(Icon, { icon: environment.icon, size: 12 }), props.text);
+  } });
+  const original = getPrefabLibraries();
+  try {
+    setPrefabLibraries(createPrefabLibraries({ components: [Text, Notice] }, [Notice]));
+    const render = source => renderToStaticMarkup(createElement(DocumentIconRenderer, {
+      value: ({ icon, size }) => createElement('svg', { 'data-native-icon': icon, width: size }),
+    }, openuiIconView({ id: 'node', label: 'Note', icon: 'computer', prefab: { type: 'openui', blockId: 'block', source } }, {})));
+    for (const source of ['root = Notice("Compact")', 'root = Stack([Text("Ignored"), Notice("Compact")])']) {
+      const markup = render(source);
+      assert.match(markup, /data-native-icon="computer" width="12"/);
+      assert.match(markup, />Compact</);
+      assert.doesNotMatch(markup, /Ignored/);
+    }
+    assert.equal(openuiIconView({ id: 'plain', label: 'Plain', icon: 'computer' }, {}), undefined);
+    for (const source of ['root = Text("Not compact")', 'root = Stack([Text("Not compact")])']) {
+      const markup = render(source);
+      assert.match(markup, /data-native-icon="computer" width="40"/);
+      assert.doesNotMatch(markup, /Not compact|<div(?![^>]*\bhidden\b)[^>]*class="okf-compact-content"/);
+    }
+  } finally { setPrefabLibraries(original); }
 });

@@ -26,7 +26,17 @@ export async function readSetupPolicies(signal: AbortSignal) {
     return setupPolicyPatch(capabilities, config.conf.ai);
 }
 
-export function setupHostEndpoint() {
-    const origin = globalThis.location?.origin ?? "";
-    return /^https?:\/\//.test(origin) ? origin : "https://your-kernel.example";
+export type SetupInstallation = { cli: boolean; exec: boolean };
+
+export async function readSetupInstallation(signal: AbortSignal): Promise<SetupInstallation> {
+    const response = await fetch("/api/file/getFile", { method: "POST", credentials: "same-origin", signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: "/data/storage/petal/ontology/installation.json" }),
+    });
+    if (response.status === 404) return { cli: false, exec: false };
+    if (!response.ok) throw new Error("Could not check installation status.");
+    const value = await response.json() as SetupInstallation & { code?: number };
+    if (value.code === 404) return { cli: false, exec: false };
+    if (value.code !== undefined) throw new Error("Could not check installation status.");
+    return { cli: value.cli === true, exec: value.exec === true };
 }

@@ -1,5 +1,4 @@
 /* openui://Git?checkouts=%5B%7B%22runtime%22%3A%22mac%22%2C%22cwd%22%3A%22%2Ftmp%22%7D%5D */
-import { Suspense } from "react";
 import "./runtime-prefabs.css";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
@@ -15,7 +14,7 @@ export default defineComponent({ name: "Git", description: "Source control works
     const selected = useStateField("selectedFile", props.selectedFile);
     const lines = useStateField("lines", props.lines);
     return <div className="okf-runtime-prefab">
-        <Suspense fallback={<div role="status" aria-busy="true">Loading source control...</div>}><GitView {...props} selectedFile={selected.value} lines={lines.value}
-            onSelectedFileChange={selected.setValue} onLinesChange={lines.setValue} /></Suspense>
+        <GitView {...props} selectedFile={selected.value} lines={lines.value}
+            onSelectedFileChange={selected.setValue} onLinesChange={lines.setValue} />
     </div>;
 } });

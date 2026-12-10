@@ -8,6 +8,20 @@ import * as recharts from "recharts";
 import * as runtimeHost from "../../frontend_core/fcomponent/runtime-host";
 import * as environment from "../../frontend_core/fcomponent/openui-environment";
 import * as documentIcon from "../../frontend_core/fcomponent/document-icon";
+import * as lucide from "lucide-react";
+import * as contextMenu from "@base-ui/react/context-menu";
+import * as tooltip from "@base-ui/react/tooltip";
+import { Tree } from "react-arborist";
+import * as codeMirror from "@uiw/react-codemirror";
+import * as language from "@codemirror/language";
+import * as highlight from "@lezer/highlight";
+import * as merge from "@codemirror/merge";
+import * as css from "@codemirror/lang-css";
+import * as javascript from "@codemirror/lang-javascript";
+import * as json from "@codemirror/lang-json";
+import * as markdown from "@codemirror/lang-markdown";
+import * as python from "@codemirror/lang-python";
+import * as yaml from "@codemirror/lang-yaml";
 
 export interface PrefabModule {
     default: openui.DefinedComponent | openui.DefinedAction;
@@ -17,6 +31,11 @@ export interface PrefabModule {
 }
 
 const dependencies: Record<string, unknown> = {
+    "lucide-react": lucide, "@base-ui/react/context-menu": contextMenu, "@base-ui/react/tooltip": tooltip,
+    "@uiw/react-codemirror": { ...codeMirror, __esModule: true }, "@codemirror/language": language,
+    "@lezer/highlight": highlight, "@codemirror/merge": merge,
+    "@codemirror/lang-css": css, "@codemirror/lang-javascript": javascript, "@codemirror/lang-json": json,
+    "@codemirror/lang-markdown": markdown, "@codemirror/lang-python": python, "@codemirror/lang-yaml": yaml,
     react: React, "react/jsx-runtime": jsxRuntime, "react-dom": ReactDOM, "react-dom/client": ReactDOMClient, "@openuidev/react-lang": openui, zod, "zod/v4": zod, recharts,
     "../frontend_core/fcomponent/runtime-host": runtimeHost,
     "../frontend_core/fcomponent/openui-environment": environment,
@@ -25,28 +44,6 @@ const dependencies: Record<string, unknown> = {
 
 for (const [name, module] of Object.entries({ "runtime-host": runtimeHost, "openui-environment": environment, "document-icon": documentIcon })) {
     for (const prefix of ["./", "@/frontend_core/fcomponent/", "src/frontend_core/fcomponent/"]) dependencies[prefix + name] = module;
-}
-
-let importMapInstalled = false;
-
-export function installNativeHostImports() {
-    if (importMapInstalled) return;
-    const host = globalThis as typeof globalThis & { __ontologyFrontendHost?: Record<string, unknown> };
-    host.__ontologyFrontendHost = dependencies;
-    const imports = Object.fromEntries(["react", "react/jsx-runtime", "react-dom", "react-dom/client"].map(name => {
-        const module = dependencies[name] as Record<string, unknown>;
-        const names = Object.keys(module).filter(key => key !== "default" && key !== "__esModule");
-        const code = `const host = globalThis.__ontologyFrontendHost[${JSON.stringify(name)}];
-export default host.default ?? host;
-`
-            + names.map((key, index) => `const value${index} = host[${JSON.stringify(key)}]; export { value${index} as ${JSON.stringify(key)} };`).join("\n");
-        return [name, `data:text/javascript;charset=utf-8,${encodeURIComponent(code)}`];
-    }));
-    const script = document.createElement("script");
-    script.type = "importmap";
-    script.textContent = JSON.stringify({ imports });
-    document.head.append(script);
-    importMapInstalled = true;
 }
 
 export function createPrefabLoader(compiled: Record<string, string>) {
@@ -64,6 +61,7 @@ export function createPrefabLoader(compiled: Record<string, string>) {
             if (file.endsWith(".css")) upsertStyle(file, compiled[file]);
             else {
                 new Function("require", "module", "exports", compiled[file])((id: string) => {
+                    if (file === "explorer-tree.cjs" && id === "react-arborist") return { Tree };
                     if (!id.startsWith("./") && !Object.prototype.hasOwnProperty.call(dependencies, id)) throw new Error(`Unsupported prefab dependency: ${id}`);
                     return load(id);
                 }, module, module.exports);

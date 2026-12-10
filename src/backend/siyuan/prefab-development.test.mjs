@@ -18,7 +18,6 @@ import { OpenUIEnvironment } from './openui-environment';
 export const value: number = 7;
 export const compact = true;
 export const css = '.custom{display:flex}';
-export const loadRemote = () => import('https://esm.sh/@codemirror/view');
 export async function runValue(input: number): Promise<number> { return input + value; }
 export default { name: 'Card', component: () => <div>{value}</div>, context: OpenUIEnvironment, react: React };` };
 const edited = value => defaults['Card.tsx'].replace('= 7;', `= ${value};`);
@@ -50,7 +49,7 @@ function fixture() {
 const json = response => response.body.data.data;
 const raw = response => response.body.raw.data;
 
-test('single-file TSX preserves host imports, exports, CSS and native CDN import() without bundling', async () => {
+test('single-file TSX preserves host imports, exports and CSS without bundling', async () => {
     const { service, call, writes } = fixture();
     await service.load();
     assert.equal(writes(), 1);
@@ -58,8 +57,6 @@ test('single-file TSX preserves host imports, exports, CSS and native CDN import
     assert.equal(raw(await call('/prefabs/source/Card.tsx')), defaults['Card.tsx']);
     const response = await call('/prefabs/compiled/Card.cjs');
     assert.equal(response.headers['Cache-Control'][0], 'no-store');
-    assert.match(raw(response), /import\(['"]https:\/\/esm\.sh\/@codemirror\/view['"]\)/);
-    assert.doesNotMatch(raw(response), /require\(['"]https:/);
     const module = evaluate(raw(response));
     assert.equal(module.default.react.createElement, React.createElement);
     assert.equal(module.default.name, 'Card');
@@ -164,7 +161,7 @@ test('invalid routes, compiled writes, empty input and colliding entries do not 
 test('all helpers and CSS compile 1-to-1 and publish in one consistent map snapshot', async () => {
     const { service, call, writes } = fixture();
     await service.load();
-    const source = `${example}import './card.css'; export { value } from './helper'; export const remote = () => import('https://esm.sh/zod'); export default { name: 'Card' };`;
+    const source = `${example}import './card.css'; export { value } from './helper'; export default { name: 'Card' };`;
     for (const [name, value] of Object.entries({ 'helper.ts': 'export const value: number = 42;', 'card.css': '.card{color:red}', 'Card.tsx': source })) {
         assert.equal((await call(`/prefabs/source/${name}`, 'PUT', value)).statusCode, 200);
         assert.equal(raw(await call(`/prefabs/source/${name}`)), value);
@@ -175,7 +172,6 @@ test('all helpers and CSS compile 1-to-1 and publish in one consistent map snaps
     ]);
     assert.match(snapshot.compiled['Card.cjs'], /require\(["']\.\/helper["']\)/);
     assert.match(snapshot.compiled['Card.cjs'], /require\(["']\.\/card\.css["']\)/);
-    assert.match(snapshot.compiled['Card.cjs'], /import\(["']https:\/\/esm.sh\/zod["']\)/);
     assert.equal(snapshot.compiled['card.css'], '.card{color:red}');
     assert.equal(raw(await call('/prefabs/compiled/helper.cjs')), snapshot.compiled['helper.cjs']);
     assert.equal(raw(await call('/prefabs/compiled/card.css')), snapshot.compiled['card.css']);

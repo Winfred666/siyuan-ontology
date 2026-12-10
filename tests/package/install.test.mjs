@@ -18,7 +18,7 @@ test('installed package serves /exec and streaming with shared dependencies and 
     const manifest = JSON.parse(readFileSync(join(install, 'plugin.json'), 'utf8'));
     assert.equal(manifest.name, 'ontology');
     for (const file of ['index.js', 'index.css', 'kernel.js', 'README.md', 'README.zh-CN.md',
-      'runtime/exec_provider/command_runtime.py', 'runtime/pyproject.toml', 'runtime/uv.lock', 'runtime/.python-version',
+      'runtime/local.py', 'runtime/cli/__main__.py', 'runtime/cli/mcp.py', 'runtime/exec_provider/command_runtime.py', 'runtime/pyproject.toml', 'runtime/uv.lock', 'runtime/.python-version',
       'skills/siyuan-ontology/SKILL.md',
       ...Object.values(manifest.readme), manifest.icon, manifest.preview]) {
       assert.ok(existsSync(join(install, file)), `Missing ${file}`);

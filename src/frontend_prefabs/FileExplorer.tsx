@@ -1,5 +1,4 @@
 /* openui://FileExplorer?runtime=mac&cwd=%2Ftmp&path=.&selectedFile=example.txt&lines=%5B1%2C2%5D */
-import { Suspense } from "react";
 import "./runtime-prefabs.css";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
@@ -15,7 +14,7 @@ export default defineComponent({ name: "FileExplorer", description: "Runtime fil
     const selected = useStateField("selectedFile", props.selectedFile);
     const lines = useStateField("lines", props.lines);
     return <div className="okf-runtime-prefab">
-        <Suspense fallback={<div role="status" aria-busy="true">Loading files...</div>}><FileExplorerView {...props} selectedFile={selected.value} lines={lines.value}
-            onSelectedFileChange={selected.setValue} onLinesChange={lines.setValue} /></Suspense>
+        <FileExplorerView {...props} selectedFile={selected.value} lines={lines.value}
+            onSelectedFileChange={selected.setValue} onLinesChange={lines.setValue} />
     </div>;
 } });
