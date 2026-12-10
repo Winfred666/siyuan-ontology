@@ -1,10 +1,10 @@
-import { Dialog, showMessage, type Plugin } from "siyuan";
+import { Dialog, showMessage, openTab, type Plugin } from "siyuan";
 import { createRoot } from "react-dom/client";
 import { SetupView, type SetupState } from "./setup-view";
 
 const KEY = "setup";
 
-export function createSetup(plugin: Pick<Plugin, "loadData" | "saveData" | "setting">) {
+export function createSetup(plugin: Pick<Plugin, "loadData" | "saveData" | "setting" | "app">) {
     let state: SetupState = { complete: false };
     let disposed = false;
     let dialog: Dialog | undefined;
@@ -35,7 +35,8 @@ export function createSetup(plugin: Pick<Plugin, "loadData" | "saveData" | "sett
             },
         });
         dialog.element.querySelector("[data-ontology-setup]")?.append(container);
-        root.render(<SetupView signal={controller.signal} save={save} close={() => dialog?.destroy()} />);
+        root.render(<SetupView signal={controller.signal} save={save} close={() => dialog?.destroy()}
+            openStarter={id => { void openTab({ app: plugin.app, doc: { id } }); dialog?.destroy(); }} />);
     };
     plugin.setting.addItem({
         title: "Setup", description: "Set up your vault, CLI, agents and optional /exec engine.", direction: "row",
@@ -43,7 +44,10 @@ export function createSetup(plugin: Pick<Plugin, "loadData" | "saveData" | "sett
             const button = document.createElement("button");
             button.className = "b3-button b3-button--outline";
             button.textContent = "Open Setup";
-            button.addEventListener("click", () => void open());
+            button.addEventListener("click", () => {
+                if ("close" in plugin.setting && typeof plugin.setting.close === "function") plugin.setting.close();
+                void open();
+            });
             return button;
         },
     });

@@ -14,8 +14,8 @@ export async function setupRequest<T>(path: string, data: object, signal: AbortS
 
 export async function checkSetupVault(signal: AbortSignal) {
     const result = await setupRequest<{ notebooks: { id: string }[] }>("/api/notebook/lsNotebooks", {}, signal);
-    if (result.notebooks.length) return "Existing notebooks found — we recommend using a dedicated vault for Ontology. Setup never modifies your notes.";
-    return "Empty vault ready — recommended for Ontology. Setup never modifies your notes.";
+    if (result.notebooks.length) return "Existing notebooks found — we recommend using a dedicated vault for Ontology. Notes change only after confirming a starter import.";
+    return "Empty vault ready — recommended for Ontology. Notes change only after confirming a starter import.";
 }
 
 export async function readSetupPolicies(signal: AbortSignal) {

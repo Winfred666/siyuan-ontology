@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { StarterPackage } from "./starter-package-view";
 import { readSetupPolicies, checkSetupVault, readSetupInstallation, type SetupInstallation } from "./setup-api";
 import { cliHandoff, execHandoff } from "./setup-policy";
 import { agentHandoff } from "./setup-prompts";
@@ -19,10 +20,11 @@ type Props = {
     signal: AbortSignal;
     save: (state: SetupState) => Promise<void>;
     close: () => void;
+    openStarter: (id: string) => void;
 };
 
 
-export function SetupView({ signal, save, close }: Props) {
+export function SetupView({ signal, save, close, openStarter }: Props) {
     const [step, setStep] = useState<StepId>("vault");
     const [installation, setInstallation] = useState<SetupInstallation | null>(null);
     const [executionConsent, setExecutionConsent] = useState(false);
@@ -37,7 +39,7 @@ export function SetupView({ signal, save, close }: Props) {
     useEffect(() => {
         void checkSetupVault(signal).then(
             value => { if (!signal.aborted) setVault(value); },
-            () => { if (!signal.aborted) setVault("Could not check notebooks — please use a dedicated vault. Setup never modifies your notes."); },
+            () => { if (!signal.aborted) setVault("Could not check notebooks — please use a dedicated vault. Notes change only after confirming a starter import."); },
         );
         void readSetupPolicies(signal).then(
             patch => { if (!signal.aborted) { setCliCommand(cliHandoff(location.origin, patch)); setExecCommand(execHandoff(location.origin)); } },
@@ -94,7 +96,7 @@ export function SetupView({ signal, save, close }: Props) {
         <div className="ontology-setup__body">
             {step === "vault" && <>
                 <p role="status" className="ontology-setup__vault">{vault}</p>
-                <p className="ontology-setup__muted">Starter folder template is planned for <a href="https://github.com/Winfred666/siyuan-ontology/issues/6" target="_blank" rel="noopener noreferrer">issue #6</a>.</p>
+                <StarterPackage signal={signal} open={openStarter} />
             </>}
 
             {step === "cli" && <>
