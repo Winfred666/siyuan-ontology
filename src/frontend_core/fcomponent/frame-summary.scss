@@ -12,7 +12,6 @@
         border-radius: inherit;
         background: var(--canvas-surface);
         color: var(--canvas-on-surface);
-        pointer-events: none;
 
         > div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
         strong, span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
