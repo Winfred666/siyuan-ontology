@@ -62,8 +62,7 @@ export function registerPendingDock(plugin: Plugin) {
                 if (!items.length) { message("No pending decisions"); return; }
                 for (const item of items) {
                     const row = doc.createElement("li");
-                    row.className = "b3-list-item b3-list-item--two";
-                    row.style.height = "auto";
+                    row.className = "b3-list-item b3-list-item--two ontology-pending-item";
                     const header = doc.createElement("button");
                     header.type = "button";
                     header.className = "b3-list-item__first b3-button b3-button--text";

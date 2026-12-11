@@ -90,7 +90,7 @@ test("native events coalesce one refresh, preserve navigation, and drive 100 to 
     await refresh.onclick();
     const pending = list.children[0], [header, title] = pending.children;
     const [tag, space, timestamp] = header.children;
-    assert.equal(pending.className, "b3-list-item b3-list-item--two");
+    assert.equal(pending.className, "b3-list-item b3-list-item--two ontology-pending-item");
     assert.equal(header.className, "b3-list-item__first b3-button b3-button--text");
     assert.equal(header.style.width, "100%");
     assert.equal(header.style.justifyContent, "flex-start");

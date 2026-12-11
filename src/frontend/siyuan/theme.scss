@@ -1,3 +1,13 @@
+.b3-list-item.ontology-pending-item {
+    height: auto;
+    margin: 0 8px;
+    padding: 8px 12px;
+    border-radius: 0;
+
+    + .ontology-pending-item { border-top: 1px solid var(--b3-border-color); }
+    > .b3-list-item__text { margin-top: 4px; }
+}
+
 .okf-root {
     --canvas-foreground: var(--b3-theme-on-background);
     --canvas-background: var(--b3-theme-background);
