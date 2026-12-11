@@ -1,9 +1,9 @@
-"""ASGI command SSE with bounded pipe IO and disconnect-owned process groups."""
+"""ASGI command SSE with portable bounded pipe readers and owned process cleanup."""
 import codecs
 import json
-import os
-import selectors
+import queue
 import subprocess
+import threading
 import time
 
 import anyio
@@ -17,10 +17,10 @@ HEARTBEAT = 5
 class CommandResponse(StreamingResponse):
     def __init__(self, data):
         cwd, argv, _ = commands.resolve(data)
-        self.process = subprocess.Popen(
-            argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            start_new_session=True,
-            env={key: value for key, value in os.environ.items() if key not in {'OKF_TOKEN', 'OKF_DB_PATH'}})
+        self.process = commands.spawn(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.closed = threading.Event()
+        self.events = queue.Queue(maxsize=8)
+        self.workers = []
         self.frames = self.generate(data)
         headers = {'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'}
         super().__init__(self.frames, headers=headers)
@@ -29,64 +29,83 @@ class CommandResponse(StreamingResponse):
         try:
             await super().__call__(scope, receive, send)
         finally:
-            # Cleanup must outlive ASGI disconnect cancellation, even before the first frame.
             with anyio.CancelScope(shield=True):
                 await anyio.to_thread.run_sync(self.close)
 
     def close(self):
-        self.frames.close()
+        self.closed.set()
         commands.stop(self.process)
+        self.frames.close()
+        for worker in self.workers:
+            worker.join()
         for pipe in (self.process.stdin, self.process.stdout, self.process.stderr):
             pipe.close()
+
+    def publish(self, name, value):
+        while not self.closed.is_set():
+            try:
+                self.events.put((name, value), timeout=.1)
+                return True
+            except queue.Full:
+                pass
+        return False
+
+    def read(self, name):
+        pipe = getattr(self.process, name)
+        try:
+            while not self.closed.is_set():
+                chunk = pipe.read1(65536)
+                if not self.publish(name, chunk) or not chunk:
+                    break
+        except OSError as error:
+            self.publish(name, error)
+
+    def write(self, data):
+        try:
+            with self.process.stdin as pipe:
+                pipe.write(data.get('stdin', '').encode())
+                pipe.flush()
+        except BrokenPipeError:
+            pass
+        except OSError as error:
+            self.publish('stdin', error)
 
     def encode(self, event):
         yield ('data: ' + json.dumps(event) + '\n\n').encode()
 
     def generate(self, data):
-        process = self.process
         yield b': ready\n\n'
+        self.workers = [threading.Thread(target=fn, args=(arg,), daemon=True)
+                        for fn, arg in [(self.read, 'stdout'), (self.read, 'stderr'), (self.write, data)]]
+        for worker in self.workers:
+            worker.start()
         last = time.monotonic()
-        pending = memoryview(data.get('stdin', '').encode())
         decoders = {name: codecs.getincrementaldecoder('utf-8')('replace') for name in ('stdout', 'stderr')}
         sizes = {'stdout': 0, 'stderr': 0}
+        active = set(sizes)
         try:
-            with selectors.DefaultSelector() as selector:
-                for name in ('stdin', 'stdout', 'stderr'):
-                    pipe = getattr(process, name)
-                    os.set_blocking(pipe.fileno(), False)
-                    if name == 'stdin' and not pending:
-                        pipe.close()
-                    else:
-                        selector.register(pipe, selectors.EVENT_WRITE if name == 'stdin' else selectors.EVENT_READ, name)
-                while selector.get_map() or process.poll() is None:
-                    now = time.monotonic()
-                    if now - last >= HEARTBEAT:
-                        yield b': heartbeat\n\n'
-                        last = now
-                    for key, _ in selector.select(0.1):
-                        pipe, name = key.fileobj, key.data
-                        if name == 'stdin':
-                            try:
-                                pending = pending[os.write(pipe.fileno(), pending[:65536]):]
-                            except BrokenPipeError:
-                                pending = pending[:0]
-                            if not pending:
-                                selector.unregister(pipe)
-                                pipe.close()
-                            continue
-                        chunk = os.read(pipe.fileno(), 65536)
-                        sizes[name] += len(chunk)
-                        if sizes[name] > commands.LIMIT:
-                            raise ValueError('command output exceeds 2 MiB')
-                        text = decoders[name].decode(chunk, final=not chunk)
-                        if text:
-                            yield from self.encode({'type': name, 'text': text})
-                            last = time.monotonic()
-                        if not chunk:
-                            selector.unregister(pipe)
-                            pipe.close()
-                    yield b''  # Give ASGI a cancellation point for silent commands.
-            terminal = {'type': 'exit', 'exit_code': process.wait()}
+            while active or self.process.poll() is None:
+                now = time.monotonic()
+                if now - last >= HEARTBEAT:
+                    yield b': heartbeat\n\n'
+                    last = now
+                try:
+                    name, chunk = self.events.get(timeout=.1)
+                except queue.Empty:
+                    yield b''  # Cancellation point for silent commands.
+                    continue
+                if isinstance(chunk, OSError):
+                    raise chunk
+                sizes[name] += len(chunk)
+                if sizes[name] > commands.LIMIT:
+                    raise ValueError('command output exceeds 2 MiB')
+                text = decoders[name].decode(chunk, final=not chunk)
+                if text:
+                    yield from self.encode({'type': name, 'text': text})
+                    last = time.monotonic()
+                if not chunk:
+                    active.remove(name)
+            terminal = {'type': 'exit', 'exit_code': self.process.wait()}
         except (OSError, ValueError, RuntimeError) as error:
             terminal = {'type': 'error', 'error': str(error)}
         yield from self.encode(terminal)

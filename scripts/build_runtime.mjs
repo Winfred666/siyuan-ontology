@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 export function copyRuntime(root = process.cwd()) {
   const output = join(root, 'dist/runtime');
   mkdirSync(output, { recursive: true });
-  for (const name of ['pyproject.toml', 'uv.lock', '.python-version', 'local.py']) {
+  for (const name of ['pyproject.toml', 'uv.lock', '.python-version', 'local.py', 'service.py', 'install.command', 'install.ps1']) {
     copyFileSync(join(root, 'scripts/runtime', name), join(output, name));
   }
   for (const name of ['exec_provider', 'cli']) {

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { StarterPackage } from "./starter-package-view";
-import { readSetupPolicies, checkSetupVault, readSetupInstallation, type SetupInstallation } from "./setup-api";
-import { cliHandoff, execHandoff } from "./setup-policy";
+import { readSetupContext, checkSetupVault, readSetupInstallation, type SetupInstallation } from "./setup-api";
+import { cliHandoff, execHandoff, installerPath, type SetupPlatform } from "./setup-policy";
 import { agentHandoff } from "./setup-prompts";
+import { openInstallerInTerminal } from "./desktop";
 import { CopyBlock } from "./setup-copy";
 
 export type SetupState = { complete: boolean };
@@ -31,6 +32,8 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
     const [vault, setVault] = useState("Checking vault…");
     const [cliCommand, setCliCommand] = useState<string | null>(null);
     const [execCommand, setExecCommand] = useState<string | null>(null);
+    const [installer, setInstaller] = useState("");
+    const [platform, setPlatform] = useState<SetupPlatform | null>(null);
     const [agentCommand, setAgentCommand] = useState(agentHandoff);
     const [cliError, setCliError] = useState("");
     const [busy, setBusy] = useState(false);
@@ -41,8 +44,13 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
             value => { if (!signal.aborted) setVault(value); },
             () => { if (!signal.aborted) setVault("Could not check notebooks — please use a dedicated vault. Notes change only after confirming a starter import."); },
         );
-        void readSetupPolicies(signal).then(
-            patch => { if (!signal.aborted) { setCliCommand(cliHandoff(location.origin, patch)); setExecCommand(execHandoff(location.origin)); } },
+        void readSetupContext(signal).then(
+            context => { if (!signal.aborted) {
+                setPlatform(context.platform);
+                setCliCommand(cliHandoff(context.workspace, context.patch, context.platform));
+                setExecCommand(execHandoff(context.workspace, context.platform));
+                setInstaller(installerPath(context.workspace, context.platform));
+            } },
         ).catch(() => {
             if (!signal.aborted) setCliError("Could not prepare CLI permissions. Reopen Setup to try again.");
         });
@@ -104,9 +112,9 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
                     <input type="checkbox" checked={installation?.cli ?? false} disabled />
                     <span>siyuan-cli installed</span>
                 </label>
-                <p className="ontology-setup__hint">Edit Canvas and notes from your terminal or agent. Needs Python 3 and <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener noreferrer">uv</a>.</p>
-                <p className="ontology-setup__hint">Installs <code>~/.local/bin/siyuan-cli</code>, updates AI/MCP permissions and SiYuan’s agent prompt. Run on the same machine as SiYuan. The launcher discovers the live connection privately; no endpoint or token to copy.</p>
-                    <p className="ontology-setup__heading">Copy to your local terminal and run</p>
+                <p className="ontology-setup__hint">Edit Canvas and notes from your terminal or agent. The installer handles its own Python and dependency setup.</p>
+                <p className="ontology-setup__hint">Installs siyuan-cli and updates AI/MCP permissions and SiYuan’s agent prompt. Run on the same machine as SiYuan. The launcher discovers the live connection privately; no endpoint or token to copy.</p>
+                    <p className="ontology-setup__heading">Copy to {platform === "win32" ? "PowerShell" : "your local terminal"} and run</p>
                     {cliCommand !== null
                         ? <CopyBlock title="CLI/stdio MCP" code={cliCommand} onChange={setCliCommand} />
                         : <p role="status" className="ontology-setup__status">{cliError || "Preparing CLI command…"}</p>}
@@ -120,17 +128,21 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
             {step === "exec" && <>
                 <label className="ontology-setup__toggle">
                     <input type="checkbox" checked={installation?.exec ?? false} disabled />
-                    <span>Execution runtime installed</span>
+                    <span>Execution service installed</span>
                 </label>
-                <p className="ontology-setup__hint">Lets generative UI run bash commands through a local-only connection. FileExplorer and Git/SCM need it; base Canvas does not.</p>
-                <p className="ontology-setup__warn">Security risk: this service can run shell commands on your machine. The plugin never starts it for you.</p>
+                <p className="ontology-setup__hint">Lets generative UI run machine commands through a local-only connection. FileExplorer and Git/SCM need it; base Canvas does not.</p>
+                <p className="ontology-setup__warn">Security risk: installing enables a persistent service that can run shell commands as your user. Install only on a trusted machine.</p>
                 <button type="button" className="b3-button b3-button--outline" onClick={() => setExecutionConsent(!executionConsent)}>
                     {executionConsent ? "Hide execution script" : "I understand; show execution script"}
                 </button>
                 {executionConsent && <>
-                    <p className="ontology-setup__hint">Uses the runtime in this ZIP. Keep the terminal open while using execution; Ctrl+C stops it. Needs Python 3 and uv.</p>
-                    <p className="ontology-setup__heading">Copy to your local terminal and run</p>
+                    <p className="ontology-setup__hint">Installs a local-only user service. It starts at login and runs independently of SiYuan and Terminal. The installer configures the endpoint automatically.</p>
+                    {installer && "require" in window && <button type="button" className="b3-button b3-button--outline" onClick={() => {
+                        void openInstallerInTerminal(installer).catch(() => { if (!signal.aborted) setMessage("Could not open the installer. Copy the command below instead."); });
+                    }}>Open installer in {platform === "win32" ? "PowerShell" : "Terminal"}</button>}
+                    <p className="ontology-setup__heading">Or copy to {platform === "win32" ? "PowerShell" : "a terminal"} and run</p>
                     {execCommand !== null && <CopyBlock title="Optional /exec" code={execCommand} onChange={setExecCommand} />}
+                    {platform && <p className="ontology-setup__muted">Stop and remove login startup: <code>{platform === "win32" ? '& "$HOME\\.local\\bin\\siyuan-cli.cmd" service stop' : "~/.local/bin/siyuan-cli service stop"}</code></p>}
                 </>}
             </>}
         </div>

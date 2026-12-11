@@ -147,7 +147,7 @@ $agent-modified: '#{$agent-pending}:not([custom-ontology-before-agent="__NEW__"]
     &__copy { display: flex; flex-direction: column; gap: 5px; }
     &__copy-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
     &__copy-actions { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-    &__copy textarea { font-family: var(--b3-font-family-code); font-size: 12px; line-height: 1.5; white-space: pre; min-height: 150px; max-height: 300px; resize: vertical; }
+    &__copy textarea { font-family: var(--b3-font-family-code); font-size: 12px; line-height: 1.5; white-space: pre; min-height: 60px; max-height: 300px; resize: vertical; }
     &__footer { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--b3-border-color); }
     &__footer-actions { display: flex; gap: 8px; }
 }

@@ -15,7 +15,7 @@ export function CopyBlock({ title, code, onChange }: { title: string; code: stri
                 }}>Copy {title}</button>
             </div>
         </div>
-        <textarea className="b3-text-field fn__block" aria-label={`${title} script`} rows={12} spellCheck={false}
+        <textarea className="b3-text-field fn__block" aria-label={`${title} script`} rows={Math.min(12, Math.max(2, code.split("\n").length))} spellCheck={false}
             value={code} onChange={event => { onChange(event.currentTarget.value); setCopied(""); }} />
     </div>;
 }

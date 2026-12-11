@@ -1,5 +1,5 @@
 import type { AICapabilityManifest, Config } from "siyuan";
-import { setupPolicyPatch } from "./setup-policy";
+import { setupPolicyPatch, type SetupPlatform } from "./setup-policy";
 
 export async function setupRequest<T>(path: string, data: object, signal: AbortSignal): Promise<T> {
     const response = await fetch(path, {
@@ -18,12 +18,17 @@ export async function checkSetupVault(signal: AbortSignal) {
     return "Empty vault ready — recommended for Ontology. Notes change only after confirming a starter import.";
 }
 
-export async function readSetupPolicies(signal: AbortSignal) {
-    const [capabilities, config] = await Promise.all([
+export async function readSetupContext(signal: AbortSignal) {
+    const [capabilities, config, workspace] = await Promise.all([
         setupRequest<AICapabilityManifest[]>("/api/ai/lsCapabilities", {}, signal),
         setupRequest<{ conf: Config.IConf }>("/api/system/getConf", {}, signal),
+        setupRequest<{ workspaceDir: string }>("/api/system/getWorkspaceInfo", {}, signal),
     ]);
-    return setupPolicyPatch(capabilities, config.conf.ai);
+    if (!workspace.workspaceDir) throw new Error("Could not discover the local workspace.");
+    const os = config.conf.system.os;
+    const platform = os === "windows" ? "win32" : os;
+    if (platform !== "darwin" && platform !== "linux" && platform !== "win32") throw new Error("Setup requires a supported desktop operating system.");
+    return { patch: setupPolicyPatch(capabilities, config.conf.ai), workspace: workspace.workspaceDir, platform: platform as SetupPlatform };
 }
 
 export type SetupInstallation = { cli: boolean; exec: boolean };
@@ -35,8 +40,8 @@ export async function readSetupInstallation(signal: AbortSignal): Promise<SetupI
     });
     if (response.status === 404) return { cli: false, exec: false };
     if (!response.ok) throw new Error("Could not check installation status.");
-    const value = await response.json() as SetupInstallation & { code?: number };
+    const value = await response.json() as Partial<SetupInstallation> & { service?: boolean; code?: number };
     if (value.code === 404) return { cli: false, exec: false };
     if (value.code !== undefined) throw new Error("Could not check installation status.");
-    return { cli: value.cli === true, exec: value.exec === true };
+    return { cli: value.cli === true, exec: value.service === true };
 }

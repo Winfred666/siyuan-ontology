@@ -5,6 +5,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -78,16 +79,16 @@ def validate(data):
 
 def execute(data):
     cwd, argv, salt_host = resolve(data)
-    env = {key: value for key, value in os.environ.items() if key not in {'OKF_TOKEN', 'OKF_DB_PATH'}}
     with (tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr,
-          subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=stdout,
-                           stderr=stderr, env=env, start_new_session=True) as process):
+          spawn(argv, cwd=cwd, stdout=stdout, stderr=stderr) as process):
         try:
             process.communicate(b'' if salt_host else data.get('stdin', '').encode(), timeout=COMMAND_TIMEOUT)
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+            stop(process)
             raise
+        finally:
+            if os.name == 'nt':
+                stop(process)
         stdout.seek(0); stderr.seek(0)
         # Salt wraps both streams in JSON (up to six bytes per escaped byte).
         output_limit = 12 * LIMIT + 4096 if salt_host else LIMIT
@@ -98,13 +99,69 @@ def execute(data):
         return salt_result(result, salt_host) if salt_host else result
 
 
+def spawn(argv, **options):
+    options.update(stdin=subprocess.PIPE,
+        env={key: value for key, value in os.environ.items() if key not in {'OKF_TOKEN', 'OKF_DB_PATH'}})
+    if os.name != 'nt':
+        return subprocess.Popen(argv, start_new_session=True, **options)
+    import ctypes as c
+    class BasicLimits(c.Structure):
+        _fields_ = [('ProcessTime', c.c_int64), ('JobTime', c.c_int64), ('LimitFlags', c.c_uint32),
+                    ('MinimumWorkingSet', c.c_size_t), ('MaximumWorkingSet', c.c_size_t),
+                    ('ActiveProcesses', c.c_uint32), ('Affinity', c.c_size_t),
+                    ('PriorityClass', c.c_uint32), ('SchedulingClass', c.c_uint32)]
+    class ExtendedLimits(c.Structure):
+        _fields_ = [('Basic', BasicLimits), ('IoCounters', c.c_uint64 * 6),
+                    ('ProcessMemory', c.c_size_t), ('JobMemory', c.c_size_t),
+                    ('PeakProcessMemory', c.c_size_t), ('PeakJobMemory', c.c_size_t)]
+    kernel = c.WinDLL('kernel32', use_last_error=True)
+    for name, args, result in [
+        ('CreateJobObjectW', [c.c_void_p, c.c_wchar_p], c.c_void_p),
+        ('SetInformationJobObject', [c.c_void_p, c.c_int, c.c_void_p, c.c_uint32], c.c_int),
+        ('AssignProcessToJobObject', [c.c_void_p, c.c_void_p], c.c_int),
+        ('CloseHandle', [c.c_void_p], c.c_int),
+    ]:
+        function = getattr(kernel, name)
+        function.argtypes, function.restype = args, result
+    job = kernel.CreateJobObjectW(None, None)
+    if not job:
+        raise c.WinError(c.get_last_error())
+    process = None
+    try:
+        limits = ExtendedLimits()
+        limits.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not kernel.SetInformationJobObject(job, 9, c.byref(limits), c.sizeof(limits)):
+            raise c.WinError(c.get_last_error())
+        # A one-byte gate prevents user code spawning descendants before job assignment.
+        gate = 'import os,subprocess,sys; sys.exit(subprocess.call(sys.argv[1:]) if os.read(0,1)==b"\\0" else 1)'
+        process = subprocess.Popen([sys.executable, '-c', gate, *argv], creationflags=0x08000000, **options)
+        if not kernel.AssignProcessToJobObject(job, int(process._handle)):
+            raise c.WinError(c.get_last_error())
+        process.execution_job = (kernel, job)
+        process.stdin.write(b'\0')
+        process.stdin.flush()
+        return process
+    except BaseException:
+        if process is not None:
+            process.kill()
+            process.wait()
+        kernel.CloseHandle(job)
+        raise
+
+
 def stop(process):
     # The leader may have exited while descendants still hold its pipes.
     try:
-        os.killpg(process.pid, signal.SIGTERM)
-        time.sleep(0.2)
-        process.poll()  # Reap a dead leader before macOS signals its otherwise empty group.
-        os.killpg(process.pid, signal.SIGKILL)
+        if os.name == 'nt':
+            job = getattr(process, 'execution_job', None)
+            if job:
+                process.execution_job = None
+                job[0].CloseHandle(job[1])
+        else:
+            os.killpg(process.pid, signal.SIGTERM)
+            time.sleep(0.2)
+            process.poll()  # Reap a dead leader before macOS signals its otherwise empty group.
+            os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
     finally:

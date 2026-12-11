@@ -28,23 +28,25 @@ export function setupPolicyPatch(capabilities: AICapabilityManifest[], ai: Polic
     } };
 }
 
-function localBootstrap(endpoint: string) {
-    const port = Number(new URL(endpoint).port) || (endpoint.startsWith("https:") ? 443 : 80);
-    return `    pid = subprocess.check_output(["lsof", "-t", "-iTCP:${port}", "-sTCP:LISTEN"], text=True).split()[0]
-    command = subprocess.check_output(["ps", "-p", pid, "-o", "command="], text=True)
-    if "SiYuan-Kernel" not in command:
-        raise ValueError("The local port does not belong to SiYuan.")
-    workspace = Path(command.split("--workspace", 1)[1].lstrip("= ").split(" --", 1)[0].strip().strip('"'))
-    sys.path.insert(0, str(workspace / "data/plugins/ontology/runtime"))`;
+export type SetupPlatform = "darwin" | "linux" | "win32";
+
+export function installerPath(workspace: string, platform: SetupPlatform) {
+    return workspace.replace(/[\\/]$/, "") + "/data/plugins/ontology/runtime/install." + (platform === "win32" ? "ps1" : "command");
 }
 
-export function cliHandoff(endpoint: string, patch: ReturnType<typeof setupPolicyPatch>) {
-    return `export PATH="$HOME/.local/bin:$PATH"
-python3 - <<'PYTHON'
-import json, re, subprocess, sys
+export function execHandoff(workspace: string, platform: SetupPlatform) {
+    const path = installerPath(workspace, platform);
+    return platform === "win32"
+        ? "powershell.exe -NoProfile -ExecutionPolicy Bypass -File '" + path.replace(/'/g, "''") + "'"
+        : "sh '" + path.replace(/'/g, "'\\''") + "'";
+}
+
+export function cliHandoff(workspace: string, patch: ReturnType<typeof setupPolicyPatch>, platform: SetupPlatform) {
+    const script = `import json, re, sys
 from pathlib import Path
 try:
-${localBootstrap(endpoint)}
+    workspace = Path(${JSON.stringify(workspace)})
+    sys.path.insert(0, str(workspace / "data/plugins/ontology/runtime"))
     from local import connection, install, request as post
     connection(workspace)
     _, _, program = install(workspace)
@@ -58,23 +60,15 @@ ${localBootstrap(endpoint)}
     if updated != content:
         post("/api/ai/agent/setInstructions", {"content": updated, "revision": instructions["revision"]})
     post("/api/setting/patch", json.loads(${JSON.stringify(JSON.stringify(patch))}))
-    print("CLI ready. For stdio MCP, run: " + str(program) + " mcp")
+    print(${JSON.stringify("CLI ready. For stdio MCP, run: " + (platform === "win32" ? '& "$HOME\\.local\\bin\\siyuan-cli.cmd" mcp' : "~/.local/bin/siyuan-cli mcp"))})
 except Exception:
-    sys.exit("Could not install or configure siyuan-cli. Open this workspace locally and check Python 3 and uv.")
-PYTHON`;
-}
-
-export function execHandoff(endpoint: string) {
-    return `python3 - <<'PYTHON'
-import subprocess, sys
-from pathlib import Path
-try:
-${localBootstrap(endpoint)}
-    from local import serve
-    serve(workspace)
-except KeyboardInterrupt:
-    pass
-except Exception:
-    sys.exit("Could not start execution. Run on the SiYuan machine with Python 3 and uv installed.")
+    sys.exit("Could not install or configure siyuan-cli. Open this workspace locally and run its installer again.")`;
+    return platform === "win32"
+        ? `$OutputEncoding = [Text.UTF8Encoding]::new()
+@'
+${script}
+'@ | ${execHandoff(workspace, platform)} -`
+        : `${execHandoff(workspace, platform)} - <<'PYTHON'
+${script}
 PYTHON`;
 }
