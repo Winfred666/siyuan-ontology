@@ -137,10 +137,10 @@ test('URI resolution reads current native modules after runtime additions and sc
   await settled();
   assert.deepEqual(stubs.roots.at(-1).view.props.props, { value: 'second', revision: 'updated' });
 });
-test('Git, FileExplorer and Chart URI tabs receive source-validated arrays without DSL conversion', async t => {
+test('URI tabs validate scalar Git fields and structured FileExplorer/Chart fields without DSL conversion', async t => {
   const { service } = environment(t);
   const examples = {
-    Git: { checkouts: [{ runtime: '', cwd: '/tmp' }], selectedFile: 'a & b.txt', lines: [1, 2] },
+    Git: { runtime: 'mac', cwd: '/tmp', selectedFile: 'a & b.txt', lines: [1, 2] },
     FileExplorer: { runtime: '', cwd: '/tmp', path: '.', selectedFile: 'a & b.txt', lines: [1, 2] },
     Chart: { name: 'studio', title: 'Studio rhythm', labels: ['Focus', 'Rest'], values: [40, 60], kind: 'pie' },
   };

@@ -17,7 +17,7 @@ const samples = {
   Chart: { name: 'studio', title: 'Studio rhythm', labels: ['Focus', 'Rest'], values: [40, 60], kind: 'pie' },
   FileExplorer: { runtime: '', cwd: '/notes/a b?x=1&y=2#文件', path: '.', selectedFile: 'null', lines: [1, 2] },
   FleetStats: { machine: 'mac', runtime: 'mac' },
-  Git: { checkouts: [{ runtime: '', cwd: '/tmp' }, { runtime: 'aliyun', cwd: '/repo a' }], selectedFile: 'false', lines: [3] },
+  Git: { runtime: '', cwd: '/repo a', selectedFile: 'false', lines: [3] },
   Input: { name: 'draft', label: 'Draft', value: '["literal"]' },
   Text: { text: '$literal ") true null 123' },
   WebView: { url: 'https://example.com/a?q="quoted"&part=2#section' },
@@ -66,7 +66,6 @@ test('generic schema decoding handles JSON scalars/objects/defaults without chan
 
 test('invalid structured URI values report canonical field errors; arrays are not a string parameter API', () => {
   for (const [name, props, field] of [
-    ['Git', { checkouts: '[bad' }, 'checkouts'], ['Git', { checkouts: [{ runtime: '', cwd: 'relative' }] }, 'cwd'],
     ['FileExplorer', { ...samples.FileExplorer, lines: [0] }, 'lines'],
     ['FileExplorer', { ...samples.FileExplorer, lines: ['1'] }, 'lines'],
     ['FileExplorer', { ...samples.FileExplorer, lines: [1, 2, 3] }, 'lines'],
