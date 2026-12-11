@@ -4,6 +4,7 @@ import { createKernelRequest } from "./api";
 import { CommandConfiguration } from "./command-config";
 import { createPrefabService } from "./prefab-service";
 import { prefabDefaults } from "./prefab-defaults";
+import { createAgentCapabilities } from "./agent-capabilities";
 import type {
     CaptureBroadcast,
     CaptureRecord,
@@ -30,9 +31,12 @@ export class CaptureService {
     private readonly commands: CommandConfiguration;
     private readonly prefabs: ReturnType<typeof createPrefabService>;
 
+    private readonly capabilities: ReturnType<typeof createAgentCapabilities>;
+
     constructor(private readonly api: kernel.ISiyuan) {
         this.commands = new CommandConfiguration(api);
         this.prefabs = createPrefabService(api, prefabDefaults);
+        this.capabilities = createAgentCapabilities(api, this.prefabs);
     }
 
     async start(): Promise<void> {
@@ -58,6 +62,8 @@ export class CaptureService {
                     return;
                 }
             }
+            await this.capabilities.start();
+            if (this.stopped) { await this.stop(); return; }
             this.api.server.private.http.handler = (request) => this.handleHttpRequest(request);
         } catch (error) {
             await this.stop();
@@ -68,6 +74,7 @@ export class CaptureService {
     async stop(): Promise<void> {
         this.stopped = true;
         this.api.server.private.http.handler = null;
+        await this.capabilities.stop();
         await Promise.all(this.boundMethods.map((name) => this.api.rpc.unbind(name)));
         this.boundMethods.length = 0;
     }
@@ -77,6 +84,7 @@ export class CaptureService {
         const { path } = request.context;
 
         try {
+            if (path === "/agent/capabilities" && method === "GET") return jsonResponse(200, this.capabilities.contract());
             if (path === "/prefabs" || path.startsWith("/prefabs/")) return this.prefabs.handle(request);
             if (path === "/command/config" && method === "GET") {
                 return jsonResponse(200, this.commands.snapshot());

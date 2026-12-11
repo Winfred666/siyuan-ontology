@@ -194,3 +194,32 @@ test('accepted chart helpers keep the exact bundled Recharts dependency in one-t
     }
     assert.equal(raw(await call('/prefabs/source/chart-view.ts')), source);
 });
+
+test('agent development shares accepted compilation and preserves original source/provenance across edits and self-revert', async () => {
+    const saved = new Map();
+    const api = { storage: {
+        async list(path) { return [...saved.keys()].filter(key => path ? key.startsWith(path + '/') : true).map(key => ({ name: path ? key.slice(path.length + 1) : key.split('/')[0] })); },
+        async get(path) { if (!saved.has(path)) throw Error('missing'); return { json: async () => JSON.parse(saved.get(path)) }; },
+        async put(path, value) { saved.set(path, value); },
+    } };
+    const service = createPrefabService(api, defaults);
+    await service.load();
+    const uri = 'https://multica.secure.winfred.cc/research/issues/01a265f9-a22e-7677-9f3b-4e8c97ec8b0e';
+    await service.develop('Card.tsx', edited(9), uri);
+    await service.develop('Card.tsx', edited(10), uri + '#comment-next');
+    let audit = JSON.parse(saved.get('agent-prefabs/Card.tsx.json'));
+    assert.equal(audit['custom-ontology-before-agent'], defaults['Card.tsx']);
+    assert.equal(audit['custom-agent-uri'], uri + '#comment-next');
+    assert.equal(audit.pending, true);
+    await assert.rejects(service.develop('Card.tsx', 'invalid', uri));
+    assert.equal(service.source('Card.tsx'), edited(10));
+    await service.develop('Card.tsx', defaults['Card.tsx'], uri);
+    audit = JSON.parse(saved.get('agent-prefabs/Card.tsx.json'));
+    assert.equal(audit.pending, false);
+    assert.equal(audit['custom-ontology-before-agent'], '');
+    await service.develop('new.css', '', uri);
+    await service.develop('new.css', '.x{}', uri);
+    assert.equal(JSON.parse(saved.get('agent-prefabs/new.css.json'))['custom-ontology-before-agent'], '__NEW__');
+    await assert.rejects(service.develop('../outside.ts', '', uri));
+    await assert.rejects(service.develop('Card.tsx', edited(1), ''));
+});

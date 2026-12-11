@@ -1,6 +1,7 @@
 import type { IHttpResponse, IServerRequest, ISiyuan } from "siyuan/kernel";
 import { PrefabDevelopment, type PrefabSnapshot } from "../../backend_core/prefabs";
 import { compilePrefab } from "./prefab-compiler";
+import { agentURI, BEFORE_AGENT, AGENT_URI, NEW_BLOCK } from "./agent-notes";
 
 const FILE = "prefab-development/accepted.json";
 
@@ -19,7 +20,31 @@ export function createPrefabService(api: ISiyuan, defaults: Record<string, strin
         },
         write: snapshot => api.storage.put(FILE, JSON.stringify(snapshot)),
     }, compilePrefab);
+    let pending = Promise.resolve();
+    function develop(name: string, source: string, uri?: string) {
+        const operation = pending.then(async () => {
+            if (uri !== undefined) agentURI(uri);
+            compilePrefab(name, source);
+            const path = `agent-prefabs/${name}.json`;
+            let previous: { [BEFORE_AGENT]?: string; pending?: boolean } = {};
+            if (uri !== undefined && (await api.storage.list("")).some(entry => entry.name === "agent-prefabs")
+                && (await api.storage.list("agent-prefabs")).some(entry => entry.name === `${name}.json`)) {
+                previous = await (await api.storage.get(path)).json() as typeof previous;
+            }
+            const before = previous.pending ? previous[BEFORE_AGENT]! : prefabs.source(name) ?? NEW_BLOCK;
+            await prefabs.put(name, source);
+            if (uri !== undefined) await api.storage.put(path, JSON.stringify({
+                [BEFORE_AGENT]: source === before ? "" : before, [AGENT_URI]: uri, pending: source !== before,
+            }));
+            return { source: name, compiled: name.replace(/\.tsx?$/, ".cjs"), warnings: [] };
+        });
+        pending = operation.then(() => {}, () => {});
+        return operation;
+    }
     return {
+        files: () => prefabs.files(),
+        source: (name: string) => prefabs.source(name),
+        develop,
         load: () => prefabs.load(),
         async handle(request: IServerRequest): Promise<IHttpResponse> {
             const { path } = request.context;
@@ -44,8 +69,7 @@ export function createPrefabService(api: ISiyuan, defaults: Record<string, strin
                 if (method !== "PUT" || kind !== "source") return json(405, { error: "Use GET or PUT on prefab sources." });
                 const source = await request.request.body.data?.text();
                 if (source === undefined || !source && !name.endsWith(".css")) return json(400, { error: "A TS/TSX/CSS source body is required." });
-                await prefabs.put(name, source);
-                return json(200, { source: name, compiled: name.replace(/\.tsx?$/, ".cjs") });
+                return json(200, await develop(name, source));
             } catch (error) {
                 return json(400, { error: error instanceof Error ? error.message : String(error) });
             }
