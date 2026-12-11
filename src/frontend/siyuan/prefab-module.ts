@@ -4,6 +4,7 @@ import * as ReactDOMClient from "react-dom/client";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as openui from "@openuidev/react-lang";
 import * as zod from "zod/v4";
+import * as recharts from "recharts";
 import * as runtimeHost from "../../frontend_core/fcomponent/runtime-host";
 import * as environment from "../../frontend_core/fcomponent/openui-environment";
 import * as documentIcon from "../../frontend_core/fcomponent/document-icon";
@@ -16,7 +17,7 @@ export interface PrefabModule {
 }
 
 const dependencies: Record<string, unknown> = {
-    react: React, "react/jsx-runtime": jsxRuntime, "react-dom": ReactDOM, "react-dom/client": ReactDOMClient, "@openuidev/react-lang": openui, zod, "zod/v4": zod,
+    react: React, "react/jsx-runtime": jsxRuntime, "react-dom": ReactDOM, "react-dom/client": ReactDOMClient, "@openuidev/react-lang": openui, zod, "zod/v4": zod, recharts,
     "../frontend_core/fcomponent/runtime-host": runtimeHost,
     "../frontend_core/fcomponent/openui-environment": environment,
     "../frontend_core/fcomponent/document-icon": documentIcon,

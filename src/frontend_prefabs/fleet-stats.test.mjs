@@ -1,107 +1,60 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import ts from 'typescript';
+import { frontendModule, mockExec } from './test-modules.mjs';
 
-const moduleUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
-const hookUrl = moduleUrl(`export let data; export function setData(value) { data = value; }
-export function usePrefabRead() { return { data, loading: false, error: '', refresh() {} }; }`);
-const cache = new Map();
-function frontendModule(path) {
-  if (cache.has(path)) return cache.get(path);
-  let source = readFileSync(new URL(path, import.meta.url), 'utf8');
-  if (path.endsWith('FleetStats.tsx')) {
-    const tree = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-    const hook = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'usePrefabRead');
-    source = source.slice(0, hook.pos) + `\nimport { usePrefabRead } from ${JSON.stringify(hookUrl)};\n` + source.slice(hook.end);
-  }
-  const code = path.endsWith('.json') ? `export default ${source}` : ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText.replace(/import ['"][^'"\n]+\.css['"];?/g, '').replace(/from ['"]([^'"\n]+)['"]/g, (_, specifier) => {
-    if (specifier === hookUrl) return `from ${JSON.stringify(hookUrl)}`;
-    if (!specifier.startsWith('.')) return `from ${JSON.stringify(import.meta.resolve(specifier))}`;
-    const target = new URL(specifier, new URL(path, import.meta.url));
-    const file = specifier.endsWith('.json') ? target : ['.ts', '.tsx'].map(ext => new URL(target.href + ext)).find(existsSync);
-    return `from ${JSON.stringify(frontendModule(file.href))}`;
-  });
-  const url = moduleUrl(code);
-  cache.set(path, url);
-  return url;
-}
-const { setData } = await import(hookUrl);
-const { fleetHistory } = await import(frontendModule('./FleetStats.tsx'));
-const { FleetStatsCard } = await import(frontendModule('./FleetStats.tsx'));
-const snapshot = machine => fleetHistory([{ timestamp: '2026-12-04T16:00:00Z', machines: { mac: { status: 'online', ...machine } } }], 'mac');
-const populated = snapshot({ cpu: 12.3, memory: { pct: 42.1 }, disk: { '/': { pct: 61.2 }, '/extra': { pct: 99 } },
-  gpu: { primary: { util_pct: 33.3 }, secondary: { util_pct: 98 } } });
-const renderFleet = mode => renderToStaticMarkup(createElement(FleetStatsCard, { machine: 'mac', mode }));
-const labels = markup => [...markup.matchAll(/class="okf-fleet-reading" role="group" aria-label="([^"]+)"/g)].map(match => match[1]);
+const { fleetHistory, readFleet } = await import(frontendModule('./fleet-stats.ts'));
+const { FleetView } = await import(frontendModule('./FleetStats.tsx'));
+const timestamp = '2026-12-04T16:00:00Z';
+const sample = (machine, time = timestamp) => ({ timestamp: time, machines: { mac: machine } });
+const online = { status: 'online', cpu: 0, memory: { pct: 42.1, used_gb: 8, total_gb: 16 }, disk: { '/': { pct: 61.2 } },
+    gpu: { primary: { util_pct: 33.3 }, secondary: { util_pct: 98 } } };
+const history = fleetHistory([sample(online)], 'mac', Date.parse(timestamp));
+const render = (data, mode = 'tab') => renderToStaticMarkup(createElement(FleetView, { data, mode }));
 
-test('card has four short plain readings using the first GPU and current values', () => {
-  setData(populated);
-  const markup = renderFleet('card');
-  assert.deepEqual(labels(markup), ['Memory: 42.1%', 'Disk: 61.2%', 'GPU: 33.3%', 'CPU: 12.3%']);
-  assert.equal(markup.replace(/<[^>]*>/g, ''), 'M42.1%D61.2%G33.3%C12.3%');
-  assert.doesNotMatch(markup, /<svg|<circle|<strong|<b[ >]/);
-  assert.doesNotMatch(markup, /history|okf-fleet-metric|Refresh fleet|98.0%|99.0%/);
+test('read-only card preserves real zero, first GPU and missing readings without SVG or edit controls', () => {
+    const markup = render(history, 'card');
+    assert.equal(markup.replace(/<[^>]*>/g, ''), 'M42.1%D61.2%G33.3%C0.0%');
+    assert.doesNotMatch(markup, /<svg|<input|<button/);
+    const missing = render(fleetHistory([sample({ status: 'online', cpu: 0 })], 'mac'), 'card');
+    assert.equal(missing.replace(/<[^>]*>/g, ''), 'MN/ADN/AGN/AC0.0%');
 });
 
-test('absent GPU and other missing metrics are unavailable, while real zero stays a percentage', () => {
-  setData(snapshot({ cpu: 0, memory: { pct: 21 } }));
-  const markup = renderFleet('card');
-  assert.deepEqual(labels(markup), ['Memory: 21.0%', 'Disk: Unavailable', 'GPU: Unavailable', 'CPU: 0.0%']);
-  assert.equal((markup.match(/>N\/A</g) ?? []).length, 2);
-
-  setData(snapshot({}));
-  assert.deepEqual(labels(renderFleet('card')), ['Memory: Unavailable', 'Disk: Unavailable', 'GPU: Unavailable', 'CPU: Unavailable']);
-  setData(snapshot({ gpu: { primary: { util_pct: null }, secondary: { util_pct: 98 } } }));
-  assert.ok(labels(renderFleet('card')).includes('GPU: Unavailable'));
+test('tab and note retain every metric, history and source timestamp without demo editing', () => {
+    for (const mode of ['tab', 'block']) {
+        const markup = render(history, mode);
+        for (const title of ['CPU', 'RAM', '/', 'GPU primary', 'GPU secondary']) assert.ok(markup.includes(`aria-label="${title} history"`));
+        assert.match(markup, /8 \/ 16 GiB/);
+        assert.match(markup, /Sample 2026-12-04T16:00:00Z/);
+        assert.doesNotMatch(markup, /<input|<button|okf-chart-editable/);
+    }
 });
 
-test('tab retains every metric, history graphs, details and controls', () => {
-  setData(populated);
-  const markup = renderFleet('tab');
-  assert.deepEqual(labels(markup), []);
-  assert.equal((markup.match(/class="okf-fleet-metric"/g) ?? []).length, 5);
-  for (const label of ['Refresh fleet', 'Show history', 'CPU history', 'RAM history', '/ history', 'GPU primary history', 'GPU secondary history']) {
-    assert.ok(markup.includes(`aria-label="${label}"`), label);
-  }
-  assert.match(markup, /Sample 2026-12-04T16:00:00Z/);
+test('history keeps gaps for asleep, missing and unavailable samples, never interpolates fabricated zeros', () => {
+    const data = fleetHistory([sample(online), sample({ status: 'asleep', cpu: 99, last_seen: timestamp }, '2026-12-04T16:01:00Z'),
+        sample({ status: 'online', cpu: null, errors: ['cpu'] }, '2026-12-04T16:02:00Z')], 'mac', Date.parse(timestamp) + 900000);
+    assert.deepEqual(data.panels[0].values, [0, null, null]);
+    assert.equal(data.panels[0].value, 'Unavailable');
+    const missingLatest = fleetHistory([sample(online), { timestamp, machines: {} }], 'mac');
+    assert.equal(missingLatest.panels.length, 5);
+    assert.deepEqual(missingLatest.panels[0].values, [0, null]);
+    assert.equal(missingLatest.panels[0].value, 'Unavailable');
+    assert.equal(data.status, 'stale · online');
+    assert.match(data.detail, /Unavailable: cpu/);
+    const asleep = fleetHistory([sample({ ...online, status: 'asleep', last_seen: timestamp })], 'mac');
+    assert.equal(asleep.panels[0].value, 'Unavailable');
+    assert.match(asleep.detail, /Last seen/);
+    assert.match(render(fleetHistory([], 'mac')), /Waiting for the collector/);
+    assert.match(render(fleetHistory([sample({ status: 'online' })], 'mac')), /History unavailable/);
+    assert.throws(() => fleetHistory({}, 'mac'), /Invalid fleet-stats history/);
+    assert.throws(() => fleetHistory([{}], 'mac'), /Invalid fleet-stats sample/);
 });
 
-const { DocumentIconRenderer } = await import(frontendModule('../frontend_core/fcomponent/document-icon.tsx'));
-const { createPrefabLibraries, setPrefabLibraries } = await import(frontendModule('../frontend_core/fcomponent/prefab-library.tsx'));
-const modules = await Promise.all(['FleetStats', 'Text', 'FileExplorer'].map(name => import(frontendModule(`./${name}.tsx`))));
-setPrefabLibraries(createPrefabLibraries({ components: modules.map(module => module.default) }, modules.filter(module => module.compact).map(module => module.default)));
-const { openuiIconView } = await import(frontendModule('../frontend_core/fcomponent/openui-library.tsx'));
-const renderIcon = element => renderToStaticMarkup(createElement(DocumentIconRenderer, {
-  value: ({ icon, size, className }) => createElement('svg', { 'data-native-icon': icon, width: size, className }),
-}, element));
-
-test('FleetStatsCard compact shows machine name next to 12px device icon above readings', () => {
-  setData(populated);
-  const markup = renderIcon(createElement(FleetStatsCard, { machine: 'mac', mode: 'card', compact: true, icon: 'computer' }));
-  assert.deepEqual(labels(markup), ['Memory: 42.1%', 'Disk: 61.2%', 'GPU: 33.3%', 'CPU: 12.3%']);
-  assert.match(markup, /<div class="okf-fleet-device"><svg data-native-icon="computer" width="12"[^>]*><\/svg><span class="okf-fleet-machine">mac<\/span><\/div><div class="okf-fleet-summary">/);
-});
-
-test('openuiIconView renders standalone and stacked FleetStats and falls back to default icon for non-compact prefabs', () => {
-  setData(populated);
-  for (const source of ['root = FleetStats("mac", "aliyun")', 'root = Stack([Text("Ignored"), FleetStats("mac", "aliyun"), FileExplorer("mac", "/")])']) {
-    const markup = renderIcon(openuiIconView({ id: 'node', label: 'Device', icon: 'computer', prefab: { type: 'openui', blockId: 'b', source } }, {}));
-    assert.deepEqual(labels(markup), ['Memory: 42.1%', 'Disk: 61.2%', 'GPU: 33.3%', 'CPU: 12.3%']);
-    assert.match(markup, /data-native-icon="computer" width="12"/);
-    assert.match(markup, />mac</);
-    assert.doesNotMatch(markup, /Ignored|Loading files/);
-  }
-  assert.equal(openuiIconView({ id: 'plain', label: 'Plain', icon: 'computer' }, {}), undefined);
-  for (const source of ['root = FileExplorer("mac", "/")', 'root = Stack([FileExplorer("mac", "/")])', 'root = Text("FleetStats(mac)")', 'root = Stack([Text("FleetStats(mac)")])']) {
-    const markup = renderIcon(openuiIconView({ id: 'node', label: 'Other', icon: 'computer', prefab: { type: 'openui', blockId: 'other', source } }, {}));
-    assert.deepEqual(labels(markup), []);
-    assert.match(markup, /data-native-icon="computer" width="40"/);
-    assert.doesNotMatch(markup, /okf-fleet-stats|Loading files/);
-    assert.doesNotMatch(markup, /<div(?![^>]*\bhidden\b)[^>]*class="okf-compact-content"/);
-  }
+test('Fleet reads only the existing command via the shared Exec transport and surfaces failures', async t => {
+    const calls = mockExec(t, { stdout: JSON.stringify([sample(online)]), stderr: '', exit_code: 0 });
+    assert.equal((await readFleet({ machine: 'mac', runtime: 'mac' }, new AbortController().signal)).panels[0].value, '0.0%');
+    assert.deepEqual(calls, [{ runtime: 'mac', argv: ['fleet-stats', 'status', 'mac', '-n', '24'] }]);
+    mockExec(t, { stdout: '', stderr: 'collector missing', exit_code: 127 });
+    await assert.rejects(readFleet({ machine: 'mac' }, new AbortController().signal), /collector missing/);
 });

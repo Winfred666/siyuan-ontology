@@ -39,6 +39,7 @@ test('prefab settings lists discovered names and accepted runtime source endpoin
 
 import { resolve, dirname, extname } from 'node:path';
 import * as bridgeReact from 'react';
+import * as bridgeCharts from 'recharts';
 import * as bridgeJSX from 'react/jsx-runtime';
 import * as bridgeReactDOM from 'react-dom';
 import * as bridgeReactDOMClient from 'react-dom/client';
@@ -123,4 +124,17 @@ test('CJS loader shares helpers, resolves TS/TSX extensions and cycles, preserve
   assert.equal(nodes[0].textContent, '.card{display:grid}');
   assert.throws(() => load('missing.cjs'), /module not found/);
   assert.throws(() => createPrefabLoader({ 'Bad.cjs': 'require("unprovided-vendor")' })('Bad.cjs'), /Unsupported prefab dependency/);
+});
+
+
+test('Recharts is bundled with native React and retains vendor identity across fresh prefab loaders', t => {
+  documentFixture(t);
+  const compiled = { 'Chart.cjs': 'module.exports = { charts: require("recharts"), react: require("react") };' };
+  const first = createPrefabLoader(compiled)('Chart.cjs');
+  const reenabled = createPrefabLoader(compiled)('Chart.cjs');
+  assert.equal(first.charts, bridgeCharts);
+  assert.equal(first.charts, reenabled.charts);
+  assert.equal(first.react.createElement, bridgeReact.createElement);
+  assert.equal(reenabled.react, first.react);
+  assert.throws(() => createPrefabLoader({ 'Bad.cjs': 'require("recharts/umd")' })('Bad.cjs'), /Unsupported prefab dependency/);
 });

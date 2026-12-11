@@ -3,7 +3,6 @@ import test from 'node:test';
 import { frontendModule, mockExec } from './test-modules.mjs';
 
 const { default: Exec, ExecParams, runExec, onAction } = await import(frontendModule('./Exec.ts'));
-const { readFleet } = await import(frontendModule('./FleetStats.tsx'));
 const params = { runtime: 'mac', cwd: '/work', argv: ['echo', 'test'], stdin: 'input', stream: false };
 
 test('Exec exports upstream params and its OpenUI binding delegates the same payload and result to runExec', async t => {
@@ -76,12 +75,4 @@ test('stream errors, early termination and caller cancellation are not reported 
     controller.abort();
     t.mock.method(globalThis, 'fetch', async (_, options) => options.signal.throwIfAborted());
     await assert.rejects(runExec(params, controller.signal), { name: 'AbortError' });
-});
-
-test('FleetStats sends its visible argv over POST /exec and parses the buffered response', async t => {
-    const calls = mockExec(t, { stdout: '[]', stderr: '', exit_code: 0 });
-    assert.equal((await readFleet({ runtime: 'mac', machine: 'mac' }, new AbortController().signal)).status, 'Waiting for the collector');
-    assert.deepEqual(calls, [{ runtime: 'mac', argv: ['fleet-stats', 'status', 'mac', '-n', '24'] }]);
-    mockExec(t, { stdout: '', stderr: 'collector missing', exit_code: 1 });
-    await assert.rejects(readFleet({ machine: 'mac' }, new AbortController().signal), /collector missing/);
 });

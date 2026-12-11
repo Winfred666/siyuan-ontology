@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-const hostImports = String.raw`(?:react(?:/jsx-runtime)?|react-dom(?:/client)?|@openuidev/react-lang|zod(?:/v4)?|(?:(?:\.\./|@/|src/)frontend_core/fcomponent/|\./)(?:runtime-host|openui-environment|document-icon))`;
+const hostImports = String.raw`(?:react(?:/jsx-runtime)?|react-dom(?:/client)?|@openuidev/react-lang|recharts|zod(?:/v4)?|(?:(?:\.\./|@/|src/)frontend_core/fcomponent/|\./)(?:runtime-host|openui-environment|document-icon))`;
 const relativeImports = String.raw`\./[\w-][\w.-]*(?:\.(?:ts|tsx|css))?`;
 export const prefabImports = String.raw`(?:${hostImports}|${relativeImports}|https://esm\.sh/.+|(?:\.\./|@/|src/)contracts/.+)`;
 const allowed = new RegExp(`^(?:${hostImports}|${relativeImports})$`);

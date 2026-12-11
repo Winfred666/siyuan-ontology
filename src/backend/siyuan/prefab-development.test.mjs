@@ -185,3 +185,16 @@ test('all helpers and CSS compile 1-to-1 and publish in one consistent map snaps
     assert.equal((await call('/prefabs/source/card.css', 'PUT', '')).statusCode, 200);
     assert.equal(raw(await call('/prefabs/compiled/card.css')), '');
 });
+
+
+test('accepted chart helpers keep the exact bundled Recharts dependency in one-to-one CJS', async () => {
+    const { service, call } = fixture();
+    await service.load();
+    const source = 'export { BarChart, LineChart, PieChart } from "recharts";';
+    assert.equal((await call('/prefabs/source/chart-view.ts', 'PUT', source)).statusCode, 200);
+    assert.match(raw(await call('/prefabs/compiled/chart-view.cjs')), /require\("recharts"\)/);
+    for (const name of ['recharts/umd', 'unbundled-chart', 'https://cdn.example/chart.js']) {
+        assert.equal((await call('/prefabs/source/chart-view.ts', 'PUT', `export * from "${name}";`)).statusCode, 400);
+    }
+    assert.equal(raw(await call('/prefabs/source/chart-view.ts')), source);
+});
