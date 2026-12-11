@@ -6,7 +6,7 @@ export const NEW_BLOCK = "__NEW__";
 export async function clearBeforeAttr(ids: string[]) {
     for (const id of ids) {
         const result = await fetchSyncPost("/api/attr/setBlockAttrs", { id, attrs: { [BEFORE_AGENT]: "" } });
-        if (result.code !== 0) throw new Error(result.msg || "Could not confirm changes.");
+        if (result.code !== 0) throw new Error(result.msg || "Could not clear pre-agent text.");
     }
 }
 
@@ -24,6 +24,11 @@ export async function revertAgentBlock(id: string, extraClearIds: string[] = [])
         if (extraClearIds.length) await clearBeforeAttr(extraClearIds);
         return { deleted: true };
     }
+    const domResp = await fetchSyncPost("/api/block/getBlockDOM", { id });
+    if (domResp.code !== 0 || !domResp.data?.dom) throw new Error(domResp.msg || "Block no longer exists.");
+    const native = document.createElement("div");
+    native.innerHTML = domResp.data.dom;
+    const current = native.firstElementChild!;
     const block = document.createElement("div");
     block.setAttribute("data-node-id", id);
     block.setAttribute("data-type", "NodeParagraph");
@@ -31,11 +36,16 @@ export async function revertAgentBlock(id: string, extraClearIds: string[] = [])
     editable.setAttribute("contenteditable", "true");
     editable.textContent = before;
     block.append(editable);
-    const updated = await fetchSyncPost("/api/block/updateBlock", { id, dataType: "dom", data: block.outerHTML });
+    const item = /^(NodeListItem|NodeTabItem)$/.test(current.getAttribute("data-type") ?? "");
+    if (item) {
+        block.removeAttribute("data-node-id");
+        current.replaceChildren(block);
+    }
+    const updated = await fetchSyncPost("/api/block/updateBlock", { id, dataType: "dom", data: (item ? current : block).outerHTML });
     if (updated.code !== 0) throw new Error(updated.msg || "Could not revert block.");
     const restored: Record<string, string> = { [BEFORE_AGENT]: "" };
     for (const [key, value] of Object.entries(attrs)) {
-        if (key !== "id" && key !== "updated" && key !== BEFORE_AGENT) restored[key] = value.replace(/\n/g, "_esc_newline_");
+        if (key !== "id" && key !== "updated" && key !== "tabs-active-id" && key !== BEFORE_AGENT) restored[key] = value.replace(/\n/g, "_esc_newline_");
     }
     const result = await fetchSyncPost("/api/attr/setBlockAttrs", { id, attrs: restored });
     if (result.code !== 0) throw new Error(result.msg || "Block reverted; could not restore attributes.");

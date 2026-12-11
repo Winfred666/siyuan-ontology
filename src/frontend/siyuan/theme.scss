@@ -8,7 +8,7 @@
     > .b3-list-item__text { margin-top: 4px; }
 }
 
-.okf-root {
+.okf-root, .protyle {
     --canvas-foreground: var(--b3-theme-on-background);
     --canvas-background: var(--b3-theme-background);
     --canvas-border: var(--b3-border-color);
@@ -44,7 +44,7 @@
     > .okf-canvas-tab { flex: 1; height: auto; }
 }
 
-.okf-root {
+.okf-root, .protyle {
     --openui-background: var(--canvas-surface);
     --openui-foreground: var(--canvas-background);
     --openui-sunk: var(--b3-theme-surface-light);
@@ -61,20 +61,19 @@
     --openui-danger-background: color-mix(in srgb, var(--openui-text-danger-primary) 18%, transparent);
 }
 
-.protyle-wysiwyg [data-node-id][custom-ontology-before-agent]:not([custom-ontology-before-agent=""]):not(:has([data-node-id][custom-ontology-before-agent]:not([custom-ontology-before-agent=""]))) {
-    background-image: linear-gradient(var(--okf-agent-tint), var(--okf-agent-tint));
-    --okf-agent-tint: color-mix(in srgb, var(--b3-card-success-background) 42%, transparent);
-    box-shadow: inset 3px 0 0 var(--b3-card-success-color);
-    border-radius: 0;
-    padding-left: 12px;
+$agent-pending: '[data-node-id][custom-ontology-before-agent]:not([custom-ontology-before-agent=""]):not(.protyle-wysiwyg__embed *)';
+$agent-modified: '#{$agent-pending}:not([custom-ontology-before-agent="__NEW__"])';
+.protyle-wysiwyg #{$agent-pending}:not(:has(#{$agent-modified})) {
+    background-color: var(--b3-card-success-background);
+    #{$agent-pending} { background-color: transparent; }
 }
 
 ::highlight(okf-agent-added) {
-    background-color: color-mix(in srgb, var(--b3-card-success-color) 28%, transparent);
+    background-color: var(--openui-success-background);
 }
 
 .okf-agent-old-preview {
-    padding: 8px 12px;
+    padding: 4px;
     max-height: 140px;
     overflow-y: auto;
     font-family: var(--b3-font-family-protyle, inherit);
@@ -82,43 +81,29 @@
     line-height: 1.625;
     white-space: pre-wrap;
     overflow-wrap: break-word;
-    opacity: 0.75;
-    color: var(--b3-theme-on-background);
+    user-select: text;
+    cursor: text;
+    color: var(--b3-theme-on-surface);
     background: var(--b3-card-error-background);
-    box-shadow: inset 3px 0 0 var(--b3-card-error-color);
     .okf-agent-del {
         color: var(--b3-card-error-color);
-        background: color-mix(in srgb, var(--b3-card-error-color) 20%, transparent);
+        background: var(--openui-danger-background);
         text-decoration: line-through;
     }
 }
 
-.okf-agent-controls {
+.okf-agent-controls, .okf-agent-actions {
     position: absolute;
     z-index: 10;
     box-sizing: border-box;
-    border-radius: 0;
-    background: var(--b3-theme-surface);
-    border: 1px solid var(--b3-border-color);
     &[hidden] { display: none; }
-    .okf-agent-actions { display: flex; gap: 2px; padding: 2px; }
-    button {
-        display: inline-flex;
-        align-items: center;
-        height: 22px;
-        padding: 0 6px;
-        border: 0;
-        border-radius: calc(var(--b3-border-radius) - 1px);
-        font-size: 12px;
-        line-height: 1;
-        white-space: nowrap;
-        color: var(--b3-theme-on-surface);
-        background: transparent;
-        cursor: pointer;
-        svg { width: 12px; height: 12px; }
-        &:hover, &:focus-visible { color: var(--b3-theme-primary); background: var(--b3-theme-primary-lightest); }
-        &:disabled { opacity: 0.5; cursor: default; }
-    }
+}
+.okf-agent-actions {
+    transform: translateX(-100%);
+    display: flex;
+    gap: 4px;
+    &:not([data-pending]) .okf-agent-accept, &:not([data-pending]) .okf-agent-revert, &:not([data-source]) .okf-agent-source { display: none; }
+    svg.lucide { fill: none; stroke: currentColor; color: var(--b3-theme-on-surface); cursor: pointer; }
 }
 
 .ontology-setup {

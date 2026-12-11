@@ -1,6 +1,9 @@
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { Check, Link, Undo2 } from "lucide-react";
 import { getAllModels, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 
-import { collectEditableText, highlightChanges, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights } from "./agent-native-diff";
+import { collectEditableText, highlightChanges, MODIFIED_BLOCKS, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights } from "./agent-native-diff";
 import { BEFORE_AGENT, NEW_BLOCK, clearBeforeAttr, revertAgentBlock } from "./agent-snapshot";
 import { diffText } from "./agent-text-diff";
 
@@ -34,18 +37,6 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         const doc = editor.ownerDocument;
         const controls = doc.createElement("div");
         controls.className = "okf-agent-controls";
-        const confirmBtn = doc.createElement("button");
-        confirmBtn.type = "button";
-        confirmBtn.className = "okf-agent-confirm";
-        confirmBtn.title = "Confirm changes";
-        confirmBtn.setAttribute("aria-label", confirmBtn.title);
-        confirmBtn.innerHTML = '<svg aria-hidden="true"><use href="#iconCheck"></use></svg>';
-        const revertBtn = doc.createElement("button");
-        revertBtn.type = "button";
-        revertBtn.className = "okf-agent-revert";
-        revertBtn.title = "Revert changes";
-        revertBtn.setAttribute("aria-label", revertBtn.title);
-        revertBtn.innerHTML = '<svg aria-hidden="true"><use href="#iconUndo"></use></svg>';
         const preview = doc.createElement("div");
         preview.className = "okf-agent-old-preview";
         preview.setAttribute("contenteditable", "false");
@@ -53,21 +44,31 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         preview.setAttribute("aria-label", "Previous text before agent edit");
         const actions = doc.createElement("div");
         actions.className = "okf-agent-actions";
-        actions.append(confirmBtn, revertBtn);
-        controls.append(actions);
-        controls.hidden = true;
-        content.append(controls);
+        const icons = createRoot(actions);
+        icons.render([
+            createElement(Check, { key: "accept", className: "okf-agent-accept", size: 16, role: "button", tabIndex: 0, "aria-label": "Accept changes" }, createElement("title", null, "Accept changes")),
+            createElement(Undo2, { key: "revert", className: "okf-agent-revert", size: 16, role: "button", tabIndex: 0, "aria-label": "Revert changes" }, createElement("title", null, "Revert changes")),
+            createElement(Link, { key: "source", className: "okf-agent-source", size: 16, role: "button", tabIndex: 0, "aria-label": "Open agent source" }, createElement("title", null, "Open agent source")),
+        ]);
+        controls.hidden = actions.hidden = true;
+        content.append(controls, actions);
 
         let alive = true, frame = 0, busy = false, signature = "";
         let point: { x: number; y: number } | undefined, target: HTMLElement | undefined;
 
         const find = (node: Node | null): HTMLElement | undefined => {
             const element = node instanceof Element ? node : node?.parentElement;
-            const block = element?.closest<HTMLElement>(PENDING_BLOCKS);
-            return block?.closest(".protyle-wysiwyg") === editor ? block : undefined;
+            let block = element?.closest<HTMLElement>(PENDING_BLOCKS);
+            let ancestor = block;
+            while (ancestor?.closest(".protyle-wysiwyg") === editor) {
+                if (!ancestor.querySelector(MODIFIED_BLOCKS)) block = ancestor;
+                ancestor = ancestor.parentElement?.closest<HTMLElement>(PENDING_BLOCKS);
+            }
+            block ??= element?.closest<HTMLElement>('[data-node-id][custom-agent-uri]:not([custom-agent-uri=""]):not(.protyle-wysiwyg__embed *)');
+            return block?.closest(".protyle-wysiwyg") === editor && (block.getAttribute(BEFORE_AGENT) || uriFor(block)) ? block : undefined;
         };
 
-        const hide = () => { controls.hidden = true; preview.remove(); };
+        const hide = () => { controls.hidden = actions.hidden = true; preview.remove(); };
         const render = () => {
             cancelAnimationFrame(frame);
             frame = 0;
@@ -78,8 +79,10 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
 
             const underPointer = point ? doc.elementFromPoint(point.x, point.y) : null;
             const retained = target && find(editor.querySelector(`[data-node-id="${target.dataset.nodeId}"]`));
-            const inside = (element: Node | null) => !!element && controls.contains(element);
-            const hovered = inside(underPointer) ? retained : find(underPointer);
+            const inside = (element: Node | null) => !!element && (controls.contains(element) || actions.contains(element));
+            const selection = doc.getSelection();
+            const selecting = selection && !selection.isCollapsed && preview.contains(selection.anchorNode);
+            const hovered = inside(underPointer) || selecting ? retained : find(underPointer);
             const focused = inside(doc.activeElement) ? retained
                 : editor.contains(doc.activeElement) ? find(doc.getSelection()?.focusNode ?? doc.activeElement) : undefined;
             target = hovered || focused || undefined;
@@ -88,28 +91,39 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             if (rect.bottom <= viewport.top || rect.top >= viewport.bottom || !rect.width || !rect.height) { hide(); return; }
             if (hideCurrent !== hide) hideCurrent?.();
             hideCurrent = hide;
-            controls.hidden = false;
+            actions.hidden = false;
             const before = target.getAttribute(BEFORE_AGENT) ?? "";
-            if (before === NEW_BLOCK) preview.remove();
+            const uri = uriFor(target);
+            actions.toggleAttribute("data-pending", !!before);
+            actions.toggleAttribute("data-source", !!uri);
+            actions.title = uri;
+            const modified = !!before && before !== NEW_BLOCK;
+            controls.hidden = !modified;
+            if (!modified) preview.remove();
             else {
                 const live = collectEditableText(target).text;
                 const next = `${before}\0${live}`;
                 if (signature !== next) { renderOldPreview(doc, preview, before, diffText(before, live).removed); signature = next; }
                 preview.dataset.blockId = target.dataset.nodeId;
-                controls.prepend(preview);
+                if (preview.parentElement !== controls) controls.prepend(preview);
             }
-            controls.style.width = before === NEW_BLOCK ? "max-content" : `${Math.min(380, rect.width, viewport.width - 16)}px`;
-            const width = controls.offsetWidth || 180, height = controls.offsetHeight || 26;
-            const x = Math.max(viewport.left, Math.min(rect.left, viewport.right - width));
-            const attr = target.querySelector(".protyle-attr")?.getBoundingClientRect();
-            const top = attr && attr.left < x + width && attr.right > x ? Math.min(rect.top, attr.top) : rect.top;
-            placeInContent(content, controls, x, rect.bottom + height <= viewport.bottom ? rect.bottom : top - height);
+            controls.style.width = `${rect.width}px`;
+            const badges = target.querySelector(":scope > .protyle-attr") ?? target.closest('[data-type="NodeListItem"]')?.querySelector(":scope > .protyle-attr");
+            const badgeRect = badges?.getBoundingClientRect();
+            const badge = badgeRect?.width && badgeRect.height ? badgeRect : undefined;
+            const actionHeight = actions.offsetHeight || 16;
+            placeInContent(content, actions, (badge ? badge.left - 4 : rect.right), rect.top - actionHeight);
+            if (modified) {
+                const height = controls.offsetHeight;
+                const top = Math.min(rect.top - actionHeight, badge?.top ?? rect.top);
+                placeInContent(content, controls, rect.left, rect.bottom + height <= viewport.bottom ? rect.bottom : top - height);
+            }
         };
 
         const refresh = () => { if (alive && !frame) frame = requestAnimationFrame(render); };
         const move = (event: PointerEvent) => { point = { x: event.clientX, y: event.clientY }; refresh(); };
         const leave = () => { point = undefined; refresh(); };
-        const preserveSelection = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); };
+        const preserveSelection = (event: Event) => { event.preventDefault(); event.stopPropagation(); };
 
         const reflect = (ids: string[], value: string) => {
             for (const id of ids) {
@@ -122,67 +136,49 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
 
         const pendingAncestorsToClear = (block: HTMLElement) => {
             const ids: string[] = [];
-            let cur = block.parentElement?.closest<HTMLElement>("[data-node-id]");
-            while (cur && cur.closest(".protyle-wysiwyg") === editor) {
-                const attr = cur.getAttribute(BEFORE_AGENT);
-                const curId = cur.dataset.nodeId;
-                if (attr && curId) {
-                    const others = [...cur.querySelectorAll<HTMLElement>(PENDING_BLOCKS)].filter(
-                        d => d !== block && !block.contains(d) && !d.contains(block) && !ids.includes(d.dataset.nodeId ?? ""),
-                    );
-                    if (!others.length) ids.push(curId);
-                }
-                cur = cur.parentElement?.closest<HTMLElement>("[data-node-id]");
+            for (let parent = block.parentElement?.closest<HTMLElement>(PENDING_BLOCKS);
+                parent?.closest(".protyle-wysiwyg") === editor;
+                parent = parent.parentElement?.closest<HTMLElement>(PENDING_BLOCKS)) {
+                const other = [...parent.querySelectorAll<HTMLElement>(PENDING_BLOCKS)].some(
+                    child => !block.contains(child) && !child.contains(block) && !ids.includes(child.dataset.nodeId!),
+                );
+                if (!other) ids.push(parent.dataset.nodeId!);
             }
             return ids;
         };
 
-        const setBusy = (state: boolean) => {
-            busy = state;
-            confirmBtn.disabled = state;
-            revertBtn.disabled = state;
-        };
-
-        const onConfirm = async (event: MouseEvent) => {
+        const onAction = async (event: MouseEvent | KeyboardEvent) => {
+            if ("key" in event && event.key !== "Enter" && event.key !== " ") return;
+            const icon = (event.target as Element).closest(".okf-agent-accept, .okf-agent-revert, .okf-agent-source");
+            if (!icon || !target || !active) return;
             preserveSelection(event);
-            const block = target;
-            const id = block?.dataset.nodeId;
-            if (!id || busy || !block?.getAttribute(BEFORE_AGENT)) return;
-            setBusy(true);
+            if (icon.classList.contains("okf-agent-source")) { const uri = uriFor(target); if (uri) openAgentUri(uri, openOpenUiUri); return; }
+            const id = target.dataset.nodeId;
+            if (!id || busy || !target.getAttribute(BEFORE_AGENT)) return;
+            busy = true;
             try {
-                const extra = pendingAncestorsToClear(block);
-                const clearing = [id, ...extra];
-                await clearBeforeAttr(clearing);
-                if (alive && active) reflect(clearing, "");
+                const extra = pendingAncestorsToClear(target);
+                const cleared = [id, ...extra];
+                if (icon.classList.contains("okf-agent-accept")) {
+                    for (const child of target.querySelectorAll<HTMLElement>(PENDING_BLOCKS)) if (child.dataset.nodeId) cleared.push(child.dataset.nodeId);
+                    await clearBeforeAttr(cleared);
+                } else await revertAgentBlock(id, extra);
+                if (alive && active) reflect(cleared, "");
             } catch (reason) { if (alive) showMessage(String(reason), 5000, "error"); }
-            finally { setBusy(false); refresh(); }
+            finally { busy = false; refresh(); }
         };
-
-        const onRevert = async (event: MouseEvent) => {
-            preserveSelection(event);
-            const block = target;
-            const id = block?.dataset.nodeId;
-            if (!id || busy || !block?.getAttribute(BEFORE_AGENT)) return;
-            setBusy(true);
-            try {
-                const extra = pendingAncestorsToClear(block);
-                await revertAgentBlock(id, extra);
-                if (alive && active) reflect([id, ...extra], "");
-            } catch (reason) { if (alive) showMessage(String(reason), 5000, "error"); }
-            finally { setBusy(false); refresh(); }
-        };
-
         const observer = new MutationObserver(refresh);
-        observer.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [BEFORE_AGENT] });
+        observer.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [BEFORE_AGENT, "custom-agent-uri"] });
         content.addEventListener("pointermove", move);
+        content.addEventListener("pointerover", move);
         content.addEventListener("pointerleave", leave);
         content.addEventListener("scroll", refresh);
         content.addEventListener("focusin", refresh);
         content.addEventListener("focusout", refresh);
         doc.addEventListener("selectionchange", refresh);
-        controls.addEventListener("mousedown", preserveSelection);
-        confirmBtn.addEventListener("click", onConfirm);
-        revertBtn.addEventListener("click", onRevert);
+        actions.addEventListener("mousedown", preserveSelection);
+        actions.addEventListener("click", onAction);
+        actions.addEventListener("keydown", onAction);
         editors.set(editor, {
             refresh,
             dispose() {
@@ -190,18 +186,21 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
                 cancelAnimationFrame(frame);
                 observer.disconnect();
                 content.removeEventListener("pointermove", move);
+                content.removeEventListener("pointerover", move);
                 content.removeEventListener("pointerleave", leave);
                 content.removeEventListener("scroll", refresh);
                 content.removeEventListener("focusin", refresh);
                 content.removeEventListener("focusout", refresh);
                 doc.removeEventListener("selectionchange", refresh);
-                controls.removeEventListener("mousedown", preserveSelection);
-                confirmBtn.removeEventListener("click", onConfirm);
-                revertBtn.removeEventListener("click", onRevert);
+                actions.removeEventListener("mousedown", preserveSelection);
+                actions.removeEventListener("click", onAction);
+                actions.removeEventListener("keydown", onAction);
+                icons.unmount();
                 editorHighlights.delete(editor);
                 syncHighlights(editorHighlights);
                 if (hideCurrent === hide) hideCurrent = undefined;
                 controls.remove();
+                actions.remove();
                 target = undefined;
             },
         });

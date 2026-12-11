@@ -1,7 +1,8 @@
 import { BEFORE_AGENT, NEW_BLOCK } from "./agent-snapshot";
 import { diffText, type CharRange } from "./agent-text-diff";
 
-export const PENDING_BLOCKS = `[data-node-id][${BEFORE_AGENT}]:not([${BEFORE_AGENT}=""])`;
+export const PENDING_BLOCKS = `[data-node-id][${BEFORE_AGENT}]:not([${BEFORE_AGENT}=""]):not(.protyle-wysiwyg__embed *)`;
+export const MODIFIED_BLOCKS = `${PENDING_BLOCKS}:not([${BEFORE_AGENT}="${NEW_BLOCK}"])`;
 
 interface TextSegment {
     node: Text;
@@ -23,13 +24,12 @@ export function placeInContent(content: HTMLElement, element: HTMLElement, x: nu
 }
 
 export function collectEditableText(block: HTMLElement) {
-    const editables = [...block.querySelectorAll<HTMLElement>('[contenteditable="true"]')].filter(
-        el => el.closest("[data-node-id]") === block || !block.querySelector(PENDING_BLOCKS),
-    );
+    const editables = [...block.querySelectorAll<HTMLElement>('[contenteditable="true"]')];
     const segments: TextSegment[] = [];
     const parts: string[] = [];
     let length = 0;
     const visit = (node: Node) => {
+        if (node instanceof Element && node.getAttribute("contenteditable") === "false") return;
         if (node.nodeType === 3) {
             const textNode = node as Text;
             const raw = textNode.data ?? "";
@@ -53,8 +53,8 @@ export function collectEditableText(block: HTMLElement) {
         }
         for (const child of node.childNodes ?? []) visit(child);
     };
-    editables.forEach((editable, idx) => {
-        if (idx > 0) {
+    editables.forEach(editable => {
+        if (length > 0) {
             parts.push("\n");
             length += 1;
         }
@@ -109,7 +109,7 @@ export function highlightChanges(editor: HTMLElement) {
     const ranges: Range[] = [];
     for (const block of editor.querySelectorAll<HTMLElement>(PENDING_BLOCKS)) {
         const before = block.getAttribute(BEFORE_AGENT);
-        if (!before || before === NEW_BLOCK || block.querySelector(PENDING_BLOCKS)) continue;
+        if (!before || before === NEW_BLOCK || block.querySelector(MODIFIED_BLOCKS)) continue;
         const { text, segments } = collectEditableText(block);
         ranges.push(...buildRanges(editor.ownerDocument, segments, diffText(before, text).added));
     }
