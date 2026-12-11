@@ -1,8 +1,24 @@
-import { BEFORE_AGENT, NEW_BLOCK } from "./agent-snapshot";
+import { BEFORE_AGENT, NEW_BLOCK, deletedLabel, isDeletedBlock } from "./agent-snapshot";
 import { diffText, type CharRange } from "./agent-text-diff";
 
 export const PENDING_BLOCKS = `[data-node-id][${BEFORE_AGENT}]:not([${BEFORE_AGENT}=""]):not(.protyle-wysiwyg__embed *)`;
 export const MODIFIED_BLOCKS = `${PENDING_BLOCKS}:not([${BEFORE_AGENT}="${NEW_BLOCK}"])`;
+
+export function syncDeletedBlocks(editor: HTMLElement, enabled = true) {
+    for (const block of editor.querySelectorAll<HTMLElement>(`${PENDING_BLOCKS},[data-ontology-deleted-label]`)) {
+        const deleted = enabled && isDeletedBlock(block);
+        const editable = block.querySelector<HTMLElement>(":scope > [contenteditable]");
+        if (deleted) {
+            block.setAttribute("data-ontology-deleted-label", deletedLabel(block.getAttribute(BEFORE_AGENT)!));
+            block.setAttribute("contenteditable", "false");
+            editable?.setAttribute("contenteditable", "false");
+        } else if (block.hasAttribute("data-ontology-deleted-label")) {
+            block.removeAttribute("data-ontology-deleted-label");
+            block.removeAttribute("contenteditable");
+            editable?.setAttribute("contenteditable", "true");
+        }
+    }
+}
 
 interface TextSegment {
     node: Text;

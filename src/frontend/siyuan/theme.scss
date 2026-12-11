@@ -63,9 +63,18 @@
 
 $agent-pending: '[data-node-id][custom-ontology-before-agent]:not([custom-ontology-before-agent=""]):not(.protyle-wysiwyg__embed *)';
 $agent-modified: '#{$agent-pending}:not([custom-ontology-before-agent="__NEW__"])';
-.protyle-wysiwyg #{$agent-pending}:not(:has(#{$agent-modified})) {
+.protyle-wysiwyg #{$agent-pending}:not(:has(#{$agent-modified})):not([data-ontology-deleted-label]) {
     background-color: var(--b3-card-success-background);
     #{$agent-pending} { background-color: transparent; }
+}
+
+.protyle-wysiwyg [data-ontology-deleted-label] {
+    padding: 4px 8px;
+    color: var(--b3-card-error-color);
+    background-color: var(--b3-card-error-background);
+    cursor: default;
+    &::before { content: attr(data-ontology-deleted-label); font-style: italic; }
+    > [contenteditable] { display: none; }
 }
 
 ::highlight(okf-agent-added) {

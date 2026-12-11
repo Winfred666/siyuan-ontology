@@ -1,15 +1,17 @@
 import { fetchSyncPost, openTab, type IEventBusMap, type Plugin } from "siyuan";
 
+import { deletedLabel, NEW_BLOCK } from "./agent-snapshot";
+
 export type PendingItem = { tag_title: "Diff"; timestamp: string; kind: "agent-edit"; title: string; uri: string };
 
 export async function collectPending(): Promise<PendingItem[]> {
     const result = await fetchSyncPost("/api/query/sql", {
-        stmt: "SELECT b.id, b.content, b.updated, (SELECT content FROM blocks WHERE id = b.root_id) AS document_title FROM blocks b JOIN attributes p ON p.block_id = b.id AND p.name = 'custom-ontology-before-agent' AND p.value != '' ORDER BY b.updated ASC, b.id ASC LIMIT -1",
+        stmt: "SELECT b.id, b.content, b.type, b.markdown, b.updated, (SELECT value FROM attributes WHERE block_id = b.id AND name = 'custom-ontology-before-agent' LIMIT 1) AS before_agent, (SELECT content FROM blocks WHERE id = b.root_id) AS document_title FROM blocks b WHERE EXISTS (SELECT 1 FROM attributes p WHERE p.block_id = b.id AND p.name = 'custom-ontology-before-agent' AND p.value != '') ORDER BY b.updated ASC, b.id ASC LIMIT -1",
     });
     if (result.code !== 0) throw new Error(result.msg || "Could not load Pending.");
     if (result.truncated) throw new Error(`Pending is incomplete: SiYuan limited the result to ${result.limit} rows.`);
-    const rows = (result.data ?? []) as { id: string; content: string; updated: string; document_title: string | null }[];
-    return rows.map(row => ({ tag_title: "Diff", timestamp: row.updated, kind: "agent-edit", title: `${row.document_title?.trim() || row.id} · ${row.content.trim() || row.id}`, uri: `siyuan://blocks/${row.id}` }));
+    const rows = (result.data ?? []) as { id: string; content: string; type: string; markdown: string; before_agent: string; updated: string; document_title: string | null }[];
+    return rows.map(row => ({ tag_title: "Diff", timestamp: row.updated, kind: "agent-edit", title: `${row.document_title?.trim() || row.id} · ${row.content.trim() || (row.type === "p" && !row.markdown.trim() && row.before_agent && row.before_agent !== NEW_BLOCK ? deletedLabel(row.before_agent) : row.id)}`, uri: `siyuan://blocks/${row.id}` }));
 }
 
 export function registerPendingDock(plugin: Plugin) {
@@ -51,46 +53,54 @@ export function registerPendingDock(plugin: Plugin) {
             wrapper.append(list);
             element.append(wrapper);
             let alive = true, busy = false, requested = 0, previous = "";
+            const rows = new Map<string, { row: HTMLLIElement; timestamp: HTMLTimeElement; title: HTMLDivElement }>();
             const message = (text: string) => {
+                rows.clear();
                 const row = doc.createElement("li");
                 row.className = "b3-list-item b3-list-item--hide-action";
                 row.textContent = text;
                 list.replaceChildren(row);
             };
             const render = (items: PendingItem[]) => {
-                list.replaceChildren();
+                if (!rows.size) list.replaceChildren();
+                const ids = new Set(items.map(item => item.uri));
+                for (const [id, view] of rows) if (!ids.has(id)) { view.row.remove(); rows.delete(id); }
                 if (!items.length) { message("No pending decisions"); return; }
-                for (const item of items) {
-                    const row = doc.createElement("li");
-                    row.className = "b3-list-item b3-list-item--two ontology-pending-item";
-                    const header = doc.createElement("button");
-                    header.type = "button";
-                    header.className = "b3-list-item__first b3-button b3-button--text";
-                    header.style.width = "100%";
-                    header.style.justifyContent = "flex-start";
-                    header.style.padding = "0";
-                    header.setAttribute("aria-label", "Go to decide");
-                    header.setAttribute("data-uri", item.uri);
-                    header.title = item.uri;
-                    header.onclick = () => {
-                        if (alive && active) openTab({ app: plugin.app, doc: { id: item.uri.slice("siyuan://blocks/".length), action: ["cb-get-hl", "cb-get-focus"] } });
-                    };
-                    const tag = doc.createElement("span");
-                    tag.className = "b3-chip b3-chip--small";
-                    tag.textContent = item.tag_title;
-                    const timestamp = doc.createElement("time");
-                    timestamp.className = "b3-list-item__meta";
-                    timestamp.textContent = item.timestamp.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/, "$1-$2-$3 $4:$5:$6");
-                    timestamp.dateTime = timestamp.textContent.replace(" ", "T");
-                    const space = doc.createElement("span");
-                    space.className = "fn__space";
-                    header.append(tag, space, timestamp);
-                    const title = doc.createElement("div");
-                    title.className = "b3-list-item__text";
-                    title.textContent = item.title;
-                    title.title = item.title;
-                    row.append(header, title);
-                    list.append(row);
+                for (const [index, item] of items.entries()) {
+                    let view = rows.get(item.uri);
+                    if (!view) {
+                        const row = doc.createElement("li");
+                        row.className = "b3-list-item b3-list-item--two ontology-pending-item";
+                        const header = doc.createElement("button");
+                        header.type = "button";
+                        header.className = "b3-list-item__first b3-button b3-button--text";
+                        header.style.width = "100%";
+                        header.style.justifyContent = "flex-start";
+                        header.style.padding = "0";
+                        header.setAttribute("aria-label", "Go to decide");
+                        header.setAttribute("data-uri", item.uri);
+                        header.title = item.uri;
+                        header.onclick = () => {
+                            if (alive && active) openTab({ app: plugin.app, doc: { id: item.uri.slice("siyuan://blocks/".length), action: ["cb-get-hl", "cb-get-focus"] } });
+                        };
+                        const tag = doc.createElement("span");
+                        tag.className = "b3-chip b3-chip--small";
+                        tag.textContent = item.tag_title;
+                        const timestamp = doc.createElement("time");
+                        timestamp.className = "b3-list-item__meta";
+                        const space = doc.createElement("span");
+                        space.className = "fn__space";
+                        header.append(tag, space, timestamp);
+                        const title = doc.createElement("div");
+                        title.className = "b3-list-item__text";
+                        row.append(header, title);
+                        view = { row, timestamp, title };
+                        rows.set(item.uri, view);
+                    }
+                    view.timestamp.textContent = item.timestamp.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/, "$1-$2-$3 $4:$5:$6");
+                    view.timestamp.dateTime = view.timestamp.textContent.replace(" ", "T");
+                    view.title.textContent = view.title.title = item.title;
+                    if (list.children[index] !== view.row) list.insertBefore(view.row, list.children[index] ?? null);
                 }
             };
             const refresh = async () => {

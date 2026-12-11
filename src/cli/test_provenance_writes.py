@@ -39,7 +39,7 @@ class ProvenanceWriteTests(unittest.TestCase):
         self.assertEqual(set(output['touched']), {OLD, NEW, CODE})
         for id in [OLD, NEW, CODE]:
             self.assertEqual(state['attrs'][id]['custom-agent-uri'], URI)
-            self.assertTrue(state['attrs'][id][BEFORE])
+            self.assertFalse(state['attrs'][id][BEFORE])
             self.assertEqual(state['attrs'][id]['bookmark'], 'human')
             self.assertEqual(state['attrs'][id]['custom-keep'], 'yes')
             self.assertEqual(state['attrs'][id]['memo'], 'same')

@@ -13,7 +13,7 @@ export async function fetchSyncPost(route, data) {
   return responses.get(route) ?? { code: 0 };
 }`);
 const { calls, responses } = await import(sdk);
-const { BEFORE_AGENT, NEW_BLOCK, revertAgentBlock } = await import(
+const { BEFORE_AGENT, NEW_BLOCK, clearBeforeAttr, revertAgentBlock, acceptAgentBlock, deletedLabel } = await import(
   moduleURL(source.replace('from "siyuan"', `from ${JSON.stringify(sdk)}`)),
 );
 
@@ -32,18 +32,54 @@ test('Revert reads only fresh raw native text, preserves human attrs, and delete
   } });
   assert.deepEqual(await revertAgentBlock('block'), { deleted: false });
   assert.equal(importedText, before);
-  assert.deepEqual(calls[2], { route: '/api/block/updateBlock', data: { id: 'block', dataType: 'dom', data: '<native-text-dom/>' } });
-  assert.deepEqual(calls[3].data.attrs, { [BEFORE_AGENT]: '', bookmark: 'human', memo: 'line1_esc_newline_line2', 'custom-agent-uri': 'siyuan://blocks/source' });
+  assert.deepEqual(calls[3], { route: '/api/block/updateBlock', data: { id: 'block', dataType: 'dom', data: '<native-text-dom/>' } });
+  assert.deepEqual(calls[4].data.attrs, { [BEFORE_AGENT]: '', bookmark: 'human', memo: 'line1_esc_newline_line2', 'custom-agent-uri': 'siyuan://blocks/source' });
 
   calls.length = 0;
   responses.set('/api/attr/getBlockAttrs', { code: 0, data: { [BEFORE_AGENT]: NEW_BLOCK } });
   assert.deepEqual(await revertAgentBlock('new'), { deleted: true });
-  assert.deepEqual(calls.map(c => c.route), ['/api/attr/getBlockAttrs', '/api/block/deleteBlock']);
+  assert.deepEqual(calls.map(c => c.route), ['/api/sqlite/flushTransaction', '/api/attr/getBlockAttrs', '/api/block/deleteBlock']);
 
   for (const attrs of [{}, { [BEFORE_AGENT]: '' }]) {
     calls.length = 0;
     responses.set('/api/attr/getBlockAttrs', { code: 0, data: attrs });
     await assert.rejects(() => revertAgentBlock('confirmed'), /no pre-agent text/);
-    assert.deepEqual(calls.map(c => c.route), ['/api/attr/getBlockAttrs']);
+    assert.deepEqual(calls.map(c => c.route), ['/api/sqlite/flushTransaction', '/api/attr/getBlockAttrs']);
   }
+});
+
+
+test('Accept clears only the baseline, and a failed fresh read never rejects stale content', async () => {
+  calls.length = 0;
+  await clearBeforeAttr(['block']);
+  assert.deepEqual(calls, [{ route: '/api/attr/setBlockAttrs', data: { id: 'block', attrs: { [BEFORE_AGENT]: '' } } }]);
+  responses.set('/api/sqlite/flushTransaction', { code: -1, msg: 'flush failed' });
+  calls.length = 0;
+  await assert.rejects(() => revertAgentBlock('block'), /flush failed/);
+  assert.deepEqual(calls, [{ route: '/api/sqlite/flushTransaction', data: {} }]);
+  responses.delete('/api/sqlite/flushTransaction');
+});
+
+
+test('Accept deletes a fresh empty original, but keeps human replacement content after a stale deletion view', async t => {
+  const original = globalThis.document;
+  t.after(() => { if (original === undefined) delete globalThis.document; else globalThis.document = original; });
+  let live = '';
+  globalThis.document = { createElement: () => ({ firstElementChild: {
+    getAttribute: () => 'NodeParagraph',
+    querySelector: () => ({ get textContent() { return live; }, querySelector: () => null }),
+  } }) };
+  responses.set('/api/block/getBlockDOM', { code: 0, data: { dom: '<native/>' } });
+  responses.set('/api/attr/getBlockAttrs', { code: 0, data: { [BEFORE_AGENT]: 'original words' } });
+  calls.length = 0;
+  await acceptAgentBlock('block');
+  assert.deepEqual(calls.map(c => c.route), ['/api/sqlite/flushTransaction', '/api/attr/getBlockAttrs', '/api/block/getBlockDOM', '/api/block/deleteBlock']);
+  live = 'human replacement';
+  calls.length = 0;
+  await acceptAgentBlock('block');
+  assert.equal(calls.at(-1).route, '/api/attr/setBlockAttrs');
+  assert.deepEqual(calls.at(-1).data.attrs, { [BEFORE_AGENT]: '' });
+  assert(!calls.some(c => c.route === '/api/block/deleteBlock'));
+  assert.equal(deletedLabel('one two three four five six seven eight'), '“one two three four five six…” is deleted');
+  assert(deletedLabel('测试'.repeat(100)).length < 70);
 });

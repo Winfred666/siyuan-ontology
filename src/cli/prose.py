@@ -22,7 +22,11 @@ class Blocks(HTMLParser):
         editable = attrs.get('contenteditable', str(editable).lower()) == 'true'
         if 'data-node-id' in attrs:
             self.blocks[id] = {'text': '', 'visible': '', 'excluded': excluded, 'parent': parent,
-                               'kind': attrs.get('data-type'), 'multiline': False}
+                               'kind': attrs.get('data-type'), 'multiline': False, 'media': False}
+        if editable and (tag in {'img', 'iframe', 'video', 'audio', 'input', 'svg'} or
+                         ('data-type' in attrs and 'data-node-id' not in attrs)):
+            for owner in {entry[1] for entry in self.stack} & self.blocks.keys():
+                self.blocks[owner]['media'] = True
         if attrs.get('contenteditable') == 'true':
             for owner in {entry[1] for entry in self.stack} & self.blocks.keys():
                 if self.blocks[owner]['visible']:

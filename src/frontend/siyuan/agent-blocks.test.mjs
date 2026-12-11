@@ -28,3 +28,28 @@ test('source routing keeps OpenUI internal and uses browser/Electron for externa
   assert.deepEqual(internal, ['openui://Text?text=source']);
   assert.equal(opened[1], 'siyuan://blocks/20260101000000-abcdefg');
 });
+
+
+test('deletion placeholder is read-only, prefix-only and removed when live content returns', async () => {
+  const { syncDeletedBlocks } = await import(native);
+  const attrs = new Map([['custom-ontology-before-agent', 'one two three four five six seven eight'], ['data-type', 'NodeParagraph']]);
+  let text = '';
+  const editable = { get textContent() { return text; }, querySelector: () => null, setAttribute: (key, value) => { editable[key] = value; } };
+  const block = {
+    getAttribute: key => attrs.get(key), hasAttribute: key => attrs.has(key),
+    setAttribute: (key, value) => attrs.set(key, value), removeAttribute: key => attrs.delete(key),
+    querySelector: () => editable,
+  };
+  const editor = { querySelectorAll: () => [block] };
+  syncDeletedBlocks(editor);
+  assert.equal(attrs.get('data-ontology-deleted-label'), '“one two three four five six…” is deleted');
+  assert.equal(attrs.get('contenteditable'), 'false');
+  assert.equal(editable.contenteditable, 'false');
+  text = 'replacement after deletion';
+  syncDeletedBlocks(editor);
+  assert(!attrs.has('data-ontology-deleted-label'));
+  assert(!attrs.has('contenteditable'));
+  assert.equal(editable.contenteditable, 'true');
+  text = ''; syncDeletedBlocks(editor); syncDeletedBlocks(editor, false);
+  assert(!attrs.has('data-ontology-deleted-label'), 'unload restores the native editor');
+});

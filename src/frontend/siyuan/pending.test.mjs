@@ -10,13 +10,16 @@ const sdk = url(`export const calls = [], tabs = [];
     export const openTab = options => tabs.push(options);`);
 const native = await import(sdk);
 const source = await readFile(new URL("./pending.ts", import.meta.url), "utf8");
+const snapshot = url(ts.transpileModule(await readFile(new URL("./agent-snapshot.ts", import.meta.url), "utf8"), {
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
+}).outputText.replace('from "siyuan"', `from ${JSON.stringify(sdk)}`));
 const compiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-}).outputText.replace('from "siyuan"', `from ${JSON.stringify(sdk)}`);
+}).outputText.replace('from "siyuan"', `from ${JSON.stringify(sdk)}`).replace('from "./agent-snapshot"', `from ${JSON.stringify(snapshot)}`);
 const { collectPending, registerPendingDock } = await import(url(compiled));
 const row = { id: "20261210000000-abcdefg", content: "Agent edited text <safe>", document_title: "Review file", updated: "20261210010000" };
 const label = `${row.document_title} · ${row.content}`;
-const sql = "SELECT b.id, b.content, b.updated, (SELECT content FROM blocks WHERE id = b.root_id) AS document_title FROM blocks b JOIN attributes p ON p.block_id = b.id AND p.name = 'custom-ontology-before-agent' AND p.value != '' ORDER BY b.updated ASC, b.id ASC LIMIT -1";
+const sql = "SELECT b.id, b.content, b.type, b.markdown, b.updated, (SELECT value FROM attributes WHERE block_id = b.id AND name = 'custom-ontology-before-agent' LIMIT 1) AS before_agent, (SELECT content FROM blocks WHERE id = b.root_id) AS document_title FROM blocks b WHERE EXISTS (SELECT 1 FROM attributes p WHERE p.block_id = b.id AND p.name = 'custom-ontology-before-agent' AND p.value != '') ORDER BY b.updated ASC, b.id ASC LIMIT -1";
 
 test("one collector provides a Diff tag, stored update timestamp and only the decision target", async () => {
     native.calls.length = 0;
@@ -44,8 +47,10 @@ test("100 collected items retain oldest-first server order with the latest at th
 class Element {
     children = []; attrs = {}; style = {};
     constructor(ownerDocument) { this.ownerDocument = ownerDocument; }
-    append(...children) { this.children.push(...children); }
-    replaceChildren(...children) { this.children = children; }
+    append(...children) { for (const child of children) this.insertBefore(child, null); }
+    replaceChildren(...children) { for (const child of [...this.children]) child.remove(); this.append(...children); }
+    remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
+    insertBefore(child, next) { child.remove(); child.parent = this; this.children.splice(next ? this.children.indexOf(next) : this.children.length, 0, child); }
     setAttribute(key, value) { this.attrs[key] = value; }
     querySelector() { return this.button ??= new Element(this.ownerDocument); }
 }
@@ -156,4 +161,34 @@ test("events during a request queue one newer read; stale results and unloaded r
     const pending = s.refresh.onclick(); s.dispose();
     finish({ code: 0, data: [row] }); await pending; await s.flush();
     assert.equal(s.element.children.length, 0); assert.equal(s.events.size, 0); assert.equal(s.timers.size, 0);
+});
+
+
+test("repeated edits upsert the same block row, never a title or intermediate entry", async t => {
+    const s = setup(t); await s.flush();
+    native.state.result = { code: 0, data: [row, { ...row, id: "other" }] };
+    await s.refresh.onclick();
+    const [original, other] = s.list.children, header = original.children[0];
+    const second = { ...row, content: "V2 with latest human edits", updated: "20261211010000" };
+    native.state.result = { code: 0, data: [{ ...row, id: "other" }, second] };
+    await s.refresh.onclick();
+    assert.deepEqual(s.list.children, [other, original]);
+    assert.equal(original.children[0], header);
+    assert.equal(original.children[1].textContent, `${row.document_title} · ${second.content}`);
+    assert.equal(header.children[2].textContent, "2026-12-11 01:00:00");
+    native.state.result = { code: 0, data: [{ ...row, id: "other" }] };
+    await s.refresh.onclick();
+    assert.deepEqual(s.list.children, [other]);
+    native.state.result = { code: 0, data: [row] };
+    await s.refresh.onclick();
+    assert.equal(s.list.children.length, 1);
+    assert.notEqual(s.list.children[0], original, "a cleared review cycle creates a fresh row");
+});
+
+
+test("empty deletion entries show the original prefix instead of a block ID", async () => {
+    native.state.result = { code: 0, data: [{ ...row, type: "p", markdown: "", content: "", before_agent: "The original several words should identify this deletion clearly" }] };
+    const [item] = await collectPending();
+    assert.equal(item.title, 'Review file · “The original several words should identify…” is deleted');
+    assert.equal(item.uri, `siyuan://blocks/${row.id}`);
 });

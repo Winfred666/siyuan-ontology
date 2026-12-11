@@ -21,17 +21,19 @@ def dom(id, text='text', kind='NodeParagraph', extra=''):
 
 @contextmanager
 def backend(before='', after='', attrs=None, reject=False, tag_error=False, read_error=False, stale_nested=False):
-    calls, state = [], {'written': False, 'attrs': attrs or {}, 'stale': {}}
+    calls, state = [], {'written': False, 'attrs': attrs or {}, 'stale': {}, 'before': before, 'after': after}
 
     def respond(request):
         path, args = request.url.path, json.loads(request.content)
         calls.append((path, args, request))
         code, msg, data = 0, '', None
         id = args.get('id')
-        if path == '/api/block/getBlockInfo':
+        if path == '/api/sqlite/flushTransaction':
+            state['stale'].clear()
+        elif path == '/api/block/getBlockInfo':
             data = {'rootID': DOC}
         elif path == '/api/block/getBlockDOM':
-            data = {'id': id, 'dom': after if state['written'] else before}
+            data = {'id': id, 'dom': state['after'] if state['written'] else state['before']}
         elif path == '/api/attr/getBlockAttrs':
             data = state['stale'].get(id, state['attrs'].get(id, {})).copy()
             if read_error:
@@ -41,6 +43,9 @@ def backend(before='', after='', attrs=None, reject=False, tag_error=False, read
                 code, msg = -1, 'attribute denied'
             else:
                 state['attrs'].setdefault(id, {}).update({key: value.strip().replace('_esc_newline_', '\n') if key == BEFORE else value.replace('_esc_newline_', '\n') for key, value in args['attrs'].items()})
+        elif path == '/api/block/deleteBlock':
+            state['attrs'].pop(id, None)
+            state['deleted'] = id
         elif path in WRITES.values():
             if reject:
                 code, msg = -1, 'native write rejected'

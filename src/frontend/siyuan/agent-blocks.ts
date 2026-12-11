@@ -3,8 +3,8 @@ import { createRoot } from "react-dom/client";
 import { Check, Link, Undo2 } from "lucide-react";
 import { getAllModels, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 
-import { collectEditableText, highlightChanges, MODIFIED_BLOCKS, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights } from "./agent-native-diff";
-import { BEFORE_AGENT, NEW_BLOCK, clearBeforeAttr, revertAgentBlock } from "./agent-snapshot";
+import { collectEditableText, highlightChanges, MODIFIED_BLOCKS, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights, syncDeletedBlocks } from "./agent-native-diff";
+import { BEFORE_AGENT, NEW_BLOCK, acceptAgentBlock, isDeletedBlock, revertAgentBlock } from "./agent-snapshot";
 import { diffText } from "./agent-text-diff";
 
 const uriFor = (block: Element) => {
@@ -74,6 +74,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             frame = 0;
             if (!alive) return;
             const viewport = content.getBoundingClientRect();
+            syncDeletedBlocks(editor);
             editorHighlights.set(editor, highlightChanges(editor));
             syncHighlights(editorHighlights);
 
@@ -97,7 +98,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             actions.toggleAttribute("data-pending", !!before);
             actions.toggleAttribute("data-source", !!uri);
             actions.title = uri;
-            const modified = !!before && before !== NEW_BLOCK;
+            const modified = !!before && before !== NEW_BLOCK && !isDeletedBlock(target);
             controls.hidden = !modified;
             if (!modified) preview.remove();
             else {
@@ -161,7 +162,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
                 const cleared = [id, ...extra];
                 if (icon.classList.contains("okf-agent-accept")) {
                     for (const child of target.querySelectorAll<HTMLElement>(PENDING_BLOCKS)) if (child.dataset.nodeId) cleared.push(child.dataset.nodeId);
-                    await clearBeforeAttr(cleared);
+                    await acceptAgentBlock(id, cleared.filter(blockId => blockId !== id));
                 } else await revertAgentBlock(id, extra);
                 if (alive && active) reflect(cleared, "");
             } catch (reason) { if (alive) showMessage(String(reason), 5000, "error"); }
@@ -185,6 +186,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
                 alive = false;
                 cancelAnimationFrame(frame);
                 observer.disconnect();
+                syncDeletedBlocks(editor, false);
                 content.removeEventListener("pointermove", move);
                 content.removeEventListener("pointerover", move);
                 content.removeEventListener("pointerleave", leave);

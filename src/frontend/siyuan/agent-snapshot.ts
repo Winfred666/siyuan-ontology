@@ -10,12 +10,45 @@ export async function clearBeforeAttr(ids: string[]) {
     }
 }
 
-export async function revertAgentBlock(id: string, extraClearIds: string[] = []): Promise<{ deleted: boolean }> {
+export function deletedLabel(before: string) {
+    const text = before.replace(/\s+/g, " ").trim();
+    const prefix = [...text.split(" ").slice(0, 6).join(" ")].slice(0, 48).join("");
+    return `“${prefix}${prefix.length < text.length ? "…" : ""}” is deleted`;
+}
+
+export function isDeletedBlock(block: Element, before = block.getAttribute(BEFORE_AGENT)) {
+    const editable = block.querySelector(":scope > [contenteditable]");
+    return !!before && before !== NEW_BLOCK && block.getAttribute("data-type") === "NodeParagraph" && !!editable
+        && !(editable.textContent ?? "").replace(/[\u200b\u2060]/g, "")
+        && !editable.querySelector("img,iframe,video,audio,input,svg,[data-type]");
+}
+
+async function freshAttrs(id: string) {
+    const flushed = await fetchSyncPost("/api/sqlite/flushTransaction", {});
+    if (flushed.code !== 0) throw new Error(flushed.msg || "Could not read current block state.");
     const attrResp = await fetchSyncPost("/api/attr/getBlockAttrs", { id });
     if (attrResp.code !== 0 || !attrResp.data || typeof attrResp.data !== "object") {
         throw new Error(attrResp.msg || "Could not read block attributes.");
     }
-    const attrs = attrResp.data as Record<string, string>;
+    return attrResp.data as Record<string, string>;
+}
+
+export async function acceptAgentBlock(id: string, extraClearIds: string[] = []) {
+    const attrs = await freshAttrs(id);
+    if (!attrs[BEFORE_AGENT]) throw new Error("Block has no pre-agent text.");
+    const response = await fetchSyncPost("/api/block/getBlockDOM", { id });
+    if (response.code !== 0 || !response.data?.dom) throw new Error(response.msg || "Block no longer exists.");
+    const native = document.createElement("div");
+    native.innerHTML = response.data.dom;
+    if (isDeletedBlock(native.firstElementChild!, attrs[BEFORE_AGENT])) {
+        const deleted = await fetchSyncPost("/api/block/deleteBlock", { id });
+        if (deleted.code !== 0) throw new Error(deleted.msg || "Could not delete block.");
+        if (extraClearIds.length) await clearBeforeAttr(extraClearIds);
+    } else await clearBeforeAttr([id, ...extraClearIds]);
+}
+
+export async function revertAgentBlock(id: string, extraClearIds: string[] = []): Promise<{ deleted: boolean }> {
+    const attrs = await freshAttrs(id);
     const before = attrs[BEFORE_AGENT];
     if (!before) throw new Error("Block has no pre-agent text.");
     if (before === NEW_BLOCK) {
