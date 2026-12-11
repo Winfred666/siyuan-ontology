@@ -95,7 +95,7 @@ test('one generic tab renders structured props, focuses canonical duplicates, un
   assert.equal(removed(), click);
   assert.equal(service.openOpenUiUri(href), false);
 });
-test('capture consumes only unmodified primary OpenUI clicks on Protyle links and custom anchors', t => {
+test('capture consumes plain and Command primary OpenUI clicks on Protyle links and custom anchors', t => {
   const { Element, click } = environment(t);
   const event = (attribute, href, changes = {}) => {
     const link = new Element(); link.attributes = { [attribute]: href };
@@ -104,17 +104,21 @@ test('capture consumes only unmodified primary OpenUI clicks on Protyle links an
     click(result); return result;
   };
   for (const attribute of ['data-href', 'href']) {
-    const intercepted = event(attribute, 'openui://Text?text=literal');
-    assert.equal(intercepted.prevented, true); assert.equal(intercepted.stopped, true);
+    for (const metaKey of [false, true]) {
+      const intercepted = event(attribute, `openui://Text?text=${attribute}-${metaKey}`, { metaKey });
+      assert.equal(intercepted.prevented, true); assert.equal(intercepted.stopped, true);
+    }
   }
-  for (const changes of [{ button: 1 }, { button: 2 }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { defaultPrevented: true }]) {
-    assert.equal(event('data-href', 'openui://Text?text=literal', changes).prevented, undefined);
-  }
-  for (const href of ['file:///tmp', 'https://example.com', 'siyuan://blocks/document']) {
-    assert.equal(event('href', href).prevented, undefined);
+  for (const metaKey of [false, true]) {
+    for (const changes of [{ button: 1 }, { button: 2 }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { defaultPrevented: true }]) {
+      assert.equal(event('data-href', 'openui://Text?text=literal', { ...changes, metaKey }).prevented, undefined);
+    }
+    for (const href of ['file:///tmp', 'https://example.com', 'siyuan://blocks/document']) {
+      assert.equal(event('href', href, { metaKey }).prevented, undefined);
+    }
   }
   assert.equal(event('data-href', 'openui://Unknown').prevented, true);
-  assert.equal(stubs.calls.length, 1);
+  assert.equal(stubs.calls.length, 4);
   assert.equal(stubs.messages.length, 1);
 });
 
