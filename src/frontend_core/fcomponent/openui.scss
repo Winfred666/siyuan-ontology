@@ -9,7 +9,8 @@
     .okf-view-error { padding: 4px; border-left: 2px solid var(--canvas-primary); overflow-wrap: anywhere; }
     .okf-openui-inline {
         height: auto; min-height: 160px; border: 1px solid var(--canvas-border);
-        > .okf-openui-actions { display: flex; justify-content: flex-end; }
+        > .okf-openui-actions { display: flex; justify-content: flex-end; opacity: 0; pointer-events: none; }
+        &:hover > .okf-openui-actions, &:focus-within > .okf-openui-actions { opacity: 1; pointer-events: auto; }
         > .okf-openui-content { padding-top: 0; }
         .okf-openui-webview { flex: none; height: min(480px, 60vh); min-height: 0; overflow: auto; }
     }
