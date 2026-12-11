@@ -30,7 +30,7 @@ export default class OntologyCanvasPlugin extends Plugin {
         const debounceSettings = createDebounceSettings(this);
         void debounceSettings.loaded.catch(reason => error(String(reason)));
         const host = createHostCapabilities(backend);
-        this.disposePending = registerPendingDock(this, uri => this.uriTabs?.openOpenUiUri(uri) ?? false);
+        this.disposePending = registerPendingDock(this);
         await registerNativePrefabs(this.name);
         this.uriTabs = registerOpenUiUriTabs(this, host);
         this.disposeAgentBlocks = registerAgentBlocks(this, this.uriTabs.openOpenUiUri);

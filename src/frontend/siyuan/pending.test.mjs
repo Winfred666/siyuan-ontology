@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 
 const url = source => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
-const sdk = url(`export const calls = [], tabs = [], sources = [];
+const sdk = url(`export const calls = [], tabs = [];
     export const state = { result: {code: 0, data: []} };
     export async function fetchSyncPost(route, data) { calls.push({route, data}); return state.result; }
     export const openTab = options => tabs.push(options);`);
@@ -12,23 +12,19 @@ const native = await import(sdk);
 const source = await readFile(new URL("./pending.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-}).outputText.replace('from "siyuan"', `from ${JSON.stringify(sdk)}`).replace(
-    'import { openAgentUri } from "./agent-blocks";',
-    `import { sources } from ${JSON.stringify(sdk)}; const openAgentUri = (uri, open) => { sources.push(uri); open(uri); };`,
-);
+}).outputText.replace('from "siyuan"', `from ${JSON.stringify(sdk)}`);
 const { collectPending, registerPendingDock } = await import(url(compiled));
-const row = { id: "20261210000000-abcdefg", content: "Agent edited text <safe>", document_title: "Review file", updated: "20261210010000", source_uri: "openui://Text?text=source" };
-const label = `Diff ${row.document_title} · ${row.content}`;
-const sql = "SELECT b.id, b.content, b.updated, a.value AS source_uri, (SELECT content FROM blocks WHERE id = b.root_id) AS document_title FROM blocks b JOIN attributes p ON p.block_id = b.id AND p.name = 'custom-ontology-before-agent' AND p.value != '' LEFT JOIN attributes a ON a.block_id = b.id AND a.name = 'custom-agent-uri' ORDER BY b.updated DESC LIMIT -1";
+const row = { id: "20261210000000-abcdefg", content: "Agent edited text <safe>", document_title: "Review file", updated: "20261210010000" };
+const label = `${row.document_title} · ${row.content}`;
+const sql = "SELECT b.id, b.content, b.updated, (SELECT content FROM blocks WHERE id = b.root_id) AS document_title FROM blocks b JOIN attributes p ON p.block_id = b.id AND p.name = 'custom-ontology-before-agent' AND p.value != '' ORDER BY b.updated ASC, b.id ASC LIMIT -1";
 
-test("one exact collector yields flat native block items and optional safe sources", async () => {
+test("one collector provides a Diff tag, stored update timestamp and only the decision target", async () => {
     native.calls.length = 0;
-    native.state.result = { code: 0, data: [row, { ...row, id: "second", content: "", source_uri: null }, { ...row, source_uri: "javascript:alert(1)" }] };
+    native.state.result = { code: 0, data: [row, { ...row, id: "second", content: "" }] };
     const items = await collectPending();
     assert.deepEqual(native.calls, [{ route: "/api/query/sql", data: { stmt: sql } }]);
-    assert.deepEqual(items[0], { kind: "agent-edit", title: label, uri: `siyuan://blocks/${row.id}`, sourceUri: row.source_uri });
-    assert.deepEqual(items[1], { kind: "agent-edit", title: "Diff Review file · second", uri: "siyuan://blocks/second" });
-    assert.equal("sourceUri" in items[2], false);
+    assert.deepEqual(items[0], { tag_title: "Diff", timestamp: row.updated, kind: "agent-edit", title: label, uri: `siyuan://blocks/${row.id}` });
+    assert.deepEqual(items[1], { tag_title: "Diff", timestamp: row.updated, kind: "agent-edit", title: "Review file · second", uri: "siyuan://blocks/second" });
     native.state.result = { code: 0, data: null };
     assert.deepEqual(await collectPending(), []);
     native.state.result = { code: 1, msg: "Query failed" };
@@ -37,10 +33,12 @@ test("one exact collector yields flat native block items and optional safe sourc
     await assert.rejects(collectPending(), /incomplete.*64 rows/);
 });
 
-test("100 collected items retain server order without a client-side limit", async () => {
-    const rows = Array.from({ length: 100 }, (_, i) => ({ ...row, id: `block-${i}`, content: `Edit ${i}` }));
+test("100 collected items retain oldest-first server order with the latest at the bottom", async () => {
+    const rows = Array.from({ length: 100 }, (_, i) => ({ ...row, id: `block-${i}`, content: `Edit ${i}`, updated: `2026121001${String(Math.floor(i / 60)).padStart(2, "0")}${String(i % 60).padStart(2, "0")}` }));
     native.state.result = { code: 0, data: rows, limit: 0, truncated: false };
-    assert.deepEqual((await collectPending()).map(item => item.uri), rows.map(row => `siyuan://blocks/${row.id}`));
+    const items = await collectPending();
+    assert.deepEqual(items.map(item => item.uri), rows.map(row => `siyuan://blocks/${row.id}`));
+    assert.equal(items.at(-1).timestamp, rows.at(-1).updated);
 });
 
 class Element {
@@ -60,13 +58,13 @@ function setup(t) {
     t.after(() => { globalThis.setTimeout = oldTimeout; globalThis.clearTimeout = oldClear; });
     native.calls.length = 0;
     native.state.result = { code: 0, data: [] };
-    native.tabs.length = native.sources.length = 0;
-    const doc = { createElement: () => new Element(doc) }, element = new Element(doc), internal = [];
+    native.tabs.length = 0;
+    const doc = { createElement: () => new Element(doc) }, element = new Element(doc);
     const events = new Map();
     const eventBus = { on: (name, fn) => events.set(name, fn), off(name, fn) { assert.equal(events.get(name), fn); events.delete(name); } };
     let options;
     const app = {};
-    const dispose = registerPendingDock({ app, eventBus, addDock(value) { options = value; } }, uri => { internal.push(uri); return true; });
+    const dispose = registerPendingDock({ app, eventBus, addDock(value) { options = value; } });
     t.after(dispose);
     const model = { element };
     options.init.call(model);
@@ -74,7 +72,7 @@ function setup(t) {
     const debounce = async () => { const callbacks = [...timers.values()]; timers.clear(); callbacks.forEach(fn => fn()); await flush(); };
     const emit = (name, detail = {}) => events.get(name)?.({ detail });
     const wrapper = element.children[0], list = wrapper.children[0], refresh = wrapper.button;
-    return { options, app, model, element, wrapper, list, refresh, internal, timers, events, emit, flush, debounce, dispose };
+    return { options, app, model, element, wrapper, list, refresh, timers, events, emit, flush, debounce, dispose };
 }
 
 test("native events coalesce one refresh, preserve navigation, and drive 100 to 99 to empty", async t => {
@@ -90,13 +88,25 @@ test("native events coalesce one refresh, preserve navigation, and drive 100 to 
     assert.equal(list.children[0].textContent, "No pending decisions");
     native.state.result = { code: 0, data: [row] };
     await refresh.onclick();
-    const pending = list.children[0], [target, source] = pending.children;
-    assert.equal(pending.className, "b3-list-item");
-    assert.equal(target.textContent, label);
-    target.onclick();
+    const pending = list.children[0], [header, title] = pending.children;
+    const [tag, space, timestamp] = header.children;
+    assert.equal(pending.className, "b3-list-item b3-list-item--two");
+    assert.equal(header.className, "b3-list-item__first b3-button b3-button--text");
+    assert.equal(header.style.width, "100%");
+    assert.equal(header.style.justifyContent, "flex-start");
+    assert.equal(space.className, "fn__space");
+    assert.equal(tag.className, "b3-chip b3-chip--small");
+    assert.equal(tag.textContent, "Diff");
+    assert.equal(timestamp.textContent, "2026-12-10 01:00:00");
+    assert.equal(timestamp.dateTime, "2026-12-10T01:00:00");
+    assert.equal(header.type, "button");
+    assert.equal(header.attrs["aria-label"], "Go to decide");
+    assert.equal(header.attrs["data-uri"], `siyuan://blocks/${row.id}`);
+    assert.equal(title.textContent, label);
+    assert.equal(pending.children.length, 2);
+    assert.equal(header.children.length, 3);
+    header.onclick();
     assert.deepEqual(native.tabs, [{ app: s.app, doc: { id: row.id, action: ["cb-get-hl", "cb-get-focus"] } }]);
-    source.onclick();
-    assert.deepEqual(s.internal, [row.source_uri]);
     emit("ws-main", { cmd: "unrelated" }); assert.equal(timers.size, 0);
     emit("sync-end"); await debounce();
     assert.equal(list.children[0], pending, "unchanged results preserve keyboard focus");
@@ -122,10 +132,10 @@ test("native events coalesce one refresh, preserve navigation, and drive 100 to 
     emit("sync-end"); assert.equal(timers.size, 1);
     s.dispose(); s.dispose();
     assert.equal(s.element.children.length, 0); assert.equal(timers.size, 0); assert.equal(events.size, 0);
-    target.onclick(); source.onclick();
+    header.onclick();
     staleEvent({ detail: { cmd: "transactions" } }); assert.equal(timers.size, 0);
     s.options.init.call(s.model); s.options.destroy.call(s.model);
-    assert.equal(native.tabs.length, 1); assert.equal(s.internal.length, 1); assert.equal(s.element.children.length, 0);
+    assert.equal(native.tabs.length, 1); assert.equal(s.element.children.length, 0);
 });
 
 test("events during a request queue one newer read; stale results and unloaded requests never render", async t => {
@@ -140,7 +150,7 @@ test("events during a request queue one newer read; stale results and unloaded r
     assert.equal(native.calls.length, 3);
     assert.equal(s.list.children[0].textContent, "No pending decisions");
     finishNew({ code: 0, data: [row] }); await s.flush();
-    assert.equal(s.list.children[0].children[0].textContent, label);
+    assert.equal(s.list.children[0].children[1].textContent, label);
     let finish;
     native.state.result = new Promise(resolve => { finish = resolve; });
     const pending = s.refresh.onclick(); s.dispose();

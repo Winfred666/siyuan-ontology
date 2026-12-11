@@ -181,6 +181,10 @@ test('one native block at rest, one transient read-only preview on hover/caret, 
 
 test('Confirm clears custom-ontology-before-agent="", Revert restores modified or deletes newly added blocks', async t => {
   const s = setup(t); const { block, controls, confirmBtn, revertBtn, pointer, event, flush, highlights } = s;
+  assert.equal(confirmBtn.innerHTML, '<svg aria-hidden="true"><use href="#iconCheck"></use></svg>');
+  assert.equal(revertBtn.innerHTML, '<svg aria-hidden="true"><use href="#iconUndo"></use></svg>');
+  assert.equal(confirmBtn.getAttribute('aria-label'), 'Confirm changes');
+  assert.equal(revertBtn.getAttribute('aria-label'), 'Revert changes');
   pointer(block);
   const clickConfirm = confirmBtn.listeners.get('click');
   native.result = { code: 1, msg: 'Native write failed' };

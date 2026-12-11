@@ -39,13 +39,13 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         confirmBtn.className = "okf-agent-confirm";
         confirmBtn.title = "Confirm changes";
         confirmBtn.setAttribute("aria-label", confirmBtn.title);
-        confirmBtn.innerHTML = '<svg aria-hidden="true"><use href="#iconCheck"></use></svg><span>Confirm</span>';
+        confirmBtn.innerHTML = '<svg aria-hidden="true"><use href="#iconCheck"></use></svg>';
         const revertBtn = doc.createElement("button");
         revertBtn.type = "button";
         revertBtn.className = "okf-agent-revert";
         revertBtn.title = "Revert changes";
         revertBtn.setAttribute("aria-label", revertBtn.title);
-        revertBtn.textContent = "↩ Revert";
+        revertBtn.innerHTML = '<svg aria-hidden="true"><use href="#iconUndo"></use></svg>';
         const preview = doc.createElement("div");
         preview.className = "okf-agent-old-preview";
         preview.setAttribute("contenteditable", "false");
