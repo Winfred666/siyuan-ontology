@@ -4,93 +4,114 @@ import test from "node:test";
 import { spawnSync } from "node:child_process";
 import ts from "typescript";
 
-const prompts = ts.transpileModule(await readFile(new URL("./setup-prompts.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
-const promptURL = `data:text/javascript;base64,${Buffer.from(prompts).toString("base64")}`;
-const source = (await readFile(new URL("./setup-policy.ts", import.meta.url), "utf8")).replace('"./setup-prompts"', JSON.stringify(promptURL));
-const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext } });
-const { setupPolicyPatch, agentCapabilityNames, mcpCapabilityNames, execHandoff, cliHandoff, installerPath } =
-    await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
-const capabilities = [...new Set([...agentCapabilityNames, ...mcpCapabilityNames])].map(name =>
-    ({ id: `native/backend/${name}`, source: "native", runtime: "kernel", name }));
+const moduleURL = source => `data:text/javascript;base64,${Buffer.from(ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
+}).outputText).toString("base64")}`;
+const promptURL = moduleURL(await readFile(new URL("./setup-prompts.ts", import.meta.url), "utf8"));
+const policyURL = moduleURL(await readFile(new URL("./setup-policy.ts", import.meta.url), "utf8"));
+const { instructionMarker, siyuanInstructions, setupInstructions, agentHandoff } = await import(promptURL);
+const { setupPolicyPatch, execHandoff, installerPath } = await import(policyURL);
+const apiURL = moduleURL((await readFile(new URL("./setup-api.ts", import.meta.url), "utf8"))
+    .replace('"./setup-policy"', JSON.stringify(policyURL)).replace('"./setup-prompts"', JSON.stringify(promptURL)));
+const { readSetupInstallation, configureSetupAgents } = await import(apiURL);
+const contract = { endpoint: "/mcp", capabilities: [{ id: "plugin/backend/ontology/note_write", name: "note_write" }],
+    requiredNativeDeny: ["native/backend/block"] };
 
-test("native policies resolve manifest IDs, deny previous exceptions and patch no unrelated settings", () => {
-    capabilities.find(item => item.name === "image").id = "native/backend/host-image";
-    const previous = { default: "allow", overrides: { "plugin/old": "allow", "native/backend/block": "allow" } };
+test("published policy overrides both scopes without replacing unrelated choices, defaults or servers", () => {
+    const previous = { default: "allow", overrides: { "plugin/keep": "allow", "native/frontend/open_search": "deny", "native/backend/search": "deny", "native/backend/block": "allow" } };
     const ai = { agent: { capabilityPolicy: previous, approvalPolicy: { default: "risk" } },
         mcp: { exposurePolicy: previous, servers: [{ id: "keep", url: "https://example.test/mcp" }] } };
-    const patch = setupPolicyPatch(capabilities, ai);
-    const agent = patch.ai.agent.capabilityPolicy, mcp = patch.ai.mcp.exposurePolicy;
-    assert.equal(agent.default, "deny");
-    assert.equal(mcp.default, "deny");
+    const patch = setupPolicyPatch(contract, ai);
     assert.deepEqual(Object.keys(patch.ai.agent), ["capabilityPolicy"]);
     assert.deepEqual(Object.keys(patch.ai.mcp), ["exposurePolicy"]);
-    for (const policy of [agent, mcp]) {
-        assert.equal(policy.overrides["plugin/old"], "deny");
-        assert.equal(policy.overrides["native/backend/block"], "deny");
-        assert.equal(policy.overrides["native/backend/host-image"], "allow");
+    for (const policy of [patch.ai.agent.capabilityPolicy, patch.ai.mcp.exposurePolicy]) {
+        assert.equal(policy.default, "allow");
+        assert.equal(policy.overrides["plugin/keep"], "allow");
+        assert.equal(policy.overrides["native/frontend/open_search"], "deny");
+        assert.equal(policy.overrides["native/backend/search"], "deny");
+        assert.equal(policy.overrides[contract.capabilities[0].id], "allow");
+        assert.equal(policy.overrides[contract.requiredNativeDeny[0]], "deny");
     }
-    assert.equal(agent.overrides["native/frontend/focus_block"], "allow");
-    assert.equal(agent.overrides["native/frontend/open_document"], "allow");
-    assert.equal(agent.overrides["native/frontend/open_search"], "allow");
-    assert.equal(mcp.overrides["native/frontend/open_search"], undefined);
-    assert.equal(mcp.overrides["native/backend/mcp"], undefined);
-    assert.equal(previous.overrides["plugin/old"], "allow");
-    assert.throws(() => setupPolicyPatch([], ai), /No policies changed/);
+    assert.equal(previous.overrides["native/backend/block"], "allow");
 });
 
-const apiSource = ts.transpileModule((await readFile(new URL('./setup-api.ts', import.meta.url), 'utf8'))
-    .replace('"./setup-policy"', JSON.stringify(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)),
-{ compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext } }).outputText;
-const { readSetupInstallation, readSetupContext } = await import(`data:text/javascript;base64,${Buffer.from(apiSource).toString('base64')}`);
+test("only the owned paragraph changes, once, with the exact shared prompt", () => {
+    const user = "User instructions.\nKeep this line.\n\nAnother paragraph.\n";
+    const old = `${instructionMarker}\nOld guidance.\nOld continuation.`;
+    const expected = `${instructionMarker}\nOperate this vault exclusively through the plugin MCP tools; do not bypass them with raw write tools. Before creating or modifying vault structure, read the vault root \`index\` and follow constraints in \`meta/\`.\n\n${user}`;
+    assert.equal(setupInstructions(`${user}\n\n${old}`), `${user}\n\n${instructionMarker}\n${siyuanInstructions}`);
+    assert.equal(setupInstructions(`${old}\n\n${user}\n\n${old}`), expected);
+    assert.equal(setupInstructions(expected), expected);
+    assert.ok(agentHandoff("http://localhost:1234/mcp").endsWith(`${instructionMarker}\n${siyuanInstructions}`));
+    assert.match(agentHandoff("http://localhost:1234/mcp"), /Streamable HTTP and Authorization: Token <existing SiYuan API token>/);
+});
 
-test('installation checkboxes derive only from installer verification, not saved Setup choices', async t => {
+test("Apply and rerun read fresh native settings and instructions without adding an MCP server", async t => {
+    const oldWindow = globalThis.window;
+    globalThis.window = { location: { origin: "http://localhost:1234" } };
+    t.after(() => { globalThis.window = oldWindow; });
+    const ai = { providers: [{ id: "keep" }], agent: { temperature: 0.5, capabilityPolicy: { default: "deny", overrides: { "plugin/keep": "allow" } } },
+        mcp: { exposurePolicy: { default: "allow", overrides: {} }, servers: [{ id: "keep", headers: { private: "unchanged" } }] } };
+    let instructions = { content: "My prompt", revision: "first" }, reads = 0, writes = 0;
+    t.mock.method(globalThis, "fetch", async (path, options) => {
+        assert.equal(options.credentials, "same-origin");
+        if (path === "/plugin/private/ontology/agent/capabilities") return Response.json(contract);
+        const data = JSON.parse(options.body);
+        if (path === "/api/system/getConf") { reads++; return Response.json({ code: 0, data: { conf: { ai, system: { os: "windows" } } } }); }
+        if (path === "/api/system/getWorkspaceInfo") return Response.json({ code: 0, data: { workspaceDir: "C:/owned/notes" } });
+        if (path === "/api/ai/agent/getInstructions") return Response.json({ code: 0, data: instructions });
+        if (path === "/api/ai/agent/setInstructions") {
+            assert.equal(data.revision, instructions.revision); writes++;
+            instructions = { content: data.content, revision: "next" };
+        } else if (path === "/api/setting/patch") {
+            assert.deepEqual(Object.keys(data.ai.mcp), ["exposurePolicy"]);
+            ai.agent.capabilityPolicy = data.ai.agent.capabilityPolicy;
+            ai.mcp.exposurePolicy = data.ai.mcp.exposurePolicy;
+        } else assert.fail(path);
+        return Response.json({ code: 0, data: null });
+    });
+    const context = await configureSetupAgents(new AbortController().signal);
+    assert.equal(context.platform, "win32");
+    assert.equal(context.endpoint, "http://localhost:1234/mcp");
+    ai.agent.capabilityPolicy.overrides["plugin/added-between-runs"] = "deny";
+    instructions.content += "\n\nNew user paragraph.";
+    await configureSetupAgents(new AbortController().signal);
+    assert.equal(reads, 2);
+    assert.equal(writes, 1);
+    assert.equal(instructions.content, `${instructionMarker}\n${siyuanInstructions}\n\nMy prompt\n\nNew user paragraph.`);
+    assert.equal(ai.agent.capabilityPolicy.overrides["plugin/added-between-runs"], "deny");
+    assert.deepEqual(ai.mcp.servers, [{ id: "keep", headers: { private: "unchanged" } }]);
+    assert.equal(ai.agent.temperature, 0.5);
+    assert.deepEqual(ai.providers, [{ id: "keep" }]);
+});
+
+test("execution status derives only from verified service installation", async t => {
     const signal = new AbortController().signal;
-    t.mock.method(globalThis, 'fetch', async (path, options) => {
-        assert.equal(path, '/api/file/getFile');
-        assert.equal(JSON.parse(options.body).path, '/data/storage/petal/ontology/installation.json');
+    t.mock.method(globalThis, "fetch", async (path, options) => {
+        assert.equal(path, "/api/file/getFile");
+        assert.equal(JSON.parse(options.body).path, "/data/storage/petal/ontology/installation.json");
         return Response.json({ code: 404 });
     });
-    assert.deepEqual(await readSetupInstallation(signal), { cli: false, exec: false });
-    t.mock.method(globalThis, 'fetch', async () => Response.json({ cli: true, exec: true }));
-    assert.deepEqual(await readSetupInstallation(signal), { cli: true, exec: false });
-    t.mock.method(globalThis, 'fetch', async () => Response.json({ cli: true, service: true }));
-    assert.deepEqual(await readSetupInstallation(signal), { cli: true, exec: true });
-    t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 503 }));
+    assert.deepEqual(await readSetupInstallation(signal), { exec: false });
+    t.mock.method(globalThis, "fetch", async () => Response.json({ service: true }));
+    assert.deepEqual(await readSetupInstallation(signal), { exec: true });
+    t.mock.method(globalThis, "fetch", async () => new Response("", { status: 503 }));
     await assert.rejects(readSetupInstallation(signal), /installation status/);
 });
 
-test('OS-adaptive installer commands preserve local paths without endpoint or credential entry', () => {
+test("install/reinstall and stop use the shipped installer and local.py service interface on each OS", () => {
     const workspace = "/notes/CEO's vault #1";
-    const patch = setupPolicyPatch(capabilities, { agent: { capabilityPolicy: {} }, mcp: { exposurePolicy: {} } });
-    for (const platform of ['darwin', 'linux']) {
+    for (const platform of ["darwin", "linux"]) {
         const command = execHandoff(workspace, platform);
-        const parsed = spawnSync('sh', ['-c', 'set -- ' + command + '; printf %s "$2"'], { encoding: 'utf8' });
-        assert.equal(parsed.status, 0);
-        assert.equal(parsed.stdout, installerPath(workspace, platform));
-        assert.equal(spawnSync('sh', ['-n'], { input: cliHandoff(workspace, patch, platform) }).status, 0);
-        assert.doesNotMatch(command, /SIYUAN_TOKEN|https?:|python3|keep.*terminal/i);
+        const stop = execHandoff(workspace, platform, "stop");
+        const parse = cmd => spawnSync("sh", ["-c", "set -- " + cmd + "; printf '%s\\n' \"$@\""], { encoding: "utf8" });
+        assert.equal(parse(command).status, 0);
+        assert.equal(parse(command).stdout, `sh\n${installerPath(workspace, platform)}\n`);
+        assert.equal(parse(stop).stdout, `sh\n${installerPath(workspace, platform)}\n${process.env.HOME}/.local/share/siyuan-cli/runtime/local.py\nservice\nstop\n`);
+        assert.doesNotMatch(stop, /bin[\\/]siyuan-cli|SIYUAN_TOKEN|https?:|python3/i);
     }
     const windows = String.raw`C:\Users\CEO's vault #1`;
-    const command = execHandoff(windows, 'win32'), cli = cliHandoff(windows, patch, 'win32');
-    assert.match(command, /^powershell.exe -NoProfile -ExecutionPolicy Bypass -File '/);
-    assert.match(command, /CEO''s vault #1.*install.ps1'/);
-    assert.match(cli, /\$OutputEncoding.*UTF8Encoding/);
-    assert.match(cli, /'@ \| powershell.exe/);
-    assert.doesNotMatch(cli, /<<|\/bin\/sh|SIYUAN_TOKEN/);
-    assert.equal(installerPath(windows + "\\", 'win32'), installerPath(windows, 'win32'));
-    assert.equal(spawnSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'],
-        { input: cli.split("@'\n")[1].split("\n'@")[0] }).status, 0);
-});
-
-test('workspace discovery uses native workspace info, not redacted settings paths', async t => {
-    const ai = { agent: { capabilityPolicy: {} }, mcp: { exposurePolicy: {} } };
-    t.mock.method(globalThis, 'fetch', async path => Response.json({ code: 0, data: {
-        '/api/ai/lsCapabilities': capabilities,
-        '/api/system/getConf': { conf: { ai, system: { workspaceDir: '', os: 'windows' } } },
-        '/api/system/getWorkspaceInfo': { workspaceDir: '/owned/notes' },
-    }[path] }));
-    const context = await readSetupContext(new AbortController().signal);
-    assert.equal(context.workspace, '/owned/notes');
-    assert.equal(context.platform, 'win32');
-    assert.deepEqual(context.patch, setupPolicyPatch(capabilities, ai));
+    assert.match(execHandoff(windows, "win32"), /^powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.*CEO''s vault #1.*install.ps1'$/);
+    assert.ok(execHandoff(windows, "win32", "stop").endsWith('local.py" service stop'));
+    assert.equal(installerPath(windows + "\\", "win32"), installerPath(windows, "win32"));
 });

@@ -1,20 +1,19 @@
 import { useEffect, useState } from "react";
 import { StarterPackage } from "./starter-package-view";
-import { readSetupContext, checkSetupVault, readSetupInstallation, type SetupInstallation } from "./setup-api";
-import { cliHandoff, execHandoff, installerPath, type SetupPlatform } from "./setup-policy";
+import { configureSetupAgents, readSetupContext, checkSetupVault, readSetupInstallation, type SetupInstallation } from "./setup-api";
+import { execHandoff, installerPath, type SetupPlatform } from "./setup-policy";
 import { agentHandoff } from "./setup-prompts";
 import { openInstallerInTerminal } from "./desktop";
 import { CopyBlock } from "./setup-copy";
 
 export type SetupState = { complete: boolean };
 
-type StepId = "vault" | "cli" | "agents" | "exec";
+type StepId = "vault" | "agents" | "exec";
 
 const STEPS: readonly { id: StepId; label: string }[] = [
     { id: "vault", label: "1. Vault" },
-    { id: "cli", label: "2. CLI" },
-    { id: "agents", label: "3. Agents" },
-    { id: "exec", label: "4. /exec" },
+    { id: "agents", label: "2. Agent Setup" },
+    { id: "exec", label: "3. /exec" },
 ];
 
 type Props = {
@@ -30,12 +29,11 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
     const [installation, setInstallation] = useState<SetupInstallation | null>(null);
     const [executionConsent, setExecutionConsent] = useState(false);
     const [vault, setVault] = useState("Checking vault…");
-    const [cliCommand, setCliCommand] = useState<string | null>(null);
     const [execCommand, setExecCommand] = useState<string | null>(null);
     const [installer, setInstaller] = useState("");
     const [platform, setPlatform] = useState<SetupPlatform | null>(null);
-    const [agentCommand, setAgentCommand] = useState(agentHandoff);
-    const [cliError, setCliError] = useState("");
+    const [agentCommand, setAgentCommand] = useState("");
+    const [stopCommand, setStopCommand] = useState("");
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState("");
 
@@ -47,12 +45,13 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
         void readSetupContext(signal).then(
             context => { if (!signal.aborted) {
                 setPlatform(context.platform);
-                setCliCommand(cliHandoff(context.workspace, context.patch, context.platform));
+                setAgentCommand(agentHandoff(context.endpoint));
+                setStopCommand(execHandoff(context.workspace, context.platform, "stop"));
                 setExecCommand(execHandoff(context.workspace, context.platform));
                 setInstaller(installerPath(context.workspace, context.platform));
             } },
         ).catch(() => {
-            if (!signal.aborted) setCliError("Could not prepare CLI permissions. Reopen Setup to try again.");
+            if (!signal.aborted) setMessage("Could not prepare Agent Setup. Reopen Setup to try again.");
         });
     }, [signal]);
 
@@ -107,22 +106,22 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
                 <StarterPackage signal={signal} open={openStarter} />
             </>}
 
-            {step === "cli" && <>
-                <label className="ontology-setup__toggle">
-                    <input type="checkbox" checked={installation?.cli ?? false} disabled />
-                    <span>siyuan-cli installed</span>
-                </label>
-                <p className="ontology-setup__hint">Edit Canvas and notes from your terminal or agent. The installer handles its own Python and dependency setup.</p>
-                <p className="ontology-setup__hint">Installs siyuan-cli and updates AI/MCP permissions and SiYuan’s agent prompt. Run on the same machine as SiYuan. The launcher discovers the live connection privately; no endpoint or token to copy.</p>
-                    <p className="ontology-setup__heading">Copy to {platform === "win32" ? "PowerShell" : "your local terminal"} and run</p>
-                    {cliCommand !== null
-                        ? <CopyBlock title="CLI/stdio MCP" code={cliCommand} onChange={setCliCommand} />
-                        : <p role="status" className="ontology-setup__status">{cliError || "Preparing CLI command…"}</p>}
-            </>}
-
             {step === "agents" && <>
-                <p className="ontology-setup__hint">Copy this to every agent working on your graph to initialize its instructions.</p>
-                <CopyBlock title="Agent initialization" code={agentCommand} onChange={setAgentCommand} />
+                <p className="ontology-setup__hint">Enable the plugin's guarded tools for sidechat and SiYuan’s native /mcp endpoint. Conflicting raw writes are disabled; unrelated servers, settings and prompt text are preserved.</p>
+                <button type="button" className="b3-button" disabled={busy} onClick={() => {
+                    setBusy(true);
+                    setMessage("");
+                    void configureSetupAgents(signal).then(context => {
+                        if (!signal.aborted) {
+                            setAgentCommand(agentHandoff(context.endpoint));
+                            setMessage("Agent Setup applied. Sidechat and native /mcp use the plugin’s guarded tools.");
+                        }
+                    }).catch(() => {
+                        if (!signal.aborted) setMessage("Could not complete Agent Setup. Check the plugin is enabled, then try again.");
+                    }).finally(() => { if (!signal.aborted) setBusy(false); });
+                }}>Apply Agent Setup</button>
+                <p className="ontology-setup__hint">For external agents, use the same native endpoint and shared prompt. Native access authentication must be enabled to require the token. Initialize SiYuan’s data repo key before sidechat writes.</p>
+                {agentCommand && <CopyBlock title="External agent handoff" code={agentCommand} onChange={setAgentCommand} />}
             </>}
 
             {step === "exec" && <>
@@ -139,15 +138,15 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
                     <p className="ontology-setup__hint">Installs a local-only user service. It starts at login and runs independently of SiYuan and Terminal. The installer configures the endpoint automatically.</p>
                     {installer && "require" in window && <button type="button" className="b3-button b3-button--outline" onClick={() => {
                         void openInstallerInTerminal(installer).catch(() => { if (!signal.aborted) setMessage("Could not open the installer. Copy the command below instead."); });
-                    }}>Open installer in {platform === "win32" ? "PowerShell" : "Terminal"}</button>}
+                    }}>{installation?.exec ? "Reinstall in " : "Open installer in "}{platform === "win32" ? "PowerShell" : "Terminal"}</button>}
                     <p className="ontology-setup__heading">Or copy to {platform === "win32" ? "PowerShell" : "a terminal"} and run</p>
                     {execCommand !== null && <CopyBlock title="Optional /exec" code={execCommand} onChange={setExecCommand} />}
-                    {platform && <p className="ontology-setup__muted">Stop and remove login startup: <code>{platform === "win32" ? '& "$HOME\\.local\\bin\\siyuan-cli.cmd" service stop' : "~/.local/bin/siyuan-cli service stop"}</code></p>}
+                    {stopCommand && <p className="ontology-setup__muted">Stop and remove login startup: <code>{stopCommand}</code></p>}
                 </>}
             </>}
         </div>
 
-        <p role="status" className="ontology-setup__muted">{installation ? "Installation status is verified by the local installer and updates automatically." : "Checking installation status…"}</p>
+        {step === "exec" && <p role="status" className="ontology-setup__muted">{installation ? "Installation status is verified by the local installer and updates automatically." : "Checking installation status…"}</p>}
         {message && <p role="status" className="ontology-setup__status">{message}</p>}
 
         <footer className="ontology-setup__footer">

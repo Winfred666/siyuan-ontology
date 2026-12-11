@@ -1,30 +1,23 @@
-import type { AICapabilityManifest, Config } from "siyuan";
-import { instructionMarker, siyuanInstructions } from "./setup-prompts";
+import type { Config } from "siyuan";
 
-const shared = ["search", "sql", "outline", "ref", "image", "pdf"];
-export const agentCapabilityNames = [...shared, "mcp", "question", "todo_write"];
-export const mcpCapabilityNames = [...shared, "bookmark", "system", "workspace"];
-const frontend = ["focus_block", "open_document", "open_search"];
+export type AgentSetupContract = {
+    endpoint: string;
+    capabilities: { id: string; name: string }[];
+    requiredNativeDeny: string[];
+};
 
-type Policies = Pick<Config.IAI, "agent" | "mcp">;
-
-export function setupPolicyPatch(capabilities: AICapabilityManifest[], ai: Policies) {
-    const resolve = (names: string[]) => names.map(name => {
-        const capability = capabilities.find(item => item.source === "native" && item.runtime === "kernel" && item.name === name);
-        if (!capability) throw new Error(`Native capability unavailable: ${name}. No policies changed.`);
-        return capability.id;
-    });
-    const policy = (current: Config.ICapabilityPolicy, allowed: string[]) => ({
-        default: "deny",
-        overrides: Object.fromEntries<string>([
-            ...Object.keys(current?.overrides ?? {}).map(id => [id, "deny"] as const),
-            ...allowed.map(id => [id, "allow"] as const),
-        ]),
+export function setupPolicyPatch(contract: AgentSetupContract, ai: Pick<Config.IAI, "agent" | "mcp">) {
+    const overrides = Object.fromEntries<string>([
+        ...contract.requiredNativeDeny.map(id => [id, "deny"] as const),
+        ...contract.capabilities.map(({ id }) => [id, "allow"] as const),
+    ]);
+    const policy = (current: Config.ICapabilityPolicy) => ({
+        ...current,
+        overrides: { ...current.overrides, ...overrides },
     });
     return { ai: {
-        agent: { capabilityPolicy: policy(ai.agent.capabilityPolicy,
-            [...resolve(agentCapabilityNames), ...frontend.map(name => `native/frontend/${name}`)]) },
-        mcp: { exposurePolicy: policy(ai.mcp.exposurePolicy, resolve(mcpCapabilityNames)) },
+        agent: { capabilityPolicy: policy(ai.agent.capabilityPolicy) },
+        mcp: { exposurePolicy: policy(ai.mcp.exposurePolicy) },
     } };
 }
 
@@ -34,41 +27,10 @@ export function installerPath(workspace: string, platform: SetupPlatform) {
     return workspace.replace(/[\\/]$/, "") + "/data/plugins/ontology/runtime/install." + (platform === "win32" ? "ps1" : "command");
 }
 
-export function execHandoff(workspace: string, platform: SetupPlatform) {
-    const path = installerPath(workspace, platform);
-    return platform === "win32"
-        ? "powershell.exe -NoProfile -ExecutionPolicy Bypass -File '" + path.replace(/'/g, "''") + "'"
-        : "sh '" + path.replace(/'/g, "'\\''") + "'";
-}
-
-export function cliHandoff(workspace: string, patch: ReturnType<typeof setupPolicyPatch>, platform: SetupPlatform) {
-    const script = `import json, re, sys
-from pathlib import Path
-try:
-    workspace = Path(${JSON.stringify(workspace)})
-    sys.path.insert(0, str(workspace / "data/plugins/ontology/runtime"))
-    from local import connection, install, request as post
-    connection(workspace)
-    _, _, program = install(workspace)
-    instructions = post("/api/ai/agent/getInstructions", {})
-    content = instructions["content"]
-    marker = ${JSON.stringify(instructionMarker)}
-    guidance = ${JSON.stringify(siyuanInstructions)}
-    paragraph = re.escape(marker) + r"\\n[^\\n]*(?:\\n(?!\\n)[^\\n]*)*"
-    remaining = re.sub(r"\\A" + paragraph + r"(?:\\n\\n|\\Z)|\\n\\n" + paragraph + r"(?=\\n\\n|\\Z)", "", content)
-    updated = marker + "\\n" + guidance + ("\\n\\n" + remaining if remaining else "")
-    if updated != content:
-        post("/api/ai/agent/setInstructions", {"content": updated, "revision": instructions["revision"]})
-    post("/api/setting/patch", json.loads(${JSON.stringify(JSON.stringify(patch))}))
-    print(${JSON.stringify("CLI ready. For stdio MCP, run: " + (platform === "win32" ? '& "$HOME\\.local\\bin\\siyuan-cli.cmd" mcp' : "~/.local/bin/siyuan-cli mcp"))})
-except Exception:
-    sys.exit("Could not install or configure siyuan-cli. Open this workspace locally and run its installer again.")`;
-    return platform === "win32"
-        ? `$OutputEncoding = [Text.UTF8Encoding]::new()
-@'
-${script}
-'@ | ${execHandoff(workspace, platform)} -`
-        : `${execHandoff(workspace, platform)} - <<'PYTHON'
-${script}
-PYTHON`;
+export function execHandoff(workspace: string, platform: SetupPlatform, action: "install" | "stop" = "install") {
+    const quote = (value: string) => platform === "win32" ? "'" + value.replace(/'/g, "''") + "'" : "'" + value.replace(/'/g, "'\\''") + "'";
+    const command = platform === "win32" ? "powershell.exe -NoProfile -ExecutionPolicy Bypass -File " : "sh ";
+    const installer = command + quote(installerPath(workspace, platform));
+    const runtime = platform === "win32" ? '"$HOME\\.local\\share\\siyuan-cli\\runtime\\local.py"' : '"$HOME/.local/share/siyuan-cli/runtime/local.py"';
+    return action === "install" ? installer : installer + " " + runtime + " service stop";
 }
