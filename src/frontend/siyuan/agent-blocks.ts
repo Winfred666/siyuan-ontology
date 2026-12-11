@@ -1,14 +1,14 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Check, Link, Undo2 } from "lucide-react";
-import { getAllModels, showMessage, type IEventBusMap, type Plugin } from "siyuan";
+import { fetchSyncPost, getAllModels, showMessage, type IEventBusMap, type IProtyle, type Plugin } from "siyuan";
 
 import { collectEditableText, highlightChanges, MODIFIED_BLOCKS, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights, syncDeletedBlocks } from "./agent-native-diff";
 import { BEFORE_AGENT, NEW_BLOCK, acceptAgentBlock, isDeletedBlock, revertAgentBlock } from "./agent-snapshot";
 import { diffText } from "./agent-text-diff";
 
-const uriFor = (block: Element) => {
-    const uri = block.getAttribute("custom-agent-uri")?.trim() ?? "";
+const uriFor = (block: Element, attrs?: Record<string, string>) => {
+    const uri = (attrs ? attrs["custom-agent-uri"] : block.getAttribute("custom-agent-uri"))?.trim() ?? "";
     return /^[a-z][a-z0-9+.-]*:/i.test(uri) && !/^(javascript|data|vbscript):/i.test(uri) ? uri : "";
 };
 
@@ -22,11 +22,13 @@ export function openAgentUri(uri: string, openOpenUiUri: (uri: string) => boolea
 
 export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string) => boolean) {
     let active = true;
-    const editors = new Map<HTMLElement, { refresh: () => void; dispose: () => void }>();
+    const editors = new Map<HTMLElement, { refresh: () => void; clearTitle: (ids: string[]) => void; dispose: () => void }>();
     const editorHighlights = new Map<HTMLElement, Range[]>();
 
     let hideCurrent: (() => void) | undefined;
-    const mount = (editor: HTMLElement) => {
+    const mount = (protyle: IProtyle) => {
+        const editor = protyle.wysiwyg?.element;
+        if (!editor) return;
         const mounted = editors.get(editor);
         if (mounted) {
             mounted.refresh();
@@ -56,8 +58,24 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         let alive = true, frame = 0, busy = false, signature = "";
         let point: { x: number; y: number } | undefined, target: HTMLElement | undefined;
 
+        let titleAttrs: Record<string, string> = {};
+        const idFor = (block: HTMLElement) => block === protyle.title?.element ? protyle.block.rootID : block.dataset.nodeId;
+        const beforeFor = (block: HTMLElement) => block === protyle.title?.element ? titleAttrs[BEFORE_AGENT] : block.getAttribute(BEFORE_AGENT);
+        const sourceFor = (block: HTMLElement) => uriFor(block, block === protyle.title?.element ? titleAttrs : undefined);
+        const loadTitle = async () => {
+            const id = protyle.block.rootID;
+            if (!id || !protyle.title) return;
+            if (titleAttrs.id !== id) titleAttrs = {};
+            try {
+                const response = await fetchSyncPost("/api/attr/getBlockAttrs", { id });
+                if (alive && active && protyle.block.rootID === id && response.code === 0) { titleAttrs = response.data ?? {}; refresh(); }
+            } catch (reason) { if (alive && active) showMessage(String(reason), 5000, "error"); }
+        };
+
         const find = (node: Node | null): HTMLElement | undefined => {
             const element = node instanceof Element ? node : node?.parentElement;
+            const title = protyle.title?.element;
+            if (element && title?.contains(element)) return beforeFor(title) || sourceFor(title) ? title : undefined;
             let block = element?.closest<HTMLElement>(PENDING_BLOCKS);
             let ancestor = block;
             while (ancestor?.closest(".protyle-wysiwyg") === editor) {
@@ -79,13 +97,13 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             syncHighlights(editorHighlights);
 
             const underPointer = point ? doc.elementFromPoint(point.x, point.y) : null;
-            const retained = target && find(editor.querySelector(`[data-node-id="${target.dataset.nodeId}"]`));
+            const retained = target && find(target === protyle.title?.element ? target : editor.querySelector(`[data-node-id="${target.dataset.nodeId}"]`));
             const inside = (element: Node | null) => !!element && (controls.contains(element) || actions.contains(element));
             const selection = doc.getSelection();
             const selecting = selection && !selection.isCollapsed && preview.contains(selection.anchorNode);
             const hovered = inside(underPointer) || selecting ? retained : find(underPointer);
             const focused = inside(doc.activeElement) ? retained
-                : editor.contains(doc.activeElement) ? find(doc.getSelection()?.focusNode ?? doc.activeElement) : undefined;
+                : content.contains(doc.activeElement) ? find(doc.getSelection()?.focusNode ?? doc.activeElement) : undefined;
             target = hovered || focused || undefined;
             if (!target) { hide(); return; }
             const rect = target.getBoundingClientRect();
@@ -93,8 +111,8 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             if (hideCurrent !== hide) hideCurrent?.();
             hideCurrent = hide;
             actions.hidden = false;
-            const before = target.getAttribute(BEFORE_AGENT) ?? "";
-            const uri = uriFor(target);
+            const before = beforeFor(target) ?? "";
+            const uri = sourceFor(target);
             actions.toggleAttribute("data-pending", !!before);
             actions.toggleAttribute("data-source", !!uri);
             actions.title = uri;
@@ -105,7 +123,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
                 const live = collectEditableText(target).text;
                 const next = `${before}\0${live}`;
                 if (signature !== next) { renderOldPreview(doc, preview, before, diffText(before, live).removed); signature = next; }
-                preview.dataset.blockId = target.dataset.nodeId;
+                preview.dataset.blockId = idFor(target);
                 if (preview.parentElement !== controls) controls.prepend(preview);
             }
             controls.style.width = `${rect.width}px`;
@@ -127,6 +145,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         const preserveSelection = (event: Event) => { event.preventDefault(); event.stopPropagation(); };
 
         const reflect = (ids: string[], value: string) => {
+            for (const view of editors.values()) view.clearTitle(ids);
             for (const id of ids) {
                 for (const root of editors.keys()) {
                     for (const block of root.querySelectorAll(`[data-node-id="${id}"]`)) block.setAttribute(BEFORE_AGENT, value);
@@ -153,9 +172,9 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             const icon = (event.target as Element).closest(".ontology-agent-accept, .ontology-agent-revert, .ontology-agent-source");
             if (!icon || !target || !active) return;
             preserveSelection(event);
-            if (icon.classList.contains("ontology-agent-source")) { const uri = uriFor(target); if (uri) openAgentUri(uri, openOpenUiUri); return; }
-            const id = target.dataset.nodeId;
-            if (!id || busy || !target.getAttribute(BEFORE_AGENT)) return;
+            if (icon.classList.contains("ontology-agent-source")) { const uri = sourceFor(target); if (uri) openAgentUri(uri, openOpenUiUri); return; }
+            const id = idFor(target);
+            if (!id || busy || !beforeFor(target)) return;
             busy = true;
             try {
                 const extra = pendingAncestorsToClear(target);
@@ -181,7 +200,8 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         actions.addEventListener("click", onAction);
         actions.addEventListener("keydown", onAction);
         editors.set(editor, {
-            refresh,
+            refresh() { void loadTitle(); refresh(); },
+            clearTitle(ids) { if (ids.includes(protyle.block.rootID!)) { titleAttrs[BEFORE_AGENT] = ""; refresh(); } },
             dispose() {
                 alive = false;
                 cancelAnimationFrame(frame);
@@ -206,13 +226,13 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
                 target = undefined;
             },
         });
+        void loadTitle();
         refresh();
     };
 
     const loaded = ({ detail }: CustomEvent<IEventBusMap["loaded-protyle-static"]>) => {
         for (const [editor, view] of editors) if (!editor.isConnected) { view.dispose(); editors.delete(editor); }
-        const editor = detail.protyle.wysiwyg?.element;
-        if (editor) mount(editor);
+        mount(detail.protyle);
     };
     const destroyed = ({ detail }: CustomEvent<IEventBusMap["destroy-protyle"]>) => {
         const editor = detail.protyle.wysiwyg?.element;
@@ -230,8 +250,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
     plugin.eventBus.on("destroy-protyle", destroyed);
     plugin.eventBus.on("click-blockicon", menu);
     for (const model of getAllModels().editor) {
-        const editor = model.editor.protyle.wysiwyg?.element;
-        if (editor) mount(editor);
+        mount(model.editor.protyle);
     }
     return () => {
         active = false;

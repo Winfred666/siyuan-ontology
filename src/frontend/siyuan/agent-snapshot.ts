@@ -36,6 +36,7 @@ async function freshAttrs(id: string) {
 export async function acceptAgentBlock(id: string, extraClearIds: string[] = []) {
     const attrs = await freshAttrs(id);
     if (!attrs[BEFORE_AGENT]) throw new Error("Block has no pre-agent text.");
+    if (attrs.type === "doc") { await clearBeforeAttr([id, ...extraClearIds]); return; }
     const response = await fetchSyncPost("/api/block/getBlockDOM", { id });
     if (response.code !== 0 || !response.data?.dom) throw new Error(response.msg || "Block no longer exists.");
     const native = document.createElement("div");
@@ -52,10 +53,16 @@ export async function revertAgentBlock(id: string, extraClearIds: string[] = [])
     const before = attrs[BEFORE_AGENT];
     if (!before) throw new Error("Block has no pre-agent text.");
     if (before === NEW_BLOCK) {
-        const deleted = await fetchSyncPost("/api/block/deleteBlock", { id });
+        const deleted = await fetchSyncPost(attrs.type === "doc" ? "/api/filetree/removeDocByID" : "/api/block/deleteBlock", { id });
         if (deleted.code !== 0) throw new Error(deleted.msg || "Could not delete block.");
         if (extraClearIds.length) await clearBeforeAttr(extraClearIds);
         return { deleted: true };
+    }
+    if (attrs.type === "doc") {
+        const renamed = await fetchSyncPost("/api/filetree/renameDocByID", { id, title: before });
+        if (renamed.code !== 0) throw new Error(renamed.msg || "Could not revert document title.");
+        await clearBeforeAttr([id, ...extraClearIds]);
+        return { deleted: false };
     }
     const domResp = await fetchSyncPost("/api/block/getBlockDOM", { id });
     if (domResp.code !== 0 || !domResp.data?.dom) throw new Error(domResp.msg || "Block no longer exists.");

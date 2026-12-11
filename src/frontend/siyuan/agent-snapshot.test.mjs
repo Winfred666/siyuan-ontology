@@ -83,3 +83,25 @@ test('Accept deletes a fresh empty original, but keeps human replacement content
   assert.equal(deletedLabel('one two three four five six seven eight'), '“one two three four five six…” is deleted');
   assert(deletedLabel('测试'.repeat(100)).length < 70);
 });
+
+test('document reviews clear only the baseline, remove NEW documents, or restore the title without paragraph writes', async () => {
+  const clear = { route: '/api/attr/setBlockAttrs', data: { id: 'doc', attrs: { [BEFORE_AGENT]: '' } } };
+  responses.set('/api/attr/getBlockAttrs', { code: 0, data: { type: 'doc', [BEFORE_AGENT]: NEW_BLOCK } });
+  calls.length = 0;
+  await acceptAgentBlock('doc');
+  assert.deepEqual(calls.slice(2), [clear]);
+  for (const [before, route, data] of [
+    [NEW_BLOCK, '/api/filetree/removeDocByID', { id: 'doc' }],
+    ['Original title', '/api/filetree/renameDocByID', { id: 'doc', title: 'Original title' }],
+  ]) {
+    responses.set('/api/attr/getBlockAttrs', { code: 0, data: { type: 'doc', [BEFORE_AGENT]: before } });
+    calls.length = 0;
+    assert.deepEqual(await revertAgentBlock('doc'), { deleted: before === NEW_BLOCK });
+    assert.deepEqual(calls.slice(2), [{ route, data }, ...(before === NEW_BLOCK ? [] : [clear])]);
+    responses.set(route, { code: -1, msg: 'native operation failed' });
+    calls.length = 0;
+    await assert.rejects(() => revertAgentBlock('doc'), /native operation failed/);
+    assert.deepEqual(calls.slice(2), [{ route, data }], 'failure keeps the baseline');
+    responses.delete(route);
+  }
+});
