@@ -6,19 +6,15 @@ import { OpenUIEnvironment } from "../frontend_core/fcomponent/openui-environmen
 import { ChartView, chartColors, type ChartKind } from "./chart-view";
 
 const valuesSchema = z.array(z.number().nonnegative());
-function arrayValue(value: unknown): unknown {
-    try { return typeof value === "string" ? JSON.parse(value) as unknown : value; }
-    catch { return null; }
-}
 const kinds = ["bar", "line", "pie"] as const;
 export default defineComponent({ name: "Chart", description: "Editable chart. Values and kind bind to OpenUI state, never machine metrics.", props: z.object({
-    name: z.string(), title: z.string(), labels: z.union([z.array(z.string()), z.string()]), values: reactive(z.union([valuesSchema, z.string()])), kind: reactive(z.enum(kinds).optional()),
+    name: z.string(), title: z.string(), labels: z.array(z.string()), values: reactive(valuesSchema), kind: reactive(z.enum(kinds).optional()),
 }), component: ({ props }) => {
     const values = useStateField(props.name, props.values);
     const kind = useStateField(`${props.name}.kind`, props.kind ?? "bar");
     const environment = useContext(OpenUIEnvironment);
-    const parsed = valuesSchema.safeParse(arrayValue(values.value));
-    const labels = z.array(z.string()).safeParse(arrayValue(props.labels));
+    const parsed = valuesSchema.safeParse(values.value);
+    const labels = z.array(z.string()).safeParse(props.labels);
     const [selected, select] = useState(0);
     const original = useRef<{ values: number[]; kind: ChartKind } | null>(null);
     if (!parsed.success || !labels.success || parsed.data.length !== labels.data.length) return <p role="alert">Chart needs one nonnegative value per label.</p>;

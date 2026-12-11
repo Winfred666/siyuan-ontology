@@ -1,4 +1,4 @@
-/* openui://FileExplorer?runtime=mac&cwd=%2Ftmp&path=. */
+/* openui://FileExplorer?runtime=mac&cwd=%2Ftmp&path=.&selectedFile=example.txt&lines=%5B1%2C2%5D */
 import { Suspense } from "react";
 import "./runtime-prefabs.css";
 import { defineComponent } from "@openuidev/react-lang";

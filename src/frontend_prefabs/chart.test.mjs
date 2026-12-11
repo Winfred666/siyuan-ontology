@@ -39,11 +39,3 @@ test('shared view reports empty/missing and all-zero pie honestly', () => {
     assert.match(render([{ label: 'zero', value: 0 }], 'pie'), /No positive values/);
     assert.match(render([{ label: 'zero', value: 0 }], 'bar'), /aria-label="History"/);
 });
-
-
-test('URI JSON arrays and OpenUI arrays share the same model without a caller compiler', () => {
-    const markup = renderToStaticMarkup(createElement(Renderer, { library,
-        response: 'root = Chart("uri", "URI chart", "[\\\"Focus\\\",\\\"Rest\\\"]", "[40,60]", "pie")' }));
-    assert.match(markup, /URI chart pie chart/);
-    assert.match(markup, /<strong>40<\/strong>/);
-});

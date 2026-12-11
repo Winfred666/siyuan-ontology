@@ -1,4 +1,4 @@
-/* openui://Git?checkouts=%5B%7B%22runtime%22%3A%22mac%22%2C%22cwd%22%3A%22%2Ftmp%22%7D%5D (model illustration only; arrays are not decoded by URI tabs) */
+/* openui://Git?checkouts=%5B%7B%22runtime%22%3A%22mac%22%2C%22cwd%22%3A%22%2Ftmp%22%7D%5D */
 import { Suspense } from "react";
 import "./runtime-prefabs.css";
 import { defineComponent } from "@openuidev/react-lang";

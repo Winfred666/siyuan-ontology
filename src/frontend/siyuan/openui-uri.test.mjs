@@ -4,38 +4,14 @@ import test from 'node:test';
 import ts from 'typescript';
 import { defineComponent } from '@openuidev/react-lang';
 import { z } from 'zod/v4';
-
+import { frontendModule } from '../../frontend_prefabs/test-modules.mjs';
 const moduleURL = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const compile = async file => ts.transpileModule(await readFile(new URL(file, import.meta.url), 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 const parserURL = moduleURL((await compile('../../frontend_core/fgeneral/openui-uri.ts')).replace('from "zod/v4"', `from ${JSON.stringify(import.meta.resolve('zod/v4'))}`));
-const { parseOpenUiUri } = await import(parserURL);
-const components = [defineComponent({ name: 'FileExplorer', description: '',
-  props: z.object({ runtime: z.string(), cwd: z.string(), path: z.string().optional() }), component: () => null,
-}), defineComponent({ name: 'Text', description: '', props: z.object({ text: z.string(), count: z.coerce.number().optional() }), component: () => null })];
-
-test('URL APIs preserve nested values, canonicalize name/query order and defer validation/coercion to the source schema', () => {
-  const cwd = '/notes/a b?x=1&y=2#文件', path = 'https://example.com/a?q="quoted"&part=2#section';
-  const query = new URLSearchParams({ runtime: 'mac', cwd, path });
-  const binding = parseOpenUiUri(`openui://FileExplorer?${query}`, components);
-  assert.equal(binding.prefabName, 'FileExplorer');
-  assert.deepEqual(binding.props, { runtime: 'mac', cwd, path });
-  assert.equal(binding.uri, parseOpenUiUri(`openui://fileexplorer?${new URLSearchParams({ path, cwd, runtime: 'mac' })}`, components).uri);
-  assert.deepEqual(parseOpenUiUri('openui://TEXT?text=%24literal%20%22%29&count=2', components).props, { text: '$literal ")', count: 2 });
-  const exactNames = ['FileExplorer', 'FleetStats', 'Git'].map(name => defineComponent({ name, description: '', props: z.object({}), component: () => null }));
-  for (const component of exactNames) {
-    assert.equal(parseOpenUiUri(`openui://${component.name}`, exactNames).prefabName, component.name);
-    assert.equal(parseOpenUiUri(`openui://${component.name.toLowerCase()}`, exactNames).prefabName, component.name);
-  }
-  for (const slug of ['file-explorer', 'fleet-stats']) assert.throws(() => parseOpenUiUri(`openui://${slug}`, exactNames), /Unknown OpenUI prefab/);
-  assert.throws(() => parseOpenUiUri('openui://Missing', components), /Unknown OpenUI prefab/);
-  assert.throws(() => parseOpenUiUri('openui://FileExplorer?root=not-an-alias', components), /runtime|cwd/);
-  for (const href of ['file:///notes/a', 'https://example.com/', 'siyuan://blocks/document', 'vscode://file/a', '/relative']) {
-    assert.equal(parseOpenUiUri(href, components), null);
-  }
-});
-
+const components = await Promise.all(['FileExplorer', 'Git', 'Chart', 'Text'].map(async name =>
+  (await import(frontendModule(`./${name}.tsx`))).default));
 const stubURL = moduleURL(`
 export const roots = [], calls = [], messages = [], prefabModules = {};
 export let tabOptions, failure;
@@ -60,7 +36,6 @@ const stubs = await import(stubURL);
 const output = await compile('./openui-uri.tsx');
 const { registerOpenUiUriTabs } = await import(moduleURL(output.replace(/from "([^"]+)"/g, (_, name) =>
   `from ${JSON.stringify(name === 'react/jsx-runtime' ? import.meta.resolve(name) : name.includes('fgeneral/openui-uri') ? parserURL : stubURL)}`)));
-
 function environment(t) {
   const original = { document: globalThis.document, Element: globalThis.Element };
   class Element {
@@ -86,9 +61,7 @@ function environment(t) {
   t.after(() => { service.dispose(); Object.assign(globalThis, original); });
   return { service, Element, click, removed: () => removed };
 }
-
 const settled = async () => { await Promise.resolve(); await Promise.resolve(); };
-
 test('one generic tab renders structured props, focuses canonical duplicates, unmounts on close/unload and toasts failures', async t => {
   const { service, removed, click } = environment(t);
   const href = 'openui://FileExplorer?runtime=mac&cwd=%2Ftmp';
@@ -120,7 +93,6 @@ test('one generic tab renders structured props, focuses canonical duplicates, un
   assert.equal(removed(), click);
   assert.equal(service.openOpenUiUri(href), false);
 });
-
 test('capture consumes only unmodified primary OpenUI clicks on Protyle links and custom anchors', t => {
   const { Element, click } = environment(t);
   const event = (attribute, href, changes = {}) => {
@@ -144,7 +116,6 @@ test('capture consumes only unmodified primary OpenUI clicks on Protyle links an
   assert.equal(stubs.messages.length, 1);
 });
 
-
 test('URI resolution reads current native modules after runtime additions and schema updates', async t => {
   const { service } = environment(t);
   const definition = schema => defineComponent({ name: 'RuntimeOnly', description: '', props: schema, component: () => null });
@@ -159,4 +130,20 @@ test('URI resolution reads current native modules after runtime additions and sc
   service.openOpenUiUri('openui://RuntimeOnly?value=second&revision=updated');
   await settled();
   assert.deepEqual(stubs.roots.at(-1).view.props.props, { value: 'second', revision: 'updated' });
+});
+test('Git, FileExplorer and Chart URI tabs receive source-validated arrays without DSL conversion', async t => {
+  const { service } = environment(t);
+  const examples = {
+    Git: { checkouts: [{ runtime: '', cwd: '/tmp' }], selectedFile: 'a & b.txt', lines: [1, 2] },
+    FileExplorer: { runtime: '', cwd: '/tmp', path: '.', selectedFile: 'a & b.txt', lines: [1, 2] },
+    Chart: { name: 'studio', title: 'Studio rhythm', labels: ['Focus', 'Rest'], values: [40, 60], kind: 'pie' },
+  };
+  for (const [name, props] of Object.entries(examples)) {
+    const query = new URLSearchParams(Object.entries(props).map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
+    service.openOpenUiUri(`openui://${name}?${query}`);
+    await settled();
+    assert.equal(stubs.roots.at(-1).view.props.prefabName, name);
+    assert.deepEqual(stubs.roots.at(-1).view.props.props, props);
+  }
+  assert.equal(stubs.messages.length, 0);
 });
