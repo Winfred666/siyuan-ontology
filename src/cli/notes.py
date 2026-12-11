@@ -31,8 +31,9 @@ def note_write(tool, arguments, block_limit=20, agent_uri=None):
     """Use native REST block fields (dataType,data,placement/id).
 
     Only block.insert/append/prepend/update are supported; use create-node for documents.
-    Warnings cover each prose block above 100 word/CJK units and document block counts,
-    excluding code/OpenUI. block_limit <= 0 disables the document count warning.
+    Warnings cover only payload-touched leaf blocks: prose above 100 word/CJK units,
+    paragraph linebreaks and block_limit (<=0 disables counts). Code counts, but is
+    exempt from prose/linebreak warnings. OpenUI and structural wrappers do not count.
     """
     action = arguments.get('action') if isinstance(arguments, dict) else None
     if not isinstance(action, str) or (tool, action) not in WRITES:
@@ -73,7 +74,7 @@ def note_write(tool, arguments, block_limit=20, agent_uri=None):
                     touched.add(target)
                     touched.update(descendants(after, target))
                 output['touched'].extend(sorted(touched))
-                notices.extend(warnings(root, after, block_limit))
+                notices.extend(warnings(root, {id: after[id] for id in after if id in touched}, block_limit))
             except NATIVE_ERRORS as error:
                 failed = True
                 notices.append({'kind': 'inspection', 'stage': 'after', 'document': root, 'error': str(error)})

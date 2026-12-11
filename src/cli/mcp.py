@@ -55,8 +55,9 @@ def develop(url: str, source: str, headers: dict[str, str] | None = None) -> Cal
 @provenance()
 def note_write(tool: str, arguments: dict, agent_uri: str, block_limit: int = 20) -> CallToolResult:
     """Wrap native REST block.insert/append/prepend/update; use create_node for documents.
-    Use native block REST fields. Preserve bookmarks; warn above 100 prose words/CJK characters per block
-    or block_limit document blocks (<=0 disables). Code/OpenUI excluded. Native tools own validation.
+    Use native block REST fields. Preserve bookmarks; lint only payload-touched leaves for prose length,
+    paragraph linebreaks and block_limit (<=0 disables counts). Code counts but is exempt from prose/linebreak
+    warnings; OpenUI and wrappers do not count. Native tools own validation.
     """
     return result(events(write_native_note, tool, arguments, block_limit, agent_uri=agent_uri))
 

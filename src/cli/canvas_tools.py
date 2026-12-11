@@ -12,7 +12,7 @@ def register(server, result):
                     side: str = 'right', gap: float = 24, block_limit: int = 20):
         """Create a 60x60 leaf beside a required same-parent anchor, scanning saved sibling geometry.
         side=right|below|left|above. Use native notebook,path,markdown; no overwrite or hierarchy moves.
-        Prose/block-count warnings are advisory, excluding code/OpenUI. Preserve bookmarks.
+        Lint only created leaves; warnings are advisory. Code counts but skips prose/linebreak lint; OpenUI excluded. Preserve bookmarks.
         """
         return result(events(create, notebook, path, markdown, near, side, gap, block_limit, agent_uri=agent_uri))
 

@@ -43,6 +43,17 @@ class CreateTests(unittest.TestCase):
         self.assertFalse(failed)
         self.assertEqual([w['kind'] for w in output['warnings']], ['document-block-count'])
 
+    def test_creation_lints_only_new_document_not_anchor_or_siblings(self):
+        content = f'<div data-node-id="{NEW}" data-type="NodeDocument">{dom(UI, "first<br>second")}</div>'
+        with backend(content) as (calls, _, _):
+            output, failed = create_node(BOOK, '/parent/new', 'first\nsecond', A, block_limit=1, agent_uri=URI)
+        self.assertFalse(failed, output)
+        self.assertTrue(output['write_applied'])
+        self.assertEqual([args['id'] for path, args, _ in calls if path == '/api/block/getBlockDOM'], [NEW])
+        self.assertEqual([notice['block'] for notice in output['warnings']], [UI])
+        self.assertEqual(output['warnings'][0]['kind'], 'multiline-paragraph')
+        self.assertEqual(set(output['tagged']), {NEW, UI})
+
     def test_creation_guardrails_prevent_native_create(self):
         for override in [{'near': ''}, {'near': NEW}, {'side': 'diagonal'}, {'gap': -1}, {'gap': float('nan')},
                          {'notebook': 'other'}, {'path': '/other/new'}, {'path': '/parent/anchor'},

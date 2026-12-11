@@ -69,7 +69,7 @@ def develop(url: str, source: Annotated[str, typer.Argument(help='Raw edited sou
 def write_note(tool: str,
                arguments: Annotated[str, typer.Argument(help='Native block REST fields plus action as JSON, or - for stdin.')],
                agent_uri: str,
-               block_limit: Annotated[int, typer.Option(help='Advisory document block limit; <=0 disables. Code/OpenUI excluded.')] = 20):
+               block_limit: Annotated[int, typer.Option(help='Advisory payload leaf-block limit; <=0 disables. Code counts; OpenUI excluded.')] = 20):
     """Wrap block.insert/append/prepend/update over configured SiYuan REST; use create-node for new documents."""
     args = parse_headers(sys.stdin.read() if arguments == '-' else arguments)
     emit(events(note_write, tool, args, block_limit, agent_uri=agent_uri))

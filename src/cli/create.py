@@ -14,7 +14,7 @@ def create_node(notebook, path, markdown, near, side='right', gap=24, block_limi
     """Create a 60x60 leaf beside a same-parent anchor, scanning occupied sibling boxes.
 
     Uses native notebook,path,markdown fields. near is required; no grouping, collapse,
-    hierarchy moves or existing-document overwrite. Prose/count warnings are advisory.
+    hierarchy moves or existing-document overwrite. Warnings cover only created leaf content and stay advisory.
     """
     agent_uri = validate(agent_uri)
     near = node_id(near)

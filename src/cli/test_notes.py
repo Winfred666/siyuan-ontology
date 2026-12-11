@@ -83,6 +83,32 @@ class NoteTests(unittest.TestCase):
         self.assertTrue(all(req.method == 'POST' and req.headers['Authorization'] == 'Token test' for _, _, req in calls))
         self.assertNotIn(OLD, state['attrs'])
 
+    def test_all_write_actions_lint_only_payload_not_long_multiline_untouched_sibling(self):
+        sibling = dom(OLD, 'word ' * 101 + '\nuntouched')
+        target = dom(NEW, 'short')
+        for action, placement in [('append', 'parentID'), ('prepend', 'parentID'),
+                                  ('insert', 'previousID'), ('update', 'id')]:
+            args = {'action': action, placement: NEW if action == 'update' else DOC,
+                    'dataType': 'markdown', 'data': 'short'}
+            with self.subTest(action=action), backend(sibling + (target if action == 'update' else ''), sibling + target):
+                output, failed = note_write('block', args, 1, agent_uri=URI)
+            self.assertFalse(failed, output)
+            self.assertTrue(output['write_applied'])
+            self.assertEqual(output['warnings'], [])
+            self.assertEqual(output['touched'], [NEW])
+            self.assertEqual(output['tagged'], [NEW])
+
+    def test_compound_update_lints_retained_descendants_but_not_document_siblings(self):
+        sibling = dom(OLD, 'word ' * 101)
+        before = f'<div data-node-id="{NEW}" data-type="NodeList">{dom(CODE, "old")}</div>'
+        after = f'<div data-node-id="{NEW}" data-type="NodeList">{dom(CODE, "word " * 102)}</div>'
+        with backend(sibling + before, sibling + after):
+            output, failed = note_write('block', {'action': 'update', 'id': NEW, 'data': '- new'}, 1, agent_uri=URI)
+        self.assertFalse(failed, output)
+        self.assertEqual(output['warnings'], [
+            {'kind': 'prose-length', 'document': DOC, 'block': CODE, 'count': 102, 'limit': 100}])
+        self.assertEqual(set(output['touched']), {NEW, CODE})
+
     def test_explicit_allowlist_rejects_unknown_mismatched_and_read_operations_before_http(self):
         for tool, action in [('file', 'write'), ('block', 'create'), ('document', 'append'), ('block', 'get'),
                              ('document', 'create'), ('document', 'delete'), ('arbitrary', 'update'), ('block', None), ('block', ['update'])]:
