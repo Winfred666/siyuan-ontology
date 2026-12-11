@@ -26,11 +26,11 @@ function CompactOpenUI({ source, icon, host }: { source: string; icon?: string; 
         {hasView !== false && <RuntimeHostProvider host={host}>
             <OpenUIEnvironment value={{ WebPortal: EmptyPortal, mode: "card", interactive: false, compact: true, icon }}>
                 <Renderer library={compactLibrary} response={source} onParseResult={result => setHasView(hasCompactView(result))} onError={ignoreErrors}>
-                    <Renderer.Content className="okf-compact-content" hidden={!hasView} />
+                    <Renderer.Content className="ontology-compact-content" hidden={!hasView} />
                 </Renderer>
             </OpenUIEnvironment>
         </RuntimeHostProvider>}
-        {hasView !== true && <DocumentIcon icon={icon} className="okf-document-icon" size={40} />}
+        {hasView !== true && <DocumentIcon icon={icon} className="ontology-document-icon" size={40} />}
     </>;
 }
 

@@ -1,6 +1,6 @@
-.okf-root {
+.ontology-root {
 .scm-commit, .scm-toolbar { display: flex; gap: var(--openui-space-xs); }
-.scm-commit input { flex: 1; min-width: 0; height: var(--okf-row-height); border: 1px solid var(--openui-border-interactive); color: inherit; background: var(--openui-foreground); font: inherit; }
+.scm-commit input { flex: 1; min-width: 0; height: var(--ontology-row-height); border: 1px solid var(--openui-border-interactive); color: inherit; background: var(--openui-foreground); font: inherit; }
 .scm-workspace h3 { margin: 0; font: var(--openui-text-label-default-heavy); }
 .scm-card { container: scm / inline-size; display: grid; grid-template-rows: auto minmax(0, 1fr); flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; }
 .scm-card[hidden] { display: none; }
@@ -31,11 +31,11 @@
 .scm-pane-heading button { flex: none; }
 .scm-file-bar { flex: none; position: sticky; top: 0; background: var(--openui-foreground); border-block-end: 1px solid var(--openui-border-default); }
 .scm-file-bar h3, .scm-file-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scm-file-meta { color: var(--openui-text-neutral-secondary); font: 12px/var(--okf-row-height) var(--openui-font-code); }
+.scm-file-meta { color: var(--openui-text-neutral-secondary); font: 12px/var(--ontology-row-height) var(--openui-font-code); }
 .scm-diff-body { flex: 1; min-height: 0; }
 .scm-diff-body > :is(.cm-editor, .cm-mergeView) { height: 100%; }
 .scm-diff-body .cm-editor { color: var(--openui-text-neutral-primary); background: var(--openui-foreground); }
-.scm-diff-body .cm-scroller { font: 12px/var(--okf-row-height) var(--openui-font-code); }
+.scm-diff-body .cm-scroller { font: 12px/var(--ontology-row-height) var(--openui-font-code); }
 .scm-diff-body .cm-editor .cm-gutters { color: var(--openui-text-neutral-secondary); background: var(--openui-background); border-color: var(--openui-border-default); }
 .scm-diff-body .cm-mergeViewEditor + .cm-mergeViewEditor { border-inline-start: 1px solid var(--openui-border-default); }
 .scm-diff-body .cm-editor.cm-merge-b .cm-changedLine { background: var(--openui-success-background); }
@@ -51,7 +51,7 @@
 }
 
 .scm-checkouts { overflow: auto; }
-.scm-checkouts button.workspace-row { height: auto; min-height: var(--okf-row-height); }
+.scm-checkouts button.workspace-row { height: auto; min-height: var(--ontology-row-height); }
 .scm-checkouts .workspace-row > span { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 .scm-checkouts > .expand-list-content > div { display: flex; flex-direction: column; }
 .scm-checkouts button[aria-pressed="true"] { background: var(--openui-highlight); }

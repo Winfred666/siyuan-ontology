@@ -5,7 +5,7 @@ import { z } from "zod/v4";
 export function createPrefabLibraries({ components, actions, root = "Stack" }: LibraryDefinition, compact: DefinedComponent[] = []) {
     const Stack = defineComponent({ name: "Stack", description: "Vertical prefab layout", props: z.object({
         children: z.array(components.length ? z.union(components.map(component => component.ref)) : z.never()),
-    }), component: ({ props, renderNode }) => <div className="okf-openui-stack">{renderNode(props.children)}</div> });
+    }), component: ({ props, renderNode }) => <div className="ontology-openui-stack">{renderNode(props.children)}</div> });
     return {
         library: createLibrary({ root, components: [Stack, ...components], actions }),
         compactLibrary: createLibrary({ root, components: [Stack, ...compact] }),

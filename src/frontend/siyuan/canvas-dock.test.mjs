@@ -40,9 +40,9 @@ test("native dock owns placement and lifecycle while reusing the canvas renderer
     let options;
     const dock = registerCanvasDock({ addDock(value) { options = value; } },
         (root, visible, container) => renders.push({ root, visible, container }));
-    assert.equal(options.type, "okf_canvas_dock");
+    assert.equal(options.type, "ontology_canvas_dock");
     assert.deepEqual(options.config, { position: "LeftBottom", size: { width: 320, height: 0 },
-        icon: "iconGraph", title: "OKF Canvas", show: true });
+        icon: "iconGraph", title: "Ontology Canvas", show: true });
     const model = { element };
     options.init.call(model);
     assert.equal(renders.at(-1).visible, true);

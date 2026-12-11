@@ -23,7 +23,7 @@ function PersistentContent({ node, mode, host, WebPortal, interactive = mode ===
     const onError = useCallback((next: OpenUIError[]) => setErrors(next), []);
     return <RuntimeHostProvider host={host}>
         <OpenUIEnvironment value={{ WebPortal, mode, interactive }}>
-            <div className="okf-openui-content nodrag nopan nowheel" inert={!interactive}>
+            <div className="ontology-openui-content nodrag nopan nowheel" inert={!interactive}>
                 {state.error && <ViewError error={state.error} />}
                 {errors.map((error, index) => <ViewError key={index} error={error.message} />)}
                 {state.initial ? <Renderer library={library} response={node.prefab?.source ?? ""}
@@ -35,7 +35,7 @@ function PersistentContent({ node, mode, host, WebPortal, interactive = mode ===
 }
 
 export function OpenUICard(props: PrefabProps) {
-    return <div className="okf-openui-card">
+    return <div className="ontology-openui-card">
         {props.mode !== "tab" && <CardHeader node={props.node} mode={props.mode} actions={props.actions} homeFrame={props.homeFrame} />}
         <OpenUIContent {...props} />
     </div>;

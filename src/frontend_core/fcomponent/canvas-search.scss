@@ -1,5 +1,5 @@
-.okf-root {
-    .okf-canvas-search {
+.ontology-root {
+    .ontology-canvas-search {
         position: absolute; top: 8px; right: 8px; z-index: 5;
         width: min(18rem, calc(100% - 16px));
         box-sizing: border-box;
@@ -14,7 +14,7 @@
         output:not(:empty) { padding-inline-end: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
         :focus-visible { outline: 2px solid var(--canvas-primary); outline-offset: -2px; }
     }
-    .okf-canvas-search-text { background: color-mix(in srgb, var(--canvas-primary) 20%, var(--canvas-surface)); color: var(--canvas-on-surface); }
-    .okf-canvas-search-text.active { background: var(--canvas-primary); color: var(--canvas-background); }
-    .okf-canvas-match > :is(.okf-canvas-card, .okf-canvas-frame) { outline: 3px solid var(--canvas-primary); outline-offset: 2px; }
+    .ontology-canvas-search-text { background: color-mix(in srgb, var(--canvas-primary) 20%, var(--canvas-surface)); color: var(--canvas-on-surface); }
+    .ontology-canvas-search-text.active { background: var(--canvas-primary); color: var(--canvas-background); }
+    .ontology-canvas-match > :is(.ontology-canvas-card, .ontology-canvas-frame) { outline: 3px solid var(--canvas-primary); outline-offset: 2px; }
 }

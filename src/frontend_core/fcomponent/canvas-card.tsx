@@ -41,7 +41,7 @@ export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEdi
         setResizing(false);
         resize(record.id, geometry);
     }, [record.id, resize]);
-    return <div className={type === "frame" ? "okf-canvas-frame" : "okf-canvas-card"} inert={masked}
+    return <div className={type === "frame" ? "ontology-canvas-frame" : "ontology-canvas-card"} inert={masked}
         data-canvas-masked={masked} data-frame-contents={type === "frame" ? contentsVisible : undefined} data-hovering={homeFrame === undefined ? undefined : true}
         data-linked-target={homeFrame === undefined ? undefined : record.id}>
         {type !== "frame" && <NodeResizer minWidth={CARD_MIN.width} minHeight={CARD_MIN.height} isVisible={selected}
@@ -51,7 +51,7 @@ export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEdi
             ? contentsVisible ? <CardHeader node={record} mode="card" actions={actions} compact={(width ?? CARD_MIN.width) < 200 || (height ?? CARD_MIN.height) < 120} view={view} />
                 : <FrameSummary id={id} label={record.label} width={width ?? 320} />
             : <>
-                <div className="okf-card-glyph" hidden={detail === 1} style={{ opacity: 1 - detail }}>
+                <div className="ontology-card-glyph" hidden={detail === 1} style={{ opacity: 1 - detail }}>
                     <CardHeader node={record} mode="card" actions={actions} compact view={view} homeFrame={homeFrame} iconView={iconView} />
                 </div>
                 <CanvasBody detail={detail} masked={masked} visible={visible} host={host} node={record} mode="card" actions={actions} homeFrame={homeFrame}

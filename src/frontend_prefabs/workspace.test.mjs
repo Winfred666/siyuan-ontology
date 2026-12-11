@@ -13,7 +13,7 @@ const { loadHistory } = await import(frontendModule('./load-history.ts'));
 const { writeFile: saveFile } = await import(frontendModule('./runtime-files.ts'));
 
 test('original Git staging, contents, counts and history use transparent HTTP execution', async t => {
-  const cwd = await mkdtemp(join(tmpdir(), 'okf-scm-port-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'ontology-scm-port-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const calls = mockExec(t, async action => {
     assert.equal(action.runtime, 'mac');
@@ -50,7 +50,7 @@ test('original Git staging, contents, counts and history use transparent HTTP ex
 });
 
 test('file saves keep the original atomic write and disk-conflict behavior through HTTP stdin', async t => {
-  const cwd = await mkdtemp(join(tmpdir(), 'okf-editor-port-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'ontology-editor-port-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   await writeFile(join(cwd, 'draft.txt'), 'first');
   mockExec(t, action => new Promise((resolve, reject) => {

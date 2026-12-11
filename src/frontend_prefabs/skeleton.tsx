@@ -6,7 +6,7 @@ export function ScmSkeleton() {
     <div className="scm-sidebar" aria-hidden="true">
       <div style={{ display: 'grid', gap: 'var(--openui-space-xs)', paddingInlineEnd: 'var(--openui-space-s)' }}>
         <Skeleton width="45%" height="0.8em" />
-        <Skeleton height="var(--okf-row-height)" />
+        <Skeleton height="var(--ontology-row-height)" />
         <div style={{ display: 'flex', gap: 'var(--openui-space-xs)' }}>
           {[0, 1, 2, 3].map(slot => <Skeleton key={slot} width="1em" height="1em" />)}
         </div>

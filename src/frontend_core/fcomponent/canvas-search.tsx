@@ -33,7 +33,7 @@ export function CanvasSearch({ surfaceRef, nodes, visible, select }: {
             setOpen(true); input.current?.focus(); input.current?.select();
         }, clear);
     }, [surfaceRef, visible, clear]);
-    return visible && open ? <form className="okf-canvas-search nodrag nopan nowheel" role="search" aria-label="Canvas nodes"
+    return visible && open ? <form className="ontology-canvas-search nodrag nopan nowheel" role="search" aria-label="Canvas nodes"
         onSubmit={event => {
             event.preventDefault();
             if (!query.trim() || !ready || !flow.viewportInitialized) return;
@@ -56,6 +56,6 @@ export function CanvasSearch({ surfaceRef, nodes, visible, select }: {
                 if (!query.trim()) select();
             }} />
         <output aria-live="polite">{result && `${result.current} / ${result.total}`}</output>
-        <button type="button" className="okf-card-icon" aria-label="Close canvas find" title="Close (Esc)" onClick={clear}><X size={16} /></button>
+        <button type="button" className="ontology-card-icon" aria-label="Close canvas find" title="Close (Esc)" onClick={clear}><X size={16} /></button>
     </form> : null;
 }

@@ -13,7 +13,7 @@ export default defineComponent({ name: "FileExplorer", description: "Runtime fil
 }), component: ({ props }) => {
     const selected = useStateField("selectedFile", props.selectedFile);
     const lines = useStateField("lines", props.lines);
-    return <div className="okf-runtime-prefab">
+    return <div className="ontology-runtime-prefab">
         <FileExplorerView {...props} selectedFile={selected.value} lines={lines.value}
             onSelectedFileChange={selected.setValue} onLinesChange={lines.setValue} />
     </div>;

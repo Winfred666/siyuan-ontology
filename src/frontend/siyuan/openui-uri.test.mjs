@@ -71,6 +71,8 @@ test('one generic tab renders structured props, focuses canonical duplicates, un
   assert.deepEqual(view.props.props, { runtime: 'mac', cwd: '/tmp' });
   assert.equal(view.props.prefabName, 'FileExplorer');
   assert.equal(stubs.calls[0].custom.title, 'Files');
+  assert.equal(stubs.tabOptions.type, 'ontology_openui_uri');
+  assert.equal(stubs.calls[0].custom.id, 'ontologyontology_openui_uri');
   service.openOpenUiUri('openui://fileexplorer?cwd=%2Ftmp&runtime=mac');
   assert.equal(stubs.calls.length, 1);
   const duplicate = { data: stubs.calls[0].custom.data, element: document.createElement('div'), tab: { close() { this.closed = true; } } };

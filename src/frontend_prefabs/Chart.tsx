@@ -28,22 +28,22 @@ export default defineComponent({ name: "Chart", description: "Editable chart. Va
         }
     };
     const point = points[selected];
-    return <section className="okf-chart nodrag nopan nowheel" aria-label={props.title}>
-        <header><div><p className="okf-chart-eyebrow">Editable chart</p><h3>{props.title}</h3></div>
-            <div className="okf-chart-switch" role="group" aria-label="Chart style">{kinds.map(value => <button key={value} type="button"
+    return <section className="ontology-chart nodrag nopan nowheel" aria-label={props.title}>
+        <header><div><p className="ontology-chart-eyebrow">Editable chart</p><h3>{props.title}</h3></div>
+            <div className="ontology-chart-switch" role="group" aria-label="Chart style">{kinds.map(value => <button key={value} type="button"
                 aria-pressed={active === value} disabled={!environment?.interactive} onClick={() => kind.setValue(value)}>{value}</button>)}</div>
-            <button type="button" className="okf-chart-reset" disabled={!environment?.interactive} onClick={() => {
+            <button type="button" className="ontology-chart-reset" disabled={!environment?.interactive} onClick={() => {
                 values.setValue(original.current!.values); kind.setValue(original.current!.kind);
             }}>Reset</button>
         </header>
         <ChartView points={points} kind={active} label={`${props.title} ${active} chart`}
             onEdit={environment?.interactive ? edit : undefined} onSelect={select} />
-        <div className="okf-chart-values" role="group" aria-label="Chart values">{points.map((point, index) => <button key={index} type="button"
-            aria-pressed={selected === index} onClick={() => select(index)} className="okf-chart-value">
-            <span className="okf-chart-dot" style={{ background: chartColors[index % chartColors.length] }} />
+        <div className="ontology-chart-values" role="group" aria-label="Chart values">{points.map((point, index) => <button key={index} type="button"
+            aria-pressed={selected === index} onClick={() => select(index)} className="ontology-chart-value">
+            <span className="ontology-chart-dot" style={{ background: chartColors[index % chartColors.length] }} />
             <span>{point.label}</span><strong>{point.value}</strong>
         </button>)}</div>
-        {point && <div className="okf-chart-nudge" aria-label={`Edit ${point.label}`}>
+        {point && <div className="ontology-chart-nudge" aria-label={`Edit ${point.label}`}>
             <span>{point.label}</span><button type="button" aria-label={`Decrease ${point.label}`} disabled={!environment?.interactive || point.value === 0}
                 onClick={() => edit(selected, Math.max(0, point.value - 5))}>−5</button>
             <output aria-live="polite">{point.value}</output>

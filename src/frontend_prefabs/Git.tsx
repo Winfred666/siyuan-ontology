@@ -13,7 +13,7 @@ export default defineComponent({ name: "Git", description: "Source control works
 }), component: ({ props }) => {
     const selected = useStateField("selectedFile", props.selectedFile);
     const lines = useStateField("lines", props.lines);
-    return <div className="okf-runtime-prefab">
+    return <div className="ontology-runtime-prefab">
         <GitView {...props} selectedFile={selected.value} lines={lines.value}
             onSelectedFileChange={selected.setValue} onLinesChange={lines.setValue} />
     </div>;

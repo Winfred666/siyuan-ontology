@@ -100,7 +100,7 @@ export function CommitRow({ runtime, cwd, entry, onSelect }: {
       label={<span className="scm-commit-label"><span>{message}</span>
         {files && <code className="file-counts" title={`${files.length} changed files`}>{files.length}f <span data-status="A">+{added}</span> <span data-status="D">−{deleted}</span></code>}
       </span>}
-      wrapTrigger={trigger => <Tooltip.Trigger render={trigger} delay={250} ref={(node: HTMLElement | null) => { portal.current = node?.closest<HTMLElement>('.okf-root') ?? null; }} />}>
+      wrapTrigger={trigger => <Tooltip.Trigger render={trigger} delay={250} ref={(node: HTMLElement | null) => { portal.current = node?.closest<HTMLElement>('.ontology-root') ?? null; }} />}>
       {error ? <p role="alert">{error}</p> : files ? files.length ? <Files files={files} onSelect={onSelect} /> : <p>No changed files.</p> : <FileExplorerSkeleton />}
     </ExpandList>
     <Tooltip.Portal container={portal}>

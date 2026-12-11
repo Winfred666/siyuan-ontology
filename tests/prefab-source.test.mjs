@@ -155,7 +155,7 @@ test('OpenUI icons render compact standalone and stacked components, with native
     for (const source of ['root = Text("Not compact")', 'root = Stack([Text("Not compact")])']) {
       const markup = render(source);
       assert.match(markup, /data-native-icon="computer" width="40"/);
-      assert.doesNotMatch(markup, /Not compact|<div(?![^>]*\bhidden\b)[^>]*class="okf-compact-content"/);
+      assert.doesNotMatch(markup, /Not compact|<div(?![^>]*\bhidden\b)[^>]*class="ontology-compact-content"/);
     }
   } finally { setPrefabLibraries(original); }
 });

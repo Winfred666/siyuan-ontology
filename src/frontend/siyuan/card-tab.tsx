@@ -12,7 +12,7 @@ import { Prefab, canOpenPrefabView, type PrefabProps } from "../../frontend_core
 
 import { observeDocumentTab } from "./document-focus";
 
-const TAB_TYPE = "okf_card";
+const TAB_TYPE = "ontology_card";
 
 function NativeCardTab({ nodeId, graph, close, host, DocumentEditor }: HostProps & {
     nodeId: string; graph: VaultGraphPort; close: () => void; DocumentEditor: PrefabProps["DocumentEditor"];
@@ -34,7 +34,7 @@ function NativeCardTab({ nodeId, graph, close, host, DocumentEditor }: HostProps
         void check();
         return () => { active = false; unsubscribe(); };
     }, [nodeId, graph, close]);
-    return node ? <div className="okf-card-view"><Prefab host={host} node={node} mode="tab" actions={graph}
+    return node ? <div className="ontology-card-view"><Prefab host={host} node={node} mode="tab" actions={graph}
         WebPortal={WebPortal} DocumentEditor={DocumentEditor} interactive /></div> : null;
 }
 
@@ -70,7 +70,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: Hos
                 return;
             }
             const container = this.element.ownerDocument.createElement("div");
-            container.className = "okf-root okf-card-tab";
+            container.className = "ontology-root ontology-card-tab";
             this.element.append(container);
             const root = createRoot(container);
             const nodeId = data.nodeId;

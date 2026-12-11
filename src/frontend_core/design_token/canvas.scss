@@ -1,17 +1,17 @@
 @use "sass:meta";
 
-.okf-root {
+.ontology-root {
     @include meta.load-css("@xyflow/react/dist/style.css");
 
-    &.okf-canvas-tab { width: 100%; height: 100%; min-width: 0; min-height: 0; }
-    .okf-canvas { display: flex; flex-direction: column; height: 100%; color: var(--canvas-foreground); background: var(--canvas-background); }
-    .okf-canvas-error { padding: 8px; color: var(--canvas-error); }
-    .okf-canvas-surface { flex: 1; min-height: 0; position: relative; }
-    .okf-canvas-card { box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); background: var(--canvas-surface); padding: 8px; }
-    .okf-canvas-card textarea { box-sizing: border-box; width: 100%; height: 100%; resize: none; border: 0; background: transparent; color: inherit; font: inherit; outline: none; }
-    .okf-canvas-link { padding: 0; border: 0; background: none; color: var(--canvas-primary); text-decoration: underline; cursor: pointer; font: inherit; text-align: left; }
+    &.ontology-canvas-tab { width: 100%; height: 100%; min-width: 0; min-height: 0; }
+    .ontology-canvas { display: flex; flex-direction: column; height: 100%; color: var(--canvas-foreground); background: var(--canvas-background); }
+    .ontology-canvas-error { padding: 8px; color: var(--canvas-error); }
+    .ontology-canvas-surface { flex: 1; min-height: 0; position: relative; }
+    .ontology-canvas-card { box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); background: var(--canvas-surface); padding: 8px; }
+    .ontology-canvas-card textarea { box-sizing: border-box; width: 100%; height: 100%; resize: none; border: 0; background: transparent; color: inherit; font: inherit; outline: none; }
+    .ontology-canvas-link { padding: 0; border: 0; background: none; color: var(--canvas-primary); text-decoration: underline; cursor: pointer; font: inherit; text-align: left; }
     .react-flow { --xy-background-color-default: var(--canvas-background); --xy-controls-button-background-color-default: var(--canvas-surface); --xy-controls-button-color-default: var(--canvas-on-surface); }
-    .react-flow__node.selected .okf-canvas-card { outline: 2px solid var(--canvas-primary); }
+    .react-flow__node.selected .ontology-canvas-card { outline: 2px solid var(--canvas-primary); }
     .canvas-minimap.react-flow__panel { margin: 0; outline: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); overflow: hidden; }
     .canvas-minimap .react-flow__minimap-svg { display: block; cursor: crosshair; }
     .canvas-minimap .react-flow__minimap-node { vector-effect: non-scaling-stroke; }

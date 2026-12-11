@@ -64,11 +64,11 @@ function NameInput({ node }: Pick<NodeRendererProps<ExplorerEntry>, 'node'>) {
 
 function Entry({ node, style }: NodeRendererProps<ExplorerEntry>) {
   const Arrow = node.isOpen ? ChevronDown : ChevronRight;
-  return <div className="okf-explorer-entry" style={style} title={node.data.name}
+  return <div className="ontology-explorer-entry" style={style} title={node.data.name}
     onClick={() => { if (node.isInternal && !node.isEditing) node.toggle(); }}>
-    <span className="okf-explorer-arrow" aria-hidden="true">{node.isInternal && <Arrow size={14} />}</span>
+    <span className="ontology-explorer-arrow" aria-hidden="true">{node.isInternal && <Arrow size={14} />}</span>
     <FileIcon folder={node.isInternal ? node.isOpen ? 'open' : 'closed' : undefined} />
-    {node.isEditing ? <NameInput node={node} /> : <span className="okf-explorer-name">{node.data.name}</span>}
+    {node.isEditing ? <NameInput node={node} /> : <span className="ontology-explorer-name">{node.data.name}</span>}
   </div>;
 }
 
@@ -91,7 +91,7 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
   const menuContainer = useRef<HTMLElement>(null);
   const bindTrigger = useCallback((element: HTMLDivElement | null) => {
     trigger.current = element;
-    menuContainer.current = element?.closest<HTMLElement>('.okf-root') ?? null;
+    menuContainer.current = element?.closest<HTMLElement>('.ontology-root') ?? null;
   }, []);
   const tree = useRef<TreeApi<ExplorerEntry>>(null);
   const syncing = useRef(false);
@@ -158,12 +158,12 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
     node.select();
     void node.edit();
   };
-  return <div className="okf-explorer-tree nodrag nopan nowheel">
-    <div className="okf-explorer-actions" aria-label={label + ' actions'}>
+  return <div className="ontology-explorer-tree nodrag nopan nowheel">
+    <div className="ontology-explorer-actions" aria-label={label + ' actions'}>
       <button type="button" aria-label="New File" title="New File" disabled={busy} onClick={() => startCreate('file', tree.current?.selectedNodes[0])}><FilePlus size={15} aria-hidden="true" /></button>
       <button type="button" aria-label="New Folder" title="New Folder" disabled={busy} onClick={() => startCreate('folder', tree.current?.selectedNodes[0])}><FolderPlus size={15} aria-hidden="true" /></button>
     </div>
-    {newEntry && <form className="okf-explorer-create" title={newEntry.directory || label} onSubmit={finishCreate} key={newEntry.kind + newEntry.directory} onKeyDown={event => {
+    {newEntry && <form className="ontology-explorer-create" title={newEntry.directory || label} onSubmit={finishCreate} key={newEntry.kind + newEntry.directory} onKeyDown={event => {
       if (event.key === 'Escape' && !busy) { event.preventDefault(); setNewEntry(undefined); trigger.current?.focus(); }
     }}>
       <input autoFocus required aria-label={newEntry.kind === 'file' ? 'New file name' : 'New folder name'} name="name"
@@ -171,14 +171,14 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
       <button type="submit" disabled={busy}>Create</button>
       <button type="button" disabled={busy} onClick={() => { setNewEntry(undefined); trigger.current?.focus(); }}>Cancel</button>
     </form>}
-    {(error || loadError) && <p className="okf-explorer-error" role="alert">{error || loadError}</p>}
-    <div className="okf-explorer-viewport" ref={pane}>
+    {(error || loadError) && <p className="ontology-explorer-error" role="alert">{error || loadError}</p>}
+    <div className="ontology-explorer-viewport" ref={pane}>
       <ContextMenu.Root disabled={busy} onOpenChange={(open, details) => {
         if (!open) return;
         const element = details.event.target;
         if (element instanceof Element) setTarget(element.closest<HTMLElement>('[data-entry-id]')?.dataset.entryId);
       }}>
-        <ContextMenu.Trigger className="okf-explorer-trigger" ref={bindTrigger} tabIndex={-1} onKeyDownCapture={event => {
+        <ContextMenu.Trigger className="ontology-explorer-trigger" ref={bindTrigger} tabIndex={-1} onKeyDownCapture={event => {
           if (!(event.target instanceof HTMLElement) || event.target.closest('input')) return;
           if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
             event.preventDefault();
@@ -187,7 +187,7 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
           }
         }}>
           {loading ?? (height > 0 && <Tree ref={tree} data={entries} aria-label={label} height={height} width="100%" rowHeight={26} indent={14}
-            className="okf-explorer-scroll" renderRow={OpenRow} openByDefault={false} disableDrag disableDrop disableMultiSelection sensors={[]} accessibility={noDragInstructions}
+            className="ontology-explorer-scroll" renderRow={OpenRow} openByDefault={false} disableDrag disableDrop disableMultiSelection sensors={[]} accessibility={noDragInstructions}
             disableEdit={entry => entry.renameable === false}
             onActivate={node => { if (node.isLeaf) onOpen(node.data); }}
             onRename={({ node, name }) => operate(() => rename(node.data, name))}
@@ -195,9 +195,9 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
             {Entry}
           </Tree>)}
         </ContextMenu.Trigger>
-        <ContextMenu.Portal className="okf-root" container={menuContainer} style={{ position: 'absolute' }}>
-          <ContextMenu.Positioner className="okf-explorer-menu-layer">
-            <ContextMenu.Popup className="okf-explorer-menu" aria-label="File actions">
+        <ContextMenu.Portal className="ontology-root" container={menuContainer} style={{ position: 'absolute' }}>
+          <ContextMenu.Positioner className="ontology-explorer-menu-layer">
+            <ContextMenu.Popup className="ontology-explorer-menu" aria-label="File actions">
               {menuNode && <ContextMenu.Item onClick={() => {
                 if (menuNode.isInternal) menuNode.open();
                 else onOpen(menuNode.data);

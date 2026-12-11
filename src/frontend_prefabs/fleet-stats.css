@@ -1,21 +1,21 @@
-.okf-root .okf-fleet-stats {
+.ontology-root .ontology-fleet-stats {
     box-sizing: border-box; min-width: 0; width: 100%; overflow: auto; padding: 12px; font: 13px/1.5 system-ui, sans-serif;
-    .okf-fleet-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
-    .okf-fleet-heading > span, p { font-size: 11px; opacity: .75; }
-    .okf-fleet-toolbar { display: flex; gap: 6px; margin-bottom: 12px; }
+    .ontology-fleet-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+    .ontology-fleet-heading > span, p { font-size: 11px; opacity: .75; }
+    .ontology-fleet-toolbar { display: flex; gap: 6px; margin-bottom: 12px; }
     button { border: 1px solid #8883; border-radius: 7px; padding: 4px 8px; color: inherit; background: #8881; font: inherit; cursor: pointer; }
     button[aria-pressed="true"] { border-color: #7775e7; }
-    .okf-fleet-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
-    .okf-fleet-metric { border: 1px solid #8883; border-radius: 12px; padding: 12px; min-width: 0; }
-    .okf-chart-plot { height: 120px; }
-    .okf-fleet-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; align-content: center; height: 100%; font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; }
-    .okf-fleet-reading { display: grid; grid-template-columns: 1ch minmax(0, 1fr); gap: 4px; align-items: baseline; white-space: nowrap; }
-    .okf-fleet-reading > :last-child { text-align: right; }
-    .okf-fleet-device { display: flex; align-items: center; gap: 6px; font-size: 9px; line-height: 12px; }
-    .okf-fleet-device > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ontology-fleet-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+    .ontology-fleet-metric { border: 1px solid #8883; border-radius: 12px; padding: 12px; min-width: 0; }
+    .ontology-chart-plot { height: 120px; }
+    .ontology-fleet-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; align-content: center; height: 100%; font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; }
+    .ontology-fleet-reading { display: grid; grid-template-columns: 1ch minmax(0, 1fr); gap: 4px; align-items: baseline; white-space: nowrap; }
+    .ontology-fleet-reading > :last-child { text-align: right; }
+    .ontology-fleet-device { display: flex; align-items: center; gap: 6px; font-size: 9px; line-height: 12px; }
+    .ontology-fleet-device > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
-.okf-root .okf-fleet-icon-view { display: flex; flex: 1; flex-direction: column; gap: 2px; height: 100%; min-height: 0; padding: 3px 4px 2px; container-type: size;
-    .okf-fleet-summary { flex: 1; height: auto; min-height: 0; }
+.ontology-root .ontology-fleet-icon-view { display: flex; flex: 1; flex-direction: column; gap: 2px; height: 100%; min-height: 0; padding: 3px 4px 2px; container-type: size;
+    .ontology-fleet-summary { flex: 1; height: auto; min-height: 0; }
     p { margin: 0; font-size: 10px; line-height: 12px; }
-    @container (width < 120px) { .okf-fleet-summary { grid-template-columns: minmax(0, 1fr); gap: 0; font-size: 9px; line-height: 10px; } }
+    @container (width < 120px) { .ontology-fleet-summary { grid-template-columns: minmax(0, 1fr); gap: 0; font-size: 9px; line-height: 10px; } }
 }

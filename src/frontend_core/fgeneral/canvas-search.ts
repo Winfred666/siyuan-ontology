@@ -18,7 +18,7 @@ export function listenForCanvasKeys(surface: HTMLElement, isActive: () => boolea
     const keydown = (event: KeyboardEvent) => {
         if (event.defaultPrevented || event.isComposing || !isActive() || surface.ownerDocument.hidden) return;
         if (event.composedPath().some(target => target instanceof Element &&
-            target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [data-canvas-editor]') && !target.closest(".okf-canvas-search"))) return;
+            target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [data-canvas-editor]') && !target.closest(".ontology-canvas-search"))) return;
         const find = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f";
         const deselect = event.key === "Escape" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
         if (!find && !deselect) return;

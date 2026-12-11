@@ -36,19 +36,19 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         if (!content) return;
         const doc = editor.ownerDocument;
         const controls = doc.createElement("div");
-        controls.className = "okf-agent-controls";
+        controls.className = "ontology-agent-controls";
         const preview = doc.createElement("div");
-        preview.className = "okf-agent-old-preview";
+        preview.className = "ontology-agent-old-preview";
         preview.setAttribute("contenteditable", "false");
         preview.setAttribute("role", "note");
         preview.setAttribute("aria-label", "Previous text before agent edit");
         const actions = doc.createElement("div");
-        actions.className = "okf-agent-actions";
+        actions.className = "ontology-agent-actions";
         const icons = createRoot(actions);
         icons.render([
-            createElement(Check, { key: "accept", className: "okf-agent-accept", size: 16, role: "button", tabIndex: 0, "aria-label": "Accept changes" }, createElement("title", null, "Accept changes")),
-            createElement(Undo2, { key: "revert", className: "okf-agent-revert", size: 16, role: "button", tabIndex: 0, "aria-label": "Revert changes" }, createElement("title", null, "Revert changes")),
-            createElement(Link, { key: "source", className: "okf-agent-source", size: 16, role: "button", tabIndex: 0, "aria-label": "Open agent source" }, createElement("title", null, "Open agent source")),
+            createElement(Check, { key: "accept", className: "ontology-agent-accept", size: 16, role: "button", tabIndex: 0, "aria-label": "Accept changes" }, createElement("title", null, "Accept changes")),
+            createElement(Undo2, { key: "revert", className: "ontology-agent-revert", size: 16, role: "button", tabIndex: 0, "aria-label": "Revert changes" }, createElement("title", null, "Revert changes")),
+            createElement(Link, { key: "source", className: "ontology-agent-source", size: 16, role: "button", tabIndex: 0, "aria-label": "Open agent source" }, createElement("title", null, "Open agent source")),
         ]);
         controls.hidden = actions.hidden = true;
         content.append(controls, actions);
@@ -150,17 +150,17 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
 
         const onAction = async (event: MouseEvent | KeyboardEvent) => {
             if ("key" in event && event.key !== "Enter" && event.key !== " ") return;
-            const icon = (event.target as Element).closest(".okf-agent-accept, .okf-agent-revert, .okf-agent-source");
+            const icon = (event.target as Element).closest(".ontology-agent-accept, .ontology-agent-revert, .ontology-agent-source");
             if (!icon || !target || !active) return;
             preserveSelection(event);
-            if (icon.classList.contains("okf-agent-source")) { const uri = uriFor(target); if (uri) openAgentUri(uri, openOpenUiUri); return; }
+            if (icon.classList.contains("ontology-agent-source")) { const uri = uriFor(target); if (uri) openAgentUri(uri, openOpenUiUri); return; }
             const id = target.dataset.nodeId;
             if (!id || busy || !target.getAttribute(BEFORE_AGENT)) return;
             busy = true;
             try {
                 const extra = pendingAncestorsToClear(target);
                 const cleared = [id, ...extra];
-                if (icon.classList.contains("okf-agent-accept")) {
+                if (icon.classList.contains("ontology-agent-accept")) {
                     for (const child of target.querySelectorAll<HTMLElement>(PENDING_BLOCKS)) if (child.dataset.nodeId) cleared.push(child.dataset.nodeId);
                     await acceptAgentBlock(id, cleared.filter(blockId => blockId !== id));
                 } else await revertAgentBlock(id, extra);

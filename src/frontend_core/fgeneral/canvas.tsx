@@ -49,7 +49,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
     const [activeNodeId, setActiveNodeId] = useState<string>();
     const camera = useCanvasCamera(graph, visible);
     const { search } = useCanvasSearch();
-    const highlighted = useMemo(() => nodes.map(node => ({ ...node, className: node.id === search.activeId ? "okf-canvas-match" : undefined })), [nodes, search.activeId]);
+    const highlighted = useMemo(() => nodes.map(node => ({ ...node, className: node.id === search.activeId ? "ontology-canvas-match" : undefined })), [nodes, search.activeId]);
     const display = useCanvasVisibility(highlighted, edges, visible);
     const [error, setError] = useState("");
     const canvasRef = useRef<HTMLDivElement>(null);
@@ -91,7 +91,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
         const surface = canvasRef.current;
         if (!visible || !resolveNodeIdFromText || !surface) return;
         return listenForCanvasPaste(surface.ownerDocument, () => {
-            const focused = surface.ownerDocument.activeElement?.closest(".okf-canvas-surface");
+            const focused = surface.ownerDocument.activeElement?.closest(".ontology-canvas-surface");
             return (!focused || focused === surface) && surface.checkVisibility({ visibilityProperty: true }) &&
                 !!surface.clientWidth && !!surface.clientHeight;
         },
@@ -169,9 +169,9 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
         setNodes(next);
     };
 
-    return <CanvasDragProvider<CanvasCardNode> transfer={transfer}><div className="okf-canvas">
-        {(error || camera.error) && <div className="okf-canvas-error" role="alert">{error || camera.error}</div>}
-        <div className="okf-canvas-surface" ref={canvasRef} tabIndex={0} aria-label="Canvas"
+    return <CanvasDragProvider<CanvasCardNode> transfer={transfer}><div className="ontology-canvas">
+        {(error || camera.error) && <div className="ontology-canvas-error" role="alert">{error || camera.error}</div>}
+        <div className="ontology-canvas-surface" ref={canvasRef} tabIndex={0} aria-label="Canvas"
             onContextMenuCapture={event => {
                 const element = (event.target as Element).closest<HTMLElement>(".react-flow__node");
                 if (!visible || !openDocumentMenu || !element && !(event.target as Element).closest(".react-flow__nodesselection-rect")) return;

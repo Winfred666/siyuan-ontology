@@ -6,7 +6,7 @@ import { OpenUIPrefab } from "../../frontend_core/fcomponent/openui-prefab";
 import { WebPortal } from "./web-portal";
 import { prefabModules } from "./prefabs";
 
-const TAB_TYPE = "okf_openui_uri";
+const TAB_TYPE = "ontology_openui_uri";
 
 export function registerOpenUiUriTabs(plugin: Plugin, host: HostCapabilities) {
     let active = true;
@@ -37,7 +37,7 @@ export function registerOpenUiUriTabs(plugin: Plugin, host: HostCapabilities) {
                 const existing = find(binding.uri);
                 if (existing) { this.tab.close(); focus(existing.tab); return; }
                 const container = this.element.ownerDocument.createElement("div");
-                container.className = "okf-root okf-card-tab";
+                container.className = "ontology-root ontology-card-tab";
                 this.element.append(container);
                 const root = createRoot(container);
                 views.set(this.element, { uri: binding.uri, tab: this.tab, root, container });

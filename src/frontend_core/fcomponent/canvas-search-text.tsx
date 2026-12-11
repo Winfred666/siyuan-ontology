@@ -17,7 +17,7 @@ function SearchText({ text, term, active }: { text: string; term: string; active
     let start = Math.max(0, lower.indexOf(term));
     const parts: ReactNode[] = start ? ["…"] : [];
     for (let index = lower.indexOf(term); index !== -1; index = lower.indexOf(term, start)) {
-        parts.push(text.slice(start, index), <mark className={`okf-canvas-search-text${active ? " active" : ""}`} key={index}>
+        parts.push(text.slice(start, index), <mark className={`ontology-canvas-search-text${active ? " active" : ""}`} key={index}>
             {text.slice(index, index + term.length)}
         </mark>);
         start = index + term.length;
@@ -30,7 +30,7 @@ export function NodeSearchTitle({ id, label, compact }: { id: string; label: str
     const { search } = useCanvasSearch();
     const term = search.query.trim().toLowerCase();
     const matches = term ? [...new Set([label, id])].filter(text => text.toLowerCase().includes(term)) : [];
-    return <strong title={matches.length ? matches.join(" · ") : label} className={compact ? "okf-search-icon-title" : undefined}>
+    return <strong title={matches.length ? matches.join(" · ") : label} className={compact ? "ontology-search-icon-title" : undefined}>
         {matches.length ? matches.map((text, index) => <span key={text}>{index > 0 && " · "}
             <SearchText text={text} term={term} active={search.activeId === id} />
         </span>) : label}

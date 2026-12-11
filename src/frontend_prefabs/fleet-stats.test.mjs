@@ -27,7 +27,7 @@ test('tab and note retain every metric, history and source timestamp without dem
         for (const title of ['CPU', 'RAM', '/', 'GPU primary', 'GPU secondary']) assert.ok(markup.includes(`aria-label="${title} history"`));
         assert.match(markup, /8 \/ 16 GiB/);
         assert.match(markup, /Sample 2026-12-04T16:00:00Z/);
-        assert.doesNotMatch(markup, /<input|<button|okf-chart-editable/);
+        assert.doesNotMatch(markup, /<input|<button|ontology-chart-editable/);
     }
 });
 

@@ -20,7 +20,7 @@ import { createDocumentContextMenu } from "./document-context-menu";
 import { registerCanvasCopyCommand } from "./canvas-commands";
 import { createDocumentFocus } from "./document-focus";
 
-const TAB_TYPE = "okf_canvas";
+const TAB_TYPE = "ontology_canvas";
 const GRAPH_ID = "graph_base";
 
 export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
@@ -40,7 +40,7 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
         });
     };
     const activated = ({ detail }: CustomEvent<IEventBusMap["switch-protyle"]>) => {
-        if (detail.protyle.element.closest(".okf-native-document-editor")) return;
+        if (detail.protyle.element.closest(".ontology-native-document-editor")) return;
         const id = detail.protyle.block.rootID;
         if (active && id && detail.protyle.element.checkVisibility({ visibilityProperty: true })) focus.activate(id);
     };
@@ -62,7 +62,7 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
     };
     registerCanvasCopyCommand(plugin, () => {
         const target = document.activeElement;
-        const container = target?.closest<HTMLElement>(".okf-canvas-tab");
+        const container = target?.closest<HTMLElement>(".ontology-canvas-tab");
         if (!active || !container?.checkVisibility({ visibilityProperty: true }) || !container.clientWidth || !container.clientHeight ||
             target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [data-canvas-editor]') ||
             document.getSelection()?.isCollapsed === false) return [];
@@ -84,7 +84,7 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
             if (roots.size && !roots.has(this.element)) { this.tab.close(); return; }
             if (roots.has(this.element)) destroy(this.element);
             const container = this.element.ownerDocument.createElement("div");
-            container.className = "okf-root okf-canvas-tab";
+            container.className = "ontology-root ontology-canvas-tab";
             this.element.append(container);
             const root = createRoot(container);
             const render = () => renderCanvas(root, this.tab.headElement.classList.contains("item--focus") &&
@@ -104,11 +104,11 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
     const open = async () => {
         if (!active) return;
         try { await openTab({ app: plugin.app,
-            custom: { id: plugin.name + TAB_TYPE, icon: "iconGraph", title: "OKF Canvas", data: { id: GRAPH_ID } },
+            custom: { id: plugin.name + TAB_TYPE, icon: "iconGraph", title: "Ontology Canvas", data: { id: GRAPH_ID } },
         }); }
         catch { if (active) showMessage("Could not open canvas.", 5000, "error"); }
     };
-    const topBar = plugin.addTopBar({ icon: "iconGraph", title: "Open OKF Canvas", position: "right", callback: () => { void open(); } });
+    const topBar = plugin.addTopBar({ icon: "iconGraph", title: "Open Ontology Canvas", position: "right", callback: () => { void open(); } });
     return { open, openInTab: cards.openInTab, dispose() {
         active = false;
         plugin.eventBus.off("switch-protyle", activated);

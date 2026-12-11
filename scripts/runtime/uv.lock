@@ -422,7 +422,7 @@ wheels = [
 ]
 
 [[package]]
-name = "okf-command-runtime"
+name = "ontology-command-runtime"
 version = "0.5.1"
 source = { virtual = "." }
 dependencies = [

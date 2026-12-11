@@ -37,7 +37,7 @@ test('native SDK insertion and mounting forward raw content, shared host and tab
   };
   const raw = '{"authored":"JSONL &quot;"}\n';
   const cleanup = plugin.customBlockRenders.openui.render({ element, content: raw, setContent });
-  const root = roots.at(-1);assert.equal(root.element, element);assert.equal(added, 'okf-root');assert.equal(root.view.type, OpenUIInline);
+  const root = roots.at(-1);assert.equal(root.element, element);assert.equal(added, 'ontology-root');assert.equal(root.view.type, OpenUIInline);
   assert.equal(root.view.props.nodeId, 'document');assert.equal(root.view.props.blockId, 'block');assert.equal(root.view.props.content, raw);assert.equal(root.view.props.setContent, setContent);
   assert.equal(root.view.props.host, host);assert.equal(root.view.props.openInTab, openInTab);assert.equal(root.view.props.writable, true);
   cleanup();assert.equal(root.unmounts, 1);

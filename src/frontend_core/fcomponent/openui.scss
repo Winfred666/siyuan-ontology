@@ -1,21 +1,21 @@
-.okf-root {
-    .okf-openui-content { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
-    .okf-openui-content > div:not([role]) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-    .okf-openui-stack { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 8px; }
-    .okf-openui-webview { display: flex; flex: 1; min-height: 240px; min-width: 0; }
-    .okf-openui-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-    .okf-openui-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-    .okf-openui-field input { color: inherit; background: var(--canvas-surface); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); padding: 4px 8px; }
-    .okf-view-error { padding: 4px; border-left: 2px solid var(--canvas-primary); overflow-wrap: anywhere; }
-    .okf-openui-inline {
+.ontology-root {
+    .ontology-openui-content { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+    .ontology-openui-content > div:not([role]) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+    .ontology-openui-stack { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 8px; }
+    .ontology-openui-webview { display: flex; flex: 1; min-height: 240px; min-width: 0; }
+    .ontology-openui-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ontology-openui-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+    .ontology-openui-field input { color: inherit; background: var(--canvas-surface); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); padding: 4px 8px; }
+    .ontology-view-error { padding: 4px; border-left: 2px solid var(--canvas-primary); overflow-wrap: anywhere; }
+    .ontology-openui-inline {
         height: auto; min-height: 160px; border: 1px solid var(--canvas-border);
-        > .okf-openui-actions { display: flex; justify-content: flex-end; opacity: 0; pointer-events: none; }
-        &:hover > .okf-openui-actions, &:focus-within > .okf-openui-actions { opacity: 1; pointer-events: auto; }
-        > .okf-openui-content { padding-top: 0; }
-        .okf-openui-webview { flex: none; height: min(480px, 60vh); min-height: 0; overflow: auto; }
+        > .ontology-openui-actions { display: flex; justify-content: flex-end; opacity: 0; pointer-events: none; }
+        &:hover > .ontology-openui-actions, &:focus-within > .ontology-openui-actions { opacity: 1; pointer-events: auto; }
+        > .ontology-openui-content { padding-top: 0; }
+        .ontology-openui-webview { flex: none; height: min(480px, 60vh); min-height: 0; overflow: auto; }
     }
-    .okf-openui-source-editor { display: flex; min-height: 160px; max-height: 60vh; overflow: hidden; }
-    .okf-openui-source-editor pre, .okf-openui-source-editor textarea { box-sizing: border-box; margin: 0; padding: 8px; font: 12px/20px monospace; border: 0; color: inherit; background: transparent; }
-    .okf-openui-source-editor pre { flex: none; overflow: hidden; text-align: right; opacity: .6; user-select: none; border-right: 1px solid var(--canvas-border); }
-    .okf-openui-source-editor textarea { flex: 1; width: 0; resize: vertical; min-height: 160px; outline: none; }
+    .ontology-openui-source-editor { display: flex; min-height: 160px; max-height: 60vh; overflow: hidden; }
+    .ontology-openui-source-editor pre, .ontology-openui-source-editor textarea { box-sizing: border-box; margin: 0; padding: 8px; font: 12px/20px monospace; border: 0; color: inherit; background: transparent; }
+    .ontology-openui-source-editor pre { flex: none; overflow: hidden; text-align: right; opacity: .6; user-select: none; border-right: 1px solid var(--canvas-border); }
+    .ontology-openui-source-editor textarea { flex: 1; width: 0; resize: vertical; min-height: 160px; outline: none; }
 }

@@ -103,7 +103,7 @@ export function renderOldPreview(doc: Document, strip: HTMLElement, text: string
     for (const [start, end] of removed) {
         strip.append(doc.createTextNode(text.slice(offset, start)));
         const del = doc.createElement("span");
-        del.className = "okf-agent-del";
+        del.className = "ontology-agent-del";
         del.textContent = text.slice(start, end);
         strip.append(del);
         offset = end;
@@ -117,8 +117,8 @@ export function syncHighlights(editorHighlights: Map<HTMLElement, Range[]>) {
     const HighlightCtor = host.Highlight;
     if (!registry || !HighlightCtor) return;
     const all = [...editorHighlights.values()].flat();
-    if (all.length) registry.set("okf-agent-added", new HighlightCtor(...all));
-    else registry.delete("okf-agent-added");
+    if (all.length) registry.set("ontology-agent-added", new HighlightCtor(...all));
+    else registry.delete("ontology-agent-added");
 }
 
 export function highlightChanges(editor: HTMLElement) {

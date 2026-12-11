@@ -10,17 +10,17 @@ import "./fleet-stats.css";
 
 export function FleetView({ data, mode, history = true }: { data: FleetSnapshot; mode: string; history?: boolean }) {
     return <>
-        {mode !== "card" && <p className="okf-fleet-heading"><strong>{data.machine}</strong><span role="status">{data.status}</span></p>}
+        {mode !== "card" && <p className="ontology-fleet-heading"><strong>{data.machine}</strong><span role="status">{data.status}</span></p>}
         {mode !== "card" && <p>{data.detail}</p>}
-        {mode === "card" ? <div className="okf-fleet-summary">{[
+        {mode === "card" ? <div className="ontology-fleet-summary">{[
             ["Memory", "M", "RAM"], ["Disk", "D", "/"], ["GPU", "G", "GPU "], ["CPU", "C", "CPU"],
         ].map(([label, short, title]) => {
             const value = data.panels.find(panel => title === "GPU " ? panel.title.startsWith(title) : panel.title === title)?.value ?? "Unavailable";
-            return <span key={label} className="okf-fleet-reading" role="group" aria-label={`${label}: ${value}`} title={`${data.status} · ${label}: ${value}`}>
+            return <span key={label} className="ontology-fleet-reading" role="group" aria-label={`${label}: ${value}`} title={`${data.status} · ${label}: ${value}`}>
                 <span>{short}</span><span>{value === "Unavailable" ? "N/A" : value}</span>
             </span>;
-        })}</div> : <div className="okf-fleet-panels">{data.panels.map(panel => <section key={panel.title} className="okf-fleet-metric" aria-label={panel.title}>
-            <div className="okf-fleet-heading"><strong>{panel.title}</strong><span>{panel.value}</span></div>
+        })}</div> : <div className="ontology-fleet-panels">{data.panels.map(panel => <section key={panel.title} className="ontology-fleet-metric" aria-label={panel.title}>
+            <div className="ontology-fleet-heading"><strong>{panel.title}</strong><span>{panel.value}</span></div>
             {panel.detail && <p>{panel.detail}</p>}
             {history && <ChartView label={`${panel.title} history`} unit="%"
                 points={(panel.values ?? []).map((value, index) => ({ label: panel.labels?.[index] ?? "", value }))} />}
@@ -43,9 +43,9 @@ export function FleetStatsCard({ mode, runtime, machine, compact, icon }: FleetT
         }, error => { if (!controller.signal.aborted) setResult({ error: String(error instanceof Error ? error.message : error) }); });
         return () => controller.abort();
     }, [machine, runtime, revision]);
-    return <section className={`okf-fleet-stats${compact ? " okf-fleet-icon-view" : ""}`} aria-label="Fleet statistics" aria-busy={!result}>
-        {compact && <div className="okf-fleet-device"><DocumentIcon icon={icon} size={12} /><span>{machine}</span></div>}
-        {mode !== "card" && <div className="okf-fleet-toolbar">
+    return <section className={`ontology-fleet-stats${compact ? " ontology-fleet-icon-view" : ""}`} aria-label="Fleet statistics" aria-busy={!result}>
+        {compact && <div className="ontology-fleet-device"><DocumentIcon icon={icon} size={12} /><span>{machine}</span></div>}
+        {mode !== "card" && <div className="ontology-fleet-toolbar">
             <button type="button" disabled={!result} onClick={() => refresh(value => value + 1)}>Refresh fleet</button>
             <button type="button" aria-pressed={history} onClick={() => setHistory(!history)}>Show history</button>
         </div>}

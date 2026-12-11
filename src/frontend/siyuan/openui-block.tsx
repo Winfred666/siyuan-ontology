@@ -10,7 +10,7 @@ const INITIAL_CONTENT = 'root = Stack([Text("OpenUI"), Input("text", "Text", $te
 export function registerOpenUIBlocks(plugin: Plugin, host: HostCapabilities, openInTab: (id: string) => void) {
     plugin.customBlockRenders.openui = {
         render({ element, content, setContent }) {
-            element.classList.add("okf-root");
+            element.classList.add("ontology-root");
             const root = createRoot(element);
             const nodeId = element.closest<HTMLElement>(".protyle[data-node-id]")?.dataset.nodeId;
             const writable = !window.siyuan.config?.readonly && !window.siyuan.isPublish &&

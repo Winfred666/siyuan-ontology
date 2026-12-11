@@ -9,7 +9,7 @@ import { createHostCapabilities } from "./desktop.ts";
 const require = createRequire(import.meta.url);
 
 test("local browser lists real directories first, distinguishes empty/error, and opens through the native shell", async t => {
-    const folder = await mkdtemp(join(tmpdir(), "okf-file-explorer-"));
+    const folder = await mkdtemp(join(tmpdir(), "ontology-file-explorer-"));
     const original = globalThis.window;
     t.after(async () => {
         if (original === undefined) delete globalThis.window;

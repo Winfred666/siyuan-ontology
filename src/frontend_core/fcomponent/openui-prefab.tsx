@@ -17,7 +17,7 @@ export function OpenUIPrefab({ prefabName, props, host, WebPortal, onError }: Ho
     const { library, onAction } = usePrefabLibraries();
     return <RuntimeHostProvider host={host}>
         <OpenUIEnvironment value={{ WebPortal, mode: "tab", interactive: true }}>
-            <div className="okf-openui-content nodrag nopan nowheel">
+            <div className="ontology-openui-content nodrag nopan nowheel">
                 <Renderer library={library} response={null} onAction={onAction} onError={onError}>
                     <StructuredPrefab prefabName={prefabName} props={props} />
                 </Renderer>

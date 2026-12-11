@@ -32,8 +32,8 @@
     "desktop-window"
   ],
   "displayName": {
-    "default": "OKF Ontology Canvas",
-    "zh-CN": "OKF 本体画布"
+    "default": "Ontology Canvas",
+    "zh-CN": "本体画布"
   },
   "description": {
     "default": "SiYuan ontology canvas built with React and Vite",

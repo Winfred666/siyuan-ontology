@@ -8,7 +8,7 @@
     > .b3-list-item__text { margin-top: 4px; }
 }
 
-.okf-root, .protyle {
+.ontology-root, .protyle {
     --canvas-foreground: var(--b3-theme-on-background);
     --canvas-background: var(--b3-theme-background);
     --canvas-border: var(--b3-border-color);
@@ -21,7 +21,7 @@
     --canvas-code-weight: var(--b3-font-weight-editor-code, 400);
 }
 
-.okf-root.okf-card-tab {
+.ontology-root.ontology-card-tab {
     box-sizing: border-box;
     width: 100%;
     height: 100%;
@@ -34,17 +34,17 @@
     background: var(--canvas-background);
 }
 
-.okf-root.okf-canvas-dock {
+.ontology-root.ontology-canvas-dock {
     display: flex;
     flex-direction: column;
     height: 100%;
     min-height: 0;
     overflow: hidden;
 
-    > .okf-canvas-tab { flex: 1; height: auto; }
+    > .ontology-canvas-tab { flex: 1; height: auto; }
 }
 
-.okf-root, .protyle {
+.ontology-root, .protyle {
     --openui-background: var(--canvas-surface);
     --openui-foreground: var(--canvas-background);
     --openui-sunk: var(--b3-theme-surface-light);
@@ -77,11 +77,11 @@ $agent-modified: '#{$agent-pending}:not([custom-ontology-before-agent="__NEW__"]
     > [contenteditable] { display: none; }
 }
 
-::highlight(okf-agent-added) {
+::highlight(ontology-agent-added) {
     background-color: var(--openui-success-background);
 }
 
-.okf-agent-old-preview {
+.ontology-agent-old-preview {
     padding: 4px;
     max-height: 140px;
     overflow-y: auto;
@@ -94,24 +94,24 @@ $agent-modified: '#{$agent-pending}:not([custom-ontology-before-agent="__NEW__"]
     cursor: text;
     color: var(--b3-theme-on-surface);
     background: var(--b3-card-error-background);
-    .okf-agent-del {
+    .ontology-agent-del {
         color: var(--b3-card-error-color);
         background: var(--openui-danger-background);
         text-decoration: line-through;
     }
 }
 
-.okf-agent-controls, .okf-agent-actions {
+.ontology-agent-controls, .ontology-agent-actions {
     position: absolute;
     z-index: 10;
     box-sizing: border-box;
     &[hidden] { display: none; }
 }
-.okf-agent-actions {
+.ontology-agent-actions {
     transform: translateX(-100%);
     display: flex;
     gap: 4px;
-    &:not([data-pending]) .okf-agent-accept, &:not([data-pending]) .okf-agent-revert, &:not([data-source]) .okf-agent-source { display: none; }
+    &:not([data-pending]) .ontology-agent-accept, &:not([data-pending]) .ontology-agent-revert, &:not([data-source]) .ontology-agent-source { display: none; }
     svg.lucide { fill: none; stroke: currentColor; color: var(--b3-theme-on-surface); cursor: pointer; }
 }
 

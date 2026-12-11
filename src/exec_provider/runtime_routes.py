@@ -1,4 +1,4 @@
-"""Explicit command runtime routes from OKF_RUNTIME_ROUTES."""
+"""Explicit command runtime routes from ONTOLOGY_RUNTIME_ROUTES."""
 import json
 import re
 import sys
@@ -16,6 +16,6 @@ def runtime_routes(raw, warn=False):
         return routes
     except (ValueError, TypeError):
         if warn:
-            print('WARNING: OKF_RUNTIME_ROUTES is unset or invalid; no command routes are enabled.', file=sys.stderr)
+            print('WARNING: ONTOLOGY_RUNTIME_ROUTES is unset or invalid; no command routes are enabled.', file=sys.stderr)
         return {}
 

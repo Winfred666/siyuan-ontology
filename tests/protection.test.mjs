@@ -5,7 +5,7 @@ import { ESLint } from 'eslint';
 const eslint = new ESLint();
 const lint = async (code, filePath = 'src/frontend_core/fgeneral/flow.ts') => (await eslint.lintText(code, { filePath }))[0].messages;
 
-test('OKF protections reject comments, suppression, unsafe types and native glue', async () => {
+test('Ontology Canvas protections reject comments, suppression, unsafe types and native glue', async () => {
   const messages = await lint(`// explanation
 // @ts-ignore
 export const value: any = fetch('/capture');

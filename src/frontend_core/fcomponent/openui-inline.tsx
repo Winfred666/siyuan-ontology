@@ -17,12 +17,12 @@ export function OpenUIInline({ nodeId, blockId, content, setContent, host, WebPo
         if (saved) setEditing(false);
         return saved;
     };
-    return <div className="okf-openui-card okf-openui-inline" onKeyDownCapture={event => {
+    return <div className="ontology-openui-card ontology-openui-inline" onKeyDownCapture={event => {
         if (!editing) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); apply(); }
         if (event.key === "Escape") { event.preventDefault(); setDraft(content); setError(""); setEditing(false); }
     }}>
-        <div className="okf-openui-actions nodrag nopan nowheel">
+        <div className="ontology-openui-actions nodrag nopan nowheel">
             <IconButton label={editing ? "Apply and preview" : "Edit source"} aria-pressed={editing}
                 onClick={() => { if (editing) apply(); else setEditing(true); }}>
                 {editing ? <Eye aria-hidden="true" /> : <FileCode aria-hidden="true" />}
@@ -30,7 +30,7 @@ export function OpenUIInline({ nodeId, blockId, content, setContent, host, WebPo
             <IconButton label={editing ? "Apply and open in tab" : "Open in tab"} onClick={() => { if (!editing || apply()) openInTab(nodeId); }}><SquareArrowOutUpRight aria-hidden="true" /></IconButton>
         </div>
         {error && <ViewError error={error} />}
-        {editing ? <div className="okf-openui-source-editor">
+        {editing ? <div className="ontology-openui-source-editor">
             <pre aria-hidden="true">{draft.split(/\r\n|\r|\n/).map((_, index) => index + 1).join("\n")}</pre>
             <textarea aria-label="OpenUI source" value={draft} readOnly={!writable} autoFocus spellCheck={false} wrap="off"
                 onChange={event => { setDraft(event.currentTarget.value); setError(""); }}

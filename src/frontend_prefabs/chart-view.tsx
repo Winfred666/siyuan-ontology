@@ -21,7 +21,7 @@ export function ChartView({ points, kind = "line", label, unit = "", onEdit, onS
     const axes = <><CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.1} />
         <XAxis dataKey="index" tickFormatter={index => points[Number(index)]?.label ?? ""} axisLine={false} tickLine={false} tick={{ fill: "currentColor", fontSize: 11 }} minTickGap={24} />
         <YAxis width={38} axisLine={false} tickLine={false} tick={{ fill: "currentColor", fontSize: 10 }} unit={unit} />{tooltip}</>;
-    return <div className={`okf-chart-plot${onEdit ? " okf-chart-editable nodrag nopan nowheel" : ""}`} role="group" aria-label={label}>
+    return <div className={`ontology-chart-plot${onEdit ? " ontology-chart-editable nodrag nopan nowheel" : ""}`} role="group" aria-label={label}>
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             {kind === "pie" ? <PieChart>{tooltip}<Pie data={data} dataKey="value" nameKey="label" innerRadius="55%" outerRadius="85%" paddingAngle={3} isAnimationActive={false} onClick={(_, index) => onSelect?.(index)}>
                 {points.map((_, index) => <Cell key={index} fill={chartColors[index % chartColors.length]} stroke="none" />)}

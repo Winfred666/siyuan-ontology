@@ -35,7 +35,7 @@ export function CanvasControls({ minZoom, maxZoom, canvasRef, onPanStart, onPanE
             window.removeEventListener("blur", leave);
         };
     }, [canvasRef]);
-    return <div ref={toolsRef} className={`okf-canvas-tools${minimapOpen ? " has-minimap" : ""}`}
+    return <div ref={toolsRef} className={`ontology-canvas-tools${minimapOpen ? " has-minimap" : ""}`}
         data-revealed={hovered || panning}>
         <Controls position="bottom-right" showZoom={false} showFitView={false} showInteractive={false}>
         <ControlButton className="react-flow__controls-zoomin" title="Zoom in" aria-label="Zoom in"

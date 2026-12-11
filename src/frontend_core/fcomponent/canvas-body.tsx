@@ -14,7 +14,7 @@ export function useNodeVisible(id: string): boolean {
 
 export function CanvasBody({ detail, masked, visible, ...props }: PrefabProps & { detail: number; masked: boolean; visible: boolean }) {
     const mount = visible && detail === 1 && !masked;
-    return <div className="okf-card-content" hidden={!mount} data-body-mounted={mount}>
+    return <div className="ontology-card-content" hidden={!mount} data-body-mounted={mount}>
         {mount && <Prefab {...props} />}
     </div>;
 }

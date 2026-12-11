@@ -1,44 +1,44 @@
-.okf-root {
+.ontology-root {
     .react-flow__pane.selection, .react-flow__pane.selection::before { cursor: default; }
-    .react-flow__node .okf-canvas-card { padding: 0; }
-    .okf-vault-card, .okf-openui-card { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; border-radius: inherit; }
-    .okf-card-header { box-sizing: border-box; display: flex; flex: 0 0 36px; align-items: center; gap: 8px; width: 100%; max-height: 100%; min-width: 0; padding: 4px 8px; overflow: hidden; font-size: 12px; }
-    .okf-document-body { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
-    .okf-card-content { width: 100%; height: 100%; }
-    .okf-canvas-card { position: relative; }
-    .okf-card-glyph { position: absolute; inset: 0; z-index: 1; }
-    .okf-card-glyph .okf-icon-card { container-type: size; }
-    .okf-card-glyph .okf-document-icon { width: min(70cqw, 70cqh); height: min(70cqw, 70cqh); }
-    .okf-icon-card { position: relative; height: 100%; justify-content: center; overflow: visible; }
-    .okf-icon-caption { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: visible; }
-    .okf-custom-icon-view:has(.okf-compact-content:not([hidden])) { padding: 0; }
-    .okf-custom-icon-view:has(.okf-compact-content:not([hidden])) .okf-icon-caption { width: 100%; height: 100%; flex-direction: column; }
-    .okf-compact-content:not([hidden]) { display: flex; flex: 1; flex-direction: column; width: 100%; min-height: 0; }
-    .okf-icon-card .okf-search-icon-title { position: absolute; top: 100%; left: 50%; width: max-content; max-width: none; margin-top: 4px; transform: translateX(-50%); text-align: center; font-weight: normal; overflow: visible; text-overflow: clip; }
-    .okf-canvas-card, .okf-canvas-frame { cursor: pointer; }
-    .okf-canvas-card > .react-flow__resize-control { z-index: 2; }
-    .okf-canvas-card[data-hovering] { padding: 0; background: color-mix(in srgb, var(--canvas-primary) 12%, var(--canvas-background)); border-color: var(--canvas-primary); color: var(--canvas-foreground); }
-    .okf-linked-overlay { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
-    .okf-linked-overlay .react-flow__pane, .okf-linked-overlay .react-flow__pane::before { pointer-events: none; }
-    .okf-linked-connections { position: absolute; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
-    .okf-linked-connections path { fill: none; stroke: var(--canvas-primary); stroke-width: 1.5; stroke-dasharray: 4 4; }
-    .okf-linked-neighbor { position: absolute; pointer-events: auto; }
-    .okf-icon-card .okf-card-actions { position: absolute; right: 4px; top: 4px; opacity: 0; pointer-events: none; }
-    .okf-icon-card:hover .okf-card-actions, .okf-icon-card:focus-within .okf-card-actions { opacity: 1; pointer-events: auto; }
+    .react-flow__node .ontology-canvas-card { padding: 0; }
+    .ontology-vault-card, .ontology-openui-card { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; border-radius: inherit; }
+    .ontology-card-header { box-sizing: border-box; display: flex; flex: 0 0 36px; align-items: center; gap: 8px; width: 100%; max-height: 100%; min-width: 0; padding: 4px 8px; overflow: hidden; font-size: 12px; }
+    .ontology-document-body { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+    .ontology-card-content { width: 100%; height: 100%; }
+    .ontology-canvas-card { position: relative; }
+    .ontology-card-glyph { position: absolute; inset: 0; z-index: 1; }
+    .ontology-card-glyph .ontology-icon-card { container-type: size; }
+    .ontology-card-glyph .ontology-document-icon { width: min(70cqw, 70cqh); height: min(70cqw, 70cqh); }
+    .ontology-icon-card { position: relative; height: 100%; justify-content: center; overflow: visible; }
+    .ontology-icon-caption { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: visible; }
+    .ontology-custom-icon-view:has(.ontology-compact-content:not([hidden])) { padding: 0; }
+    .ontology-custom-icon-view:has(.ontology-compact-content:not([hidden])) .ontology-icon-caption { width: 100%; height: 100%; flex-direction: column; }
+    .ontology-compact-content:not([hidden]) { display: flex; flex: 1; flex-direction: column; width: 100%; min-height: 0; }
+    .ontology-icon-card .ontology-search-icon-title { position: absolute; top: 100%; left: 50%; width: max-content; max-width: none; margin-top: 4px; transform: translateX(-50%); text-align: center; font-weight: normal; overflow: visible; text-overflow: clip; }
+    .ontology-canvas-card, .ontology-canvas-frame { cursor: pointer; }
+    .ontology-canvas-card > .react-flow__resize-control { z-index: 2; }
+    .ontology-canvas-card[data-hovering] { padding: 0; background: color-mix(in srgb, var(--canvas-primary) 12%, var(--canvas-background)); border-color: var(--canvas-primary); color: var(--canvas-foreground); }
+    .ontology-linked-overlay { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+    .ontology-linked-overlay .react-flow__pane, .ontology-linked-overlay .react-flow__pane::before { pointer-events: none; }
+    .ontology-linked-connections { position: absolute; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+    .ontology-linked-connections path { fill: none; stroke: var(--canvas-primary); stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .ontology-linked-neighbor { position: absolute; pointer-events: auto; }
+    .ontology-icon-card .ontology-card-actions { position: absolute; right: 4px; top: 4px; opacity: 0; pointer-events: none; }
+    .ontology-icon-card:hover .ontology-card-actions, .ontology-icon-card:focus-within .ontology-card-actions { opacity: 1; pointer-events: auto; }
     svg.lucide { fill: none; stroke: currentColor; }
-    .okf-document-icon { flex: none; }
-    .okf-card-header strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .okf-card-actions { display: inline-flex; flex: none; gap: 2px; }
-    .okf-card-icon { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; opacity: .7; }
-    .okf-card-icon:not(:disabled):hover, .okf-card-icon:focus-visible { opacity: 1; background: color-mix(in srgb, var(--canvas-primary) 12%, transparent); }
-    .okf-card-icon:disabled { cursor: default; opacity: .35; }
-    .okf-card-icon:focus-visible { outline: 2px solid var(--canvas-primary); outline-offset: -2px; }
-    .okf-card-icon svg { display: block; width: 16px; height: 16px; fill: none; }
+    .ontology-document-icon { flex: none; }
+    .ontology-card-header strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ontology-card-actions { display: inline-flex; flex: none; gap: 2px; }
+    .ontology-card-icon { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; opacity: .7; }
+    .ontology-card-icon:not(:disabled):hover, .ontology-card-icon:focus-visible { opacity: 1; background: color-mix(in srgb, var(--canvas-primary) 12%, transparent); }
+    .ontology-card-icon:disabled { cursor: default; opacity: .35; }
+    .ontology-card-icon:focus-visible { outline: 2px solid var(--canvas-primary); outline-offset: -2px; }
+    .ontology-card-icon svg { display: block; width: 16px; height: 16px; fill: none; }
     .react-flow__controls-button .lucide { fill: none; }
-    .okf-card-action-error { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .okf-openui-card > .okf-card-header { border-bottom: 1px solid var(--canvas-border); }
-    .okf-card-view { display: flex; flex: 1; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; color: var(--canvas-foreground); background: var(--canvas-background); }
-    .okf-canvas-frame { box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); background: color-mix(in srgb, var(--canvas-surface) 35%, transparent); }
-    .okf-canvas-frame > .okf-card-header { pointer-events: auto; }
-    .react-flow__node.selected .okf-canvas-frame { outline: 2px solid var(--canvas-primary); }
+    .ontology-card-action-error { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .ontology-openui-card > .ontology-card-header { border-bottom: 1px solid var(--canvas-border); }
+    .ontology-card-view { display: flex; flex: 1; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; color: var(--canvas-foreground); background: var(--canvas-background); }
+    .ontology-canvas-frame { box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); background: color-mix(in srgb, var(--canvas-surface) 35%, transparent); }
+    .ontology-canvas-frame > .ontology-card-header { pointer-events: auto; }
+    .react-flow__node.selected .ontology-canvas-frame { outline: 2px solid var(--canvas-primary); }
 }

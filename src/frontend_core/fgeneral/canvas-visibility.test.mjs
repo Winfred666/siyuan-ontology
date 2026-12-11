@@ -90,7 +90,7 @@ test('expanded frames drag by header only; collapsed frames, child cards and hid
   const display = maskCanvas(original, edges, new Set(['root', 'nested']));
   assert.ok(display.nodes.every(node => !node.data.masked));
   for (const frame of display.nodes.filter(node => node.type === 'frame')) {
-    assert.deepEqual([frame.selected, frame.selectable, frame.draggable, frame.focusable, frame.dragHandle], [true, false, undefined, false, '.okf-card-header']);
+    assert.deepEqual([frame.selected, frame.selectable, frame.draggable, frame.focusable, frame.dragHandle], [true, false, undefined, false, '.ontology-card-header']);
     assert.deepEqual(frame.style, { pointerEvents: 'none' });
   }
   assert.equal(display.nodes.find(node => node.id === 'doc').draggable, false);

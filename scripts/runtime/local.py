@@ -74,7 +74,7 @@ def serve(workspace):
     connection(workspace)
     runtime, uv, _ = install(workspace, cli=False)
     env = {key: value for key, value in os.environ.items() if key not in {'SIYUAN_TOKEN', 'SIYUAN_URL'}}
-    env.setdefault('OKF_RUNTIME_ROUTES', json.dumps({'mac': 'local', 'aliyun': 'ssh:aliyun', 'pop-os': 'ssh:pop-os'}))
+    env.setdefault('ONTOLOGY_RUNTIME_ROUTES', json.dumps({'mac': 'local', 'aliyun': 'ssh:aliyun', 'pop-os': 'ssh:pop-os'}))
     with tempfile.TemporaryFile(mode='w+') as log:
         process = subprocess.Popen([uv, 'run', '--project', str(runtime), '--directory', str(runtime),
             '--frozen', '--no-dev', 'python', '-B', '-m', 'uvicorn', 'exec_provider.command_runtime:app',

@@ -9,4 +9,4 @@ Use `openui://<ComponentName>?...` matching the default export’s `name` (host 
 
 Create/fix via raw-source PUT `/prefabs/source/{filename}`. Shared validation: `src/backend/siyuan/prefab-validation.ts`; server-owned lint/compile publishes accepted CJS. Read source/CJS back, then reopen/reload and verify. No separate compiler/catalog.
 
-Use only the isolated feature OKF/API for development; verify persisted source and rendered UI separately. Never edit `.sy` or live notes, or substitute local shell for source-declared HTTP capabilities. Block/layout entrypoints: `src/frontend/siyuan/openui-block.tsx`, `src/frontend_core/fcomponent/prefab-library.tsx`.
+Use only the isolated feature workspace/API for development; verify persisted source and rendered UI separately. Never edit `.sy` or live notes, or substitute local shell for source-declared HTTP capabilities. Block/layout entrypoints: `src/frontend/siyuan/openui-block.tsx`, `src/frontend_core/fcomponent/prefab-library.tsx`.

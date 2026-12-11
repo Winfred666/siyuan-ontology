@@ -13,24 +13,24 @@ export function registerCanvasDock(plugin: Plugin, renderCanvas: (root: Root, vi
         element.replaceChildren();
     };
     plugin.addDock({
-        type: "okf_canvas_dock",
+        type: "ontology_canvas_dock",
         config: {
             position: "LeftBottom", size: { width: 320, height: 0 },
-            icon: "iconGraph", title: "OKF Canvas", show: true,
+            icon: "iconGraph", title: "Ontology Canvas", show: true,
         },
         data: {},
         init() {
             if (!active) return;
             destroy(this.element);
             const wrapper = this.element.ownerDocument.createElement("div");
-            wrapper.className = "okf-root okf-canvas-dock";
+            wrapper.className = "ontology-root ontology-canvas-dock";
             wrapper.innerHTML = `<div class="block__icons">
-                <div class="block__logo"><svg class="block__logoicon"><use href="#iconGraph"></use></svg>OKF Canvas</div>
+                <div class="block__logo"><svg class="block__logoicon"><use href="#iconGraph"></use></svg>Ontology Canvas</div>
                 <span class="fn__flex-1 fn__space"></span>
-                <span data-type="min" class="block__icon ariaLabel" aria-label="Hide OKF Canvas"><svg><use href="#iconMin"></use></svg></span>
+                <span data-type="min" class="block__icon ariaLabel" aria-label="Hide Ontology Canvas"><svg><use href="#iconMin"></use></svg></span>
             </div>`;
             const container = this.element.ownerDocument.createElement("div");
-            container.className = "okf-root okf-canvas-tab";
+            container.className = "ontology-root ontology-canvas-tab";
             wrapper.append(container);
             this.element.append(wrapper);
             const root = createRoot(container);

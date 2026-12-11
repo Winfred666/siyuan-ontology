@@ -33,7 +33,7 @@ test('installed package serves /exec and streaming with shared dependencies and 
     }
     const runtime = join(install, 'runtime');
     const project = resolve('scripts/runtime');
-    const env = { ...process.env, OKF_RUNTIME_ROUTES: '{"mac":"local"}',
+    const env = { ...process.env, ONTOLOGY_RUNTIME_ROUTES: '{"mac":"local"}',
       UV_PROJECT_ENVIRONMENT: join(project, '.venv') };
     delete env.PYTHONPATH;
     delete env.VIRTUAL_ENV;

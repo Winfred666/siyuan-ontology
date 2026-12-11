@@ -20,7 +20,7 @@ class TransportUnavailable(Exception):
 
 def resolve(data):
     validate(data)
-    routes = runtime_routes(os.environ.get('OKF_RUNTIME_ROUTES'))
+    routes = runtime_routes(os.environ.get('ONTOLOGY_RUNTIME_ROUTES'))
 
     runtime = data.get('runtime', '')
     if runtime and runtime not in routes:

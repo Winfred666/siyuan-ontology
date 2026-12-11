@@ -1,4 +1,4 @@
-"""OKF command endpoint for an externally supervised process runtime."""
+"""Ontology Canvas command endpoint for an externally supervised process runtime."""
 import asyncio
 import json
 import subprocess

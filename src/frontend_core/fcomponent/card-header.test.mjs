@@ -46,7 +46,7 @@ for (const mode of ['card', 'tab']) {
     assert.match(markup, /data-native-icon="native-default"/);
     assert.match(markup, /title="Open original document" aria-label="Open original document"/);
     assert.doesNotMatch(markup, /Copy document link/);
-    assert.doesNotMatch(markup, /Open in tab|Fullscreen|okf-canvas-link/);
+    assert.doesNotMatch(markup, /Open in tab|Fullscreen|ontology-canvas-link/);
     assert.equal(markup.replace(/<[^>]*>/g, ''), 'Hardware document');
   });
 }
@@ -93,10 +93,10 @@ test('compact and expanded headers share the canvas drag handle and keep control
     const markup = renderToStaticMarkup(createElement(CanvasDragEnabled, { value: true }, createElement(CardHeader, {
       node: { id: 'node', label: 'Move me', icon: '1f680' }, mode: 'card', actions, compact, homeFrame,
     })));
-    const face = markup.split('<span class="okf-card-actions')[0];
+    const face = markup.split('<span class="ontology-card-actions')[0];
     assert.match(face, /draggable="true" data-canvas-drag-handle="true"/);
     assert.match(face, /data-native-icon="1f680"/);
     assert.equal((markup.match(/<button /g) ?? []).length, 1);
-    assert.doesNotMatch(markup.split('<span class="okf-card-actions')[1], /draggable|Alt\+drag/);
+    assert.doesNotMatch(markup.split('<span class="ontology-card-actions')[1], /draggable|Alt\+drag/);
   }
 });
