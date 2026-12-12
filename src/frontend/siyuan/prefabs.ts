@@ -1,3 +1,4 @@
+import { createHttpProvider } from "./openui-http";
 import { createPrefabLoader, type PrefabModule } from "./prefab-module";
 import { openAgentUri } from "./agent-blocks";
 import { openTab, showMessage, type Plugin } from "siyuan";
@@ -19,6 +20,7 @@ export async function registerNativePrefabs(plugin: Plugin, openOpenUiUri: (url:
         components: definitions.filter(definition => "component" in definition),
         actions: definitions.filter(definition => "params" in definition),
     }, modules.filter(module => module.compact).map(module => module.default).filter(definition => "component" in definition));
+    libraries.toolsForSource = createHttpProvider(libraries.library);
     libraries.onAction = async event => {
         try {
             if (event.type === "open_url" && typeof event.params?.url === "string") {

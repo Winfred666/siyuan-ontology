@@ -9,7 +9,7 @@ export function createPrefabLibraries({ components, actions, root = "Stack" }: L
     return {
         library: createLibrary({ root, components: [Stack, ...components], actions }),
         compactLibrary: createLibrary({ root, components: [Stack, ...compact] }),
-        css: "", onAction: undefined as RendererProps["onAction"],
+        css: "", toolsForSource: undefined as undefined | ((source: string) => RendererProps["toolProvider"]), onAction: undefined as RendererProps["onAction"],
     };
 }
 
