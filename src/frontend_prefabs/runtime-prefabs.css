@@ -35,6 +35,10 @@
 button.workspace-row { width: 100%; border: 0; background: transparent; cursor: pointer; }
 .workspace-row > span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .workspace-row svg, .file-badge { flex-shrink: 0; }
+.ontology-explorer-scroll [aria-selected="true"] > .ontology-explorer-entry,
+.scm-files button.workspace-row[aria-current="true"] {
+  background: color-mix(in srgb, var(--canvas-primary) 24%, var(--canvas-background));
+}
 button.workspace-row:hover { background: var(--openui-highlight); }
 .expand-list { min-width: 0; }
 .expand-list-trigger:disabled { cursor: default; color: var(--openui-text-neutral-secondary); }
@@ -48,7 +52,19 @@ button.workspace-row:hover { background: var(--openui-highlight); }
 .code-editor .cm-scroller { font: 13px/var(--ontology-row-height) var(--openui-font-code); overflow-x: hidden; }
 .code-editor .cm-gutters { color: var(--openui-text-neutral-secondary); background: var(--openui-background); border-color: var(--openui-border-default); }
 .code-editor .cm-activeLine, .code-editor .cm-activeLineGutter { background: var(--openui-highlight); }
-.file-session footer { display: flex; justify-content: flex-end; }
+:is(.code-editor, .scm-diff-body) {
+  color-scheme: light;
+  .syntax-keyword { color: light-dark(#8033a3, #d5a0ff); }
+  .syntax-string { color: light-dark(#196737, #a5d68a); }
+  .syntax-literal { color: light-dark(#a33d08, #ffb77d); }
+  .syntax-name { color: light-dark(#185bbb, #80beff); }
+  .syntax-comment { color: light-dark(#586577, #a5afbd); }
+}
+[data-theme-mode="dark"] & :is(.code-editor, .scm-diff-body) { color-scheme: dark; }
+.scm-files button:focus-visible, :is(.code-editor, .scm-diff-body) .cm-focused { outline: 2px solid var(--canvas-primary); outline-offset: -2px; }
+:is(.code-editor, .scm-diff-body) .cm-editor .cm-selectionBackground {
+  background: color-mix(in srgb, var(--canvas-primary) 32%, transparent);
+}
 
 [data-status="M"] { color: var(--openui-text-alert-primary); }
 [data-status="D"] { color: var(--openui-text-danger-primary); }

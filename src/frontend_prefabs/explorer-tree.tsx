@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, FilePlus, FolderPlus } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { ContextMenu } from '@base-ui/react/context-menu';
 import { Tree } from 'react-arborist';
 import type { NodeRendererProps, RowRendererProps, TreeApi } from 'react-arborist';
@@ -13,28 +13,23 @@ export type ExplorerEntry = {
   path: string;
   name: string;
   children?: ExplorerEntry[];
+  marker?: ReactNode;
   renameable?: boolean;
 };
 export type CreateKind = 'file' | 'folder';
 export const parentPath = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/'))) || (path.startsWith('/') ? '/' : '');
 export const childPath = (parent: string, name: string) => parent === '/' ? '/' + name : [parent, name].filter(Boolean).join('/');
 export const atOrBelow = (path: string, parent: string) => path === parent || path.startsWith(parent === '/' ? '/' : parent + '/');
-const noDragInstructions = { screenReaderInstructions: { draggable: '' } };
 
-function Row({ node, attrs, innerRef, children, openOnClick }: RowRendererProps<ExplorerEntry> & { openOnClick?: boolean }) {
+function Row({ node, attrs, innerRef, children }: RowRendererProps<ExplorerEntry>) {
   return <div {...attrs} ref={innerRef} data-entry-id={node.id} aria-expanded={node.isInternal ? node.isOpen : undefined}
     onFocus={event => event.stopPropagation()}
     onClick={event => {
       if (node.isEditing) return;
-      if (openOnClick && node.isLeaf) node.handleClick(event);
+      if (node.isLeaf) node.handleClick(event);
       else node.select();
-    }}
-    onDoubleClick={() => {
-      if (!node.isEditing && !openOnClick) node.activate();
     }}>{children}</div>;
 }
-
-function OpenRow(props: RowRendererProps<ExplorerEntry>) { return <Row {...props} openOnClick />; }
 
 function NameInput({ node }: Pick<NodeRendererProps<ExplorerEntry>, 'node'>) {
   const field = useRef<HTMLInputElement>(null);
@@ -62,18 +57,19 @@ function NameInput({ node }: Pick<NodeRendererProps<ExplorerEntry>, 'node'>) {
     }} />;
 }
 
-function Entry({ node, style }: NodeRendererProps<ExplorerEntry>) {
+function Entry({ node, style, dragHandle }: NodeRendererProps<ExplorerEntry>) {
   const Arrow = node.isOpen ? ChevronDown : ChevronRight;
-  return <div className="ontology-explorer-entry" style={style} title={node.data.name}
+  return <div ref={dragHandle} data-drop={node.willReceiveDrop} className="ontology-explorer-entry" style={style} title={node.data.name}
     onClick={() => { if (node.isInternal && !node.isEditing) node.toggle(); }}>
     <span className="ontology-explorer-arrow" aria-hidden="true">{node.isInternal && <Arrow size={14} />}</span>
-    <FileIcon folder={node.isInternal ? node.isOpen ? 'open' : 'closed' : undefined} />
+    <FileIcon path={node.data.name} folder={node.isInternal ? node.isOpen ? 'open' : 'closed' : undefined} />
     {node.isEditing ? <NameInput node={node} /> : <span className="ontology-explorer-name">{node.data.name}</span>}
+    {node.data.marker}
   </div>;
 }
 
 export function ExplorerTree({ entries, label, onOpen, selected, revealed, onToggle,
-  rootPath, create, rename, loadError, loading }: {
+  rootPath, create, move, remove, loadError, loading }: {
   entries: ExplorerEntry[];
   label: string;
   onOpen: (entry: ExplorerEntry) => void;
@@ -82,7 +78,8 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
   onToggle?: (id: string, open: boolean) => void;
   rootPath: string;
   create: (kind: CreateKind, directory: string, name: string) => Promise<void>;
-  rename: (entry: ExplorerEntry, name: string) => Promise<void>;
+  move: (entry: ExplorerEntry, directory: string, name?: string) => Promise<void>;
+  remove: (entry: ExplorerEntry) => Promise<void>;
   loadError?: string;
   loading?: ReactNode;
 }) {
@@ -159,10 +156,6 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
     void node.edit();
   };
   return <div className="ontology-explorer-tree nodrag nopan nowheel">
-    <div className="ontology-explorer-actions" aria-label={label + ' actions'}>
-      <button type="button" aria-label="New File" title="New File" disabled={busy} onClick={() => startCreate('file', tree.current?.selectedNodes[0])}><FilePlus size={15} aria-hidden="true" /></button>
-      <button type="button" aria-label="New Folder" title="New Folder" disabled={busy} onClick={() => startCreate('folder', tree.current?.selectedNodes[0])}><FolderPlus size={15} aria-hidden="true" /></button>
-    </div>
     {newEntry && <form className="ontology-explorer-create" title={newEntry.directory || label} onSubmit={finishCreate} key={newEntry.kind + newEntry.directory} onKeyDown={event => {
       if (event.key === 'Escape' && !busy) { event.preventDefault(); setNewEntry(undefined); trigger.current?.focus(); }
     }}>
@@ -180,6 +173,11 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
       }}>
         <ContextMenu.Trigger className="ontology-explorer-trigger" ref={bindTrigger} tabIndex={-1} onKeyDownCapture={event => {
           if (!(event.target instanceof HTMLElement) || event.target.closest('input')) return;
+          if (event.key === 'Delete' && tree.current?.focusedNode) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) void tree.current.delete(tree.current.focusedNode);
+          }
           if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
             event.preventDefault();
             const box = event.target.getBoundingClientRect();
@@ -187,10 +185,16 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
           }
         }}>
           {loading ?? (height > 0 && <Tree ref={tree} data={entries} aria-label={label} height={height} width="100%" rowHeight={26} indent={14}
-            className="ontology-explorer-scroll" renderRow={OpenRow} openByDefault={false} disableDrag disableDrop disableMultiSelection sensors={[]} accessibility={noDragInstructions}
+            className="ontology-explorer-scroll" renderRow={Row} openByDefault={false} disableMultiSelection
+            disableDrag={busy} disableDrop={({ parentNode, dragNodes }) => parentNode.id === dragNodes[0]?.parent?.id}
             disableEdit={entry => entry.renameable === false}
             onActivate={node => { if (node.isLeaf) onOpen(node.data); }}
-            onRename={({ node, name }) => operate(() => rename(node.data, name))}
+            onDelete={({ nodes }) => {
+              if (nodes.length === 1 && !busyRef.current) return operate(() => remove(nodes[0].data)).catch(() => {});
+            }}
+            onMove={({ dragNodes: [node], parentNode }) =>
+              operate(() => move(node.data, parentNode?.data.path ?? rootPath)).catch(() => {})}
+            onRename={({ node, name }) => operate(() => move(node.data, parentPath(node.data.path) || rootPath, name))}
             onToggle={id => { if (!syncing.current) onToggle?.(id, tree.current?.isOpen(id) ?? false); }}>
             {Entry}
           </Tree>)}
@@ -205,6 +209,7 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
               <ContextMenu.Item onClick={() => afterMenu(() => startCreate('file', menuNode))}>New File</ContextMenu.Item>
               <ContextMenu.Item onClick={() => afterMenu(() => startCreate('folder', menuNode))}>New Folder</ContextMenu.Item>
               {menuNode && <ContextMenu.Item disabled={!menuNode.isEditable} onClick={() => afterMenu(() => startRename(menuNode))}>Rename</ContextMenu.Item>}
+              {menuNode && <ContextMenu.Item onClick={() => afterMenu(() => void menuNode.tree.delete(menuNode))}>Delete</ContextMenu.Item>}
             </ContextMenu.Popup>
           </ContextMenu.Positioner>
         </ContextMenu.Portal>

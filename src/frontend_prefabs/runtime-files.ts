@@ -41,6 +41,13 @@ p=Path(sys.argv[2])
 if sys.argv[1]=="folder": p.mkdir()
 else: p.open("xb").close()`, [directory ? "folder" : "file", path]);
 
+export const deleteEntry = (runtime: string, cwd: string, path: string, directory: boolean) =>
+    runPython(runtime, cwd, `import shutil,sys
+from pathlib import Path
+p=Path(sys.argv[1])
+if sys.argv[2]=="folder" and not p.is_symlink(): shutil.rmtree(p)
+else: p.unlink()`, [path, directory ? "folder" : "file"]);
+
 export const renameEntry = (runtime: string, cwd: string, path: string, target: string) =>
     runPython(runtime, cwd, `import os,sys
 from pathlib import Path

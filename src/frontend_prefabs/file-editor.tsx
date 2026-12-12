@@ -1,7 +1,6 @@
 import CodeEditor from './code-input';
 import { CodeEditorSkeleton } from './prefab-skeleton';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Button } from './prefab-controls';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { readFile, writeFile } from './runtime-files';
 import { errorMessage } from './runtime-files';
 import type { TextDraft } from './file-drafts';
@@ -52,11 +51,21 @@ export function FileSession({ runtime, cwd, path, lines, onLinesChange }: FileSe
     if (next.text === working) setLoaded({ key, draft: next });
     retainDraft(key, next);
   };
-  return <section className="file-session" onKeyDownCapture={event => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); void save(); }
-  }}>
+  const session = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (event.shiftKey || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's' ||
+          !session.current?.contains(document.activeElement)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) void save();
+    };
+    window.addEventListener('keydown', shortcut, true);
+    return () => window.removeEventListener('keydown', shortcut, true);
+  });
+  return <section ref={session} className="file-session">
     {error && <p role="alert">{error}</p>}
-    {draft ? <><CodeEditor path={path} value={draft.working} onChange={onChange} saving={saving} lines={lines} onLinesChange={onLinesChange} />
-      <footer><Button disabled={saving || !dirty} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button></footer></> : !error && <CodeEditorSkeleton />}
+    {draft ? <CodeEditor path={path} value={draft.working} onChange={onChange} saving={saving} lines={lines} onLinesChange={onLinesChange} />
+      : !error && <CodeEditorSkeleton />}
   </section>;
 }
