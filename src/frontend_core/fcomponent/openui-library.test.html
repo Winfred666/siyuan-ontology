@@ -1,0 +1,36 @@
+<!doctype html>
+<title>Compact OpenUI</title>
+<div id="card"></div>
+<script type="module">
+  import { act, createElement } from "react";
+  import { createRoot } from "react-dom/client";
+  import { defineComponent } from "@openuidev/react-lang";
+  import { z } from "zod/v4";
+  import { DocumentIconRenderer } from "./document-icon";
+  import { openuiIconView } from "./openui-library";
+  import { createPrefabLibraries, setPrefabLibraries } from "./prefab-library";
+
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const card = document.getElementById("card");
+  const root = createRoot(card);
+  const Icon = ({ icon }) => icon;
+  const metric = defineComponent({ name: "Metric", props: z.object({}), component: () => "metric" });
+  const libraries = compact => createPrefabLibraries({ components: [metric] }, compact ? [metric] : []);
+  const show = source => root.render(createElement(DocumentIconRenderer, { value: Icon },
+    openuiIconView({ icon: "document", prefab: { type: "openui", source } }, {})));
+  function expect(text) {
+    if (card.innerText !== text) throw new Error(`Expected ${text}, saw ${card.innerText}`);
+  }
+
+  setPrefabLibraries(libraries(true));
+  act(() => show("root = Stack([Metric()])"));
+  expect("metric");
+  act(() => setPrefabLibraries(libraries(false)));
+  expect("document");
+  act(() => setPrefabLibraries(libraries(true)));
+  expect("metric");
+  act(() => show("root = Stack([])"));
+  expect("document");
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  document.title = "Passed";
+</script>

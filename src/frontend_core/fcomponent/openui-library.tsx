@@ -1,5 +1,5 @@
 import { Renderer, type ParseResult } from "@openuidev/react-lang";
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
 import type { VaultNode } from "../../contracts/vault-graph";
 import { DocumentIconRenderer } from "./document-icon";
@@ -19,12 +19,13 @@ function hasCompactView(result: ParseResult | null): boolean {
 function CompactOpenUI({ source, icon, host }: { source: string; icon?: string; host: HostCapabilities }) {
     const { compactLibrary } = usePrefabLibraries();
     const DocumentIcon = useContext(DocumentIconRenderer);
-    const [hasView, setHasView] = useState<boolean>();
-    useEffect(() => setHasView(undefined), [compactLibrary]);
+    const [parsed, setParsed] = useState<{ library: typeof compactLibrary; hasView: boolean }>();
+    const hasView = parsed?.library === compactLibrary ? parsed.hasView : undefined;
     return <>
         {hasView !== false && <RuntimeHostProvider host={host}>
             <OpenUIEnvironment value={{ mode: "card", interactive: false, compact: true, icon }}>
-                <Renderer library={compactLibrary} response={source} onParseResult={result => setHasView(hasCompactView(result))} onError={ignoreErrors}>
+                <Renderer library={compactLibrary} response={source} onError={ignoreErrors}
+                    onParseResult={result => setParsed({ library: compactLibrary, hasView: hasCompactView(result) })}>
                     <Renderer.Content className="ontology-compact-content" hidden={!hasView} />
                 </Renderer>
             </OpenUIEnvironment>
