@@ -4,7 +4,7 @@ import { createKernelRequest } from "./api";
 import { CommandConfiguration } from "./command-config";
 import { createPrefabService } from "./prefab-service";
 import { prefabDefaults } from "./prefab-defaults";
-import { createAgentCapabilities } from "./agent-capabilities";
+import { createAgentCapabilities } from "./host_capa/capabilities";
 import type {
     CaptureBroadcast,
     CaptureRecord,

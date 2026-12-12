@@ -1,7 +1,7 @@
 import type { IHttpResponse, IServerRequest, ISiyuan } from "siyuan/kernel";
 import { PrefabDevelopment, type PrefabSnapshot } from "../../backend_core/prefabs";
 import { compilePrefab } from "./prefab-compiler";
-import { agentURI, BEFORE_AGENT, AGENT_URI, NEW_BLOCK } from "./agent-notes";
+import { agentURI, BEFORE_AGENT, AGENT_URI, NEW_BLOCK } from "./host_capa/notes";
 
 const FILE = "prefab-development/accepted.json";
 

@@ -1,7 +1,7 @@
-import { freeRectangle, planGeometry, validGeometry, type LayoutOptions, type Rectangle } from "../../backend_core/geometry";
-import { agentMarkdown, agentURI, nativeID, createAgentNotes } from "./agent-notes";
-import { createNodeMetadata } from "./node-type";
-import type { createKernelRequest } from "./api";
+import { freeRectangle, planGeometry, validGeometry, type LayoutOptions, type Rectangle } from "../../../backend_core/geometry";
+import { agentMarkdown, agentURI, nativeID, createAgentNotes } from "./notes";
+import { createNodeMetadata } from "../node-type";
+import type { createKernelRequest } from "../api";
 
 interface Document { id: string; box: string; path: string; hpath: string }
 export function createAgentCanvas(request: ReturnType<typeof createKernelRequest>, notes: ReturnType<typeof createAgentNotes>) {

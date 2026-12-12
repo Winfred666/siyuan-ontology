@@ -1,9 +1,9 @@
 import type { IRegisteredCapability, ISiyuan } from "siyuan/kernel";
 import { z } from "zod/v4";
-import { createKernelRequest } from "./api";
-import { createAgentNotes, agentURI } from "./agent-notes";
-import { createAgentCanvas } from "./agent-canvas";
-import type { createPrefabService } from "./prefab-service";
+import { createKernelRequest } from "../api";
+import { createAgentNotes, agentURI } from "./notes";
+import { createAgentCanvas } from "./canvas";
+import type { createPrefabService } from "../prefab-service";
 
 const id = z.string().regex(/^\d{14}-[a-z0-9]{7}$/);
 const uri = z.string().min(1).describe("Real source URI supplied by the outermost agent host; session, issue, thread, comment or run. Never invent one.");

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 const hooks = registerHooks({ resolve(name, context, next) { return next(name.startsWith('.') && !/\.\w+$/.test(name) ? name + '.ts' : name, context); } });
-const { createAgentNotes, BEFORE_AGENT, AGENT_URI } = await import('./agent-notes.ts');
-const { createAgentCapabilities } = await import('./agent-capabilities.ts');
-const { inspectAgentDOM, softLint } = await import('../../backend_core/agent-text.ts');
-const { planGeometry } = await import('../../backend_core/geometry.ts');
+const { agentMarkdown, createAgentNotes, BEFORE_AGENT, AGENT_URI } = await import('./notes.ts');
+const { createAgentCapabilities } = await import('./capabilities.ts');
+const { inspectAgentDOM, softLint } = await import('../../../backend_core/host_capa/text.ts');
+const { planGeometry } = await import('../../../backend_core/geometry.ts');
 hooks.deregister();
 const ROOT = '20261211000000-aaaaaaa', BLOCK = '20261211000000-bbbbbbb', NEW = '20261211000000-ccccccc';
 const URI = 'https://multica.secure.winfred.cc/research/issues/01a265f9-a22e-7677-9f3b-4e8c97ec8b0e';
@@ -170,4 +170,54 @@ test('visible baselines handle native escaped attributes, comments, codepoints a
     const warning = softLint([{id:'b',kind:'NodeParagraph',visible:'字'.repeat(101),excluded:false,media:false}],0);
     assert.equal(warning[0].kind, 'prose-length');
     assert.equal(warning[0].count,101);
+});
+
+test('OpenUI display literals fail before any kernel request', async () => {
+    const f = fixture();
+    const title = '字'.repeat(41), label = '字'.repeat(25);
+    for (const [component, field, limit] of [
+        [`Text("${title}")`, 'Text.text', 40], ['Text("first\\nsecond")', 'Text.text', 40],
+        [`Button("${label}", [])`, 'Button.label', 24], ['Button("Run\\nQuery", [])', 'Button.label', 24],
+        [`Input("id", "${label}")`, 'Input.label', 24], [`Chart("id", "${title}", [])`, 'Chart.title', 40],
+        [`Chart("id", "OK", ["${label}"])`, 'Chart.labels', 24],
+    ]) {
+        const markdown = `;;;ontology/openui\nroot = Stack([Text("OK"), ${component}])\n;;;`;
+        await assert.rejects(f.notes.write({ action: 'update', id: BLOCK, markdown, agent_uri: URI }),
+            error => error.message.includes(field) && error.message.includes(String(limit)));
+    }
+    assert.deepEqual(f.calls, []);
+});
+
+test('OpenUI accepts 40-character titles and short multiword actions', () => {
+    const title = '😀'.repeat(40);
+    const markdown = `;;;openui\nroot = Stack([Text("${title}"), Chart("id", "${title}", []),
+        Button("Open File", []), Button("Run Query", []), Button("Copy Link", []), Button("${'x'.repeat(24)}", [])])\n;;;`;
+    assert.equal(agentMarkdown(markdown), markdown);
+});
+
+test('OpenUI limits skip data, references, expressions and non-display arguments', () => {
+    const long = 'a literal value longer than forty characters';
+    const source = `root = Stack([Text(ref), Text($value), Text("${long}" + ref),
+        Text("https://example.org/a/long/path"), Text("/Users/someone/long/path/to/a/file"),
+        Text("siyuan://blocks/20261211000000-aaaaaaa"), Input("very_long_identifier_for_a_field", "Name", "${long}"),
+        Diagram("first -> second
+second -> third"), Button("Run", [])])
+ref = "${long}"
+data = Query("http", {url: "https://example.org", body: "${long}"})
+save = Mutation("http", {body: "${long}"})`;
+    const markdown = `${long}\n;;;openui\n${source}\n;;;`;
+    assert.equal(agentMarkdown(markdown), markdown);
+    assert.doesNotThrow(() => agentMarkdown('```js\nText("' + long + '")\n```'));
+});
+
+test('OpenUI checks respect enclosing Markdown and longer closing fences', () => {
+    const example = '```openui\nroot = Text("This is far too long for a small display label")\n```';
+    const documentation = '````markdown\n' + example + '\n````';
+    assert.equal(agentMarkdown(documentation), documentation);
+    assert.throws(() => agentMarkdown(documentation + '\n' + example + '`'), /Text.text.*40/);
+});
+
+test('underscore-prefixed identifiers are not prose', () => {
+    const markdown = ';;;ontology/openui\nroot = Text("_very_long_identifier_12345678901234567890")\n;;;';
+    assert.equal(agentMarkdown(markdown), markdown);
 });
