@@ -19,6 +19,6 @@
 .ontology-explorer-menu [data-highlighted] { background: var(--explorer-highlight); }
 .ontology-explorer-menu [data-disabled] { opacity: .5; }
 
-.ontology-explorer-entry > .workspace-file-icon { flex: none; }
+.ontology-explorer-entry > .workspace-file-icon { flex: none; margin: 0; }
 .ontology-explorer-create button { font: inherit; color: inherit; background: var(--canvas-background); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); padding: 4px 8px; }
 }

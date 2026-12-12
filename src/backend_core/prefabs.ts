@@ -8,12 +8,15 @@ const explorerHelpers = [
 ];
 
 const explorerFactory85a1421Sha256 = "96fc1250a1c7b4ef3f5094d954ad4f7d68f70bf6b277f71c6c8f28cb7057e586";
+const explorerCss819534eSha256 = "befbc96783fd2cceff849d70815eafb53c13690a547eb9909640c1cc6f507880";
 
 const gitWorkspace = "scm-workspace.tsx";
 const gitFactory85a1421Sha256 = "4ea0cbac245e69d3905203269f8e6f8232bebbadc6b8b919b74c91a26c433857";
 const digest = (text: string) => bytesToHex(sha256(Buffer.from(text)));
 
 function explorerUpdates(saved: Record<string, string>, defaults: Record<string, string>) {
+    const css = "explorer-tree.css";
+    if (defaults[css] && digest(saved[css] ?? "") === explorerCss819534eSha256) return [css];
     if (!explorerHelpers.every(name => name in defaults)) return;
     if (digest(JSON.stringify(explorerHelpers.map(name => saved[name]))) !== explorerFactory85a1421Sha256) return;
     return defaults[gitWorkspace] && digest(saved[gitWorkspace] ?? "") === gitFactory85a1421Sha256
