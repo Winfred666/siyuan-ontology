@@ -17,3 +17,14 @@
     .ontology-openui-source-editor pre { flex: none; overflow: hidden; text-align: right; opacity: .6; user-select: none; border-right: 1px solid var(--canvas-border); }
     .ontology-openui-source-editor textarea { flex: 1; width: 0; resize: vertical; min-height: 160px; outline: none; }
 }
+
+dialog.ontology-elevation {
+    width: 380px; max-width: 85vw; padding: 22px; border: none; border-radius: 10px;
+    background: var(--canvas-background); color: var(--canvas-foreground);
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 35vh; overflow: auto; }
+    small { color: var(--canvas-on-surface); }
+    p { margin: 10px 0; color: var(--canvas-error); }
+    footer { display: flex; justify-content: end; gap: 10px; margin-top: 18px; }
+    button { padding: 6px 12px; border: none; border-radius: var(--canvas-radius); background: var(--canvas-surface); color: inherit; cursor: pointer; }
+    button:last-child { background: var(--canvas-primary); color: var(--canvas-background); }
+}

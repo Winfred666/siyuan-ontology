@@ -1,3 +1,4 @@
+import { withElevation } from "./elevation";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import * as ReactDOMClient from "react-dom/client";
@@ -48,6 +49,16 @@ for (const [name, module] of Object.entries({ "runtime-host": runtimeHost, "open
     for (const prefix of ["./", "@/frontend_core/fcomponent/", "src/frontend_core/fcomponent/"]) dependencies[prefix + name] = module;
 }
 
+function useTriggerAction(): ReturnType<typeof openui.useTriggerAction> {
+    const trigger = openui.useTriggerAction();
+    return (message, form, action) => {
+        if (action && "type" in action && action.type === "Exec" && action.params?.elevate === true) {
+            return trigger(message, form, { steps: [{ type: "custom_action", name: "Exec", params: action.params }] });
+        }
+        return trigger(message, form, action);
+    };
+}
+
 export function createPrefabLoader(compiled: Record<string, string>) {
     const cache = new Map<string, { exports: unknown }>();
     function load(name: string): unknown {
@@ -63,11 +74,13 @@ export function createPrefabLoader(compiled: Record<string, string>) {
             if (file.endsWith(".css")) upsertStyle(file, compiled[file]);
             else {
                 new Function("require", "module", "exports", compiled[file])((id: string) => {
+                    if (file === "Button.cjs" && id === "@openuidev/react-lang") return { ...openui, useTriggerAction };
                     if (file === "Diagram.cjs" && id === "@d2lang/d2") return { D2 };
                     if (file === "explorer-tree.cjs" && id === "react-arborist") return { Tree };
                     if (!id.startsWith("./") && !Object.prototype.hasOwnProperty.call(dependencies, id)) throw new Error(`Unsupported prefab dependency: ${id}`);
                     return load(id);
                 }, module, module.exports);
+                module.exports = withElevation(file, module.exports);
                 const css = (module.exports as { css?: string } | null)?.css;
                 if (typeof css === "string") upsertStyle(file, css);
             }
