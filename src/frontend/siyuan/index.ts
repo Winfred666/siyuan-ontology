@@ -1,5 +1,5 @@
 import { pluginBackend } from "./backend";
-import { registerNativePrefabs } from "./prefabs";
+import { prefabModules, registerNativePrefabs } from "./prefabs";
 import { Plugin, showMessage } from "siyuan";
 import { registerOpenUIBlocks } from "./openui-block";
 import { registerCanvasTab } from "./tab";
@@ -29,7 +29,7 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.setting = createNativeSettings(debounceSettings);
         this.setup = createSetup(this);
         this.disposeDrag = registerDocumentDrag();
-        await registerNativePrefabs(this.name);
+        await registerNativePrefabs(this, url => this.uriTabs?.openOpenUiUri(url) ?? false);
         if (!this.setup) return;
         const backend = pluginBackend(this);
         const host = createHostCapabilities(backend);
@@ -53,6 +53,7 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.disposeAgentBlocks?.();
         this.disposeAgentBlocks = undefined;
         this.uriTabs?.dispose();
+        for (const module of Object.values(prefabModules)) module.dispose?.();
         this.uriTabs = undefined;
         this.disposeDrag?.();
         this.disposeDrag = undefined;

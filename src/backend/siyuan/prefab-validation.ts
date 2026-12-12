@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-const hostImports = String.raw`(?:react(?:/jsx-runtime)?|react-dom(?:/client)?|@openuidev/react-lang|recharts|zod(?:/v4)?|lucide-react|react-arborist|@base-ui/react/(?:context-menu|tooltip)|@uiw/react-codemirror|@codemirror/(?:language|merge|lang-(?:css|javascript|json|markdown|python|yaml))|@lezer/highlight|(?:(?:\.\./|@/|src/)frontend_core/fcomponent/|\./)(?:runtime-host|openui-environment|document-icon))`;
+const hostImports = String.raw`(?:react(?:/jsx-runtime)?|react-dom(?:/client)?|@openuidev/react-lang|recharts|zod(?:/v4)?|lucide-react|@d2lang/d2|react-arborist|@base-ui/react/(?:context-menu|tooltip)|@uiw/react-codemirror|@codemirror/(?:language|merge|lang-(?:css|javascript|json|markdown|python|yaml))|@lezer/highlight|(?:(?:\.\./|@/|src/)frontend_core/fcomponent/|\./)(?:runtime-host|openui-environment|document-icon))`;
 const relativeImports = String.raw`\./[\w-][\w.-]*(?:\.(?:ts|tsx|css))?`;
 export const prefabImports = String.raw`(?:${hostImports}|${relativeImports}|(?:\.\./|@/|src/)contracts/.+)`;
 const allowed = new RegExp(`^(?:${hostImports}|${relativeImports})$`);
@@ -40,7 +40,7 @@ export function lintPrefabSource(file: string, source: string): string[] {
         const typeOnly = ts.isImportDeclaration(node) && node.importClause?.isTypeOnly || ts.isExportDeclaration(node) && node.isTypeOnly;
         if (specifier && ts.isStringLiteralLike(specifier)) {
             const native = specifier.text.split(/[./\\]/).some(part => ["siyuan", "frontend", "backend", "backend_core", "exec_provider"].includes(part));
-            if (native || specifier.text === "react-arborist" && file !== "explorer-tree.tsx" || !typeOnly && !allowed.test(specifier.text)) {
+            if (native || specifier.text === "@d2lang/d2" && file !== "Diagram.tsx" || specifier.text === "react-arborist" && file !== "explorer-tree.tsx" || !typeOnly && !allowed.test(specifier.text)) {
                 errors.push(`${file}: Forbidden prefab import "${specifier.text}"; use relative helpers or bundled host externals.`);
             }
         }

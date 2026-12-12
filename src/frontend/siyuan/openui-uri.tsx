@@ -68,6 +68,7 @@ export function registerOpenUiUriTabs(plugin: Plugin, host: HostCapabilities) {
     const click = (event: MouseEvent) => {
         if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey) return;
         const link = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-type~="a"][data-href], a[href]') : null;
+        if (link?.parentElement?.closest("[data-openui-diagram]")) return;
         const href = link?.getAttribute("data-href") ?? link?.getAttribute("href");
         if (!href || !openOpenUiUri(href, { title: link?.textContent ?? undefined })) return;
         event.preventDefault();

@@ -35,6 +35,9 @@ importers:
       '@codemirror/merge':
         specifier: 6.13.0
         version: 6.13.0
+      '@d2lang/d2':
+        specifier: ^0.4.0
+        version: 0.4.0
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
@@ -226,6 +229,10 @@ packages:
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
     engines: {node: '>=12'}
+
+  '@d2lang/d2@0.4.0':
+    resolution: {integrity: sha512-C71L+DcO+GriRbjfo9X+nVh6JKKmtD0H8WR2V5xaH1mtY/aN1J1+AlXxRe50r3vapZCjeQ92D0LoO3KMxgAWqw==}
+    hasBin: true
 
   '@dnd-kit/accessibility@3.1.1':
     resolution: {integrity: sha512-2P+YgaXF+gRsIihwwY1gCsQSYnu9Zyj2py8kY5fFvUM1qm2WA2u639R6YNVfU4GWr+ZM5mqEsfHZZLoRONbemw==}
@@ -2397,6 +2404,8 @@ snapshots:
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.9
+
+  '@d2lang/d2@0.4.0': {}
 
   '@dnd-kit/accessibility@3.1.1(react@19.3.1)':
     dependencies:

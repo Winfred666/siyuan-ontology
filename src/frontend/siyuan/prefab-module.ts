@@ -11,6 +11,7 @@ import * as documentIcon from "../../frontend_core/fcomponent/document-icon";
 import * as lucide from "lucide-react";
 import * as contextMenu from "@base-ui/react/context-menu";
 import * as tooltip from "@base-ui/react/tooltip";
+import { D2 } from "@d2lang/d2";
 import { Tree } from "react-arborist";
 import * as codeMirror from "@uiw/react-codemirror";
 import * as language from "@codemirror/language";
@@ -26,6 +27,7 @@ import * as yaml from "@codemirror/lang-yaml";
 export interface PrefabModule {
     default: openui.DefinedComponent | openui.DefinedAction;
     onAction?: (event: Parameters<NonNullable<openui.RendererProps["onAction"]>>[0]) => string | void | Promise<string | void>;
+    dispose?: () => void;
     compact?: boolean;
     css?: string;
 }
@@ -61,6 +63,7 @@ export function createPrefabLoader(compiled: Record<string, string>) {
             if (file.endsWith(".css")) upsertStyle(file, compiled[file]);
             else {
                 new Function("require", "module", "exports", compiled[file])((id: string) => {
+                    if (file === "Diagram.cjs" && id === "@d2lang/d2") return { D2 };
                     if (file === "explorer-tree.cjs" && id === "react-arborist") return { Tree };
                     if (!id.startsWith("./") && !Object.prototype.hasOwnProperty.call(dependencies, id)) throw new Error(`Unsupported prefab dependency: ${id}`);
                     return load(id);
