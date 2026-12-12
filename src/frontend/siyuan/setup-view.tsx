@@ -125,10 +125,7 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
             </>}
 
             {step === "exec" && <>
-                <label className="ontology-setup__toggle">
-                    <input type="checkbox" checked={installation?.exec ?? false} disabled />
-                    <span>Execution service installed</span>
-                </label>
+                <p role="status" className="ontology-setup__muted">{installation ? installation.exec ? "Execution service installed." : "Execution service not installed." : "Execution service status: checking or unavailable."}</p>
                 <p className="ontology-setup__hint">Lets generative UI run machine commands through a local-only connection. FileExplorer and Git/SCM need it; base Canvas does not.</p>
                 <p className="ontology-setup__warn">Security risk: installing enables a persistent service that can run shell commands as your user. Install only on a trusted machine.</p>
                 <button type="button" className="b3-button b3-button--outline" onClick={() => setExecutionConsent(!executionConsent)}>
@@ -146,7 +143,6 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
             </>}
         </div>
 
-        {step === "exec" && <p role="status" className="ontology-setup__muted">{installation ? "Installation status is verified by the local installer and updates automatically." : "Checking installation status…"}</p>}
         {message && <p role="status" className="ontology-setup__status">{message}</p>}
 
         <footer className="ontology-setup__footer">
