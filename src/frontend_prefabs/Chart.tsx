@@ -1,4 +1,4 @@
-/* openui://Chart?name=studio&title=Studio+rhythm&labels=%5B%22Focus%22%2C%22Explore%22%2C%22Rest%22%5D&values=%5B48%2C32%2C20%5D&kind=bar */
+/* openui://Chart?name=studio&labels=%5B%22Focus%22%2C%22Explore%22%2C%22Rest%22%5D&values=%5B48%2C32%2C20%5D&title=Studio+rhythm&kind=bar */
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useContext, useState, useRef } from "react";
 import { z } from "zod/v4";
@@ -8,7 +8,8 @@ import { ChartView, chartColors, type ChartKind } from "./chart-view";
 const valuesSchema = z.array(z.number().nonnegative());
 const kinds = ["bar", "line", "pie"] as const;
 export default defineComponent({ name: "Chart", description: "Editable chart. Values and kind bind to OpenUI state, never machine metrics.", props: z.object({
-    name: z.string(), title: z.string(), labels: z.array(z.string()), values: reactive(valuesSchema), kind: reactive(z.enum(kinds).optional()),
+    name: z.string(), labels: z.array(z.string()), values: reactive(valuesSchema),
+    title: z.string().default("Chart"), kind: reactive(z.enum(kinds).optional()),
 }), component: ({ props }) => {
     const values = useStateField(props.name, props.values);
     const kind = useStateField(`${props.name}.kind`, props.kind ?? "bar");

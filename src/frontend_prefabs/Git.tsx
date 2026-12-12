@@ -1,10 +1,10 @@
-/* openui://Git?runtime=mac&cwd=%2Ftmp */
+/* openui://Git?cwd=%2Ftmp&runtime=mac */
 import "./runtime-prefabs.css";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import GitView from "./scm-workspace";
 export default defineComponent({ name: "Git", description: "Source control workspace", props: z.object({
-    runtime: z.string(), cwd: z.string().startsWith("/"),
+    cwd: z.string().startsWith("/"), runtime: z.string().default(""),
     selectedFile: reactive(z.string().nullable().optional()),
     lines: reactive(z.array(z.number().int().positive()).min(1).max(2).nullable().optional()),
 }), component: ({ props }) => {

@@ -1,4 +1,4 @@
-/* openui://FileExplorer?runtime=mac&cwd=%2Ftmp&path=.&selectedFile=example.txt&lines=%5B1%2C2%5D */
+/* openui://FileExplorer?cwd=%2Ftmp&path=.&runtime=mac&selectedFile=example.txt&lines=%5B1%2C2%5D */
 import "./runtime-prefabs.css";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
@@ -9,7 +9,7 @@ const selection = {
     lines: reactive(z.array(z.number().int().positive()).min(1).max(2).nullable().optional()),
 };
 export default defineComponent({ name: "FileExplorer", description: "Runtime file explorer", props: z.object({
-    runtime: z.string(), cwd: z.string(), path: z.string().optional(), ...selection,
+    cwd: z.string(), path: z.string().default("."), runtime: z.string().default(""), ...selection,
 }), component: ({ props }) => {
     const selected = useStateField("selectedFile", props.selectedFile);
     const lines = useStateField("lines", props.lines);

@@ -11,7 +11,7 @@ const { OpenUIEnvironment } = await import(frontendModule('../frontend_core/fcom
 const library = createLibrary({ components: [Chart], root: 'Chart' });
 const render = (values = [65, 25, 10], kind = 'bar', mode = 'block', interactive = true) => renderToStaticMarkup(createElement(OpenUIEnvironment, {
     value: { mode, interactive },
-}, createElement(Renderer, { response: `root = Chart("studio", "Studio rhythm", ["Focus", "Explore", "Rest"], ${JSON.stringify(values)}, "${kind}")`, library })));
+}, createElement(Renderer, { response: `root = Chart("studio", ["Focus", "Explore", "Rest"], ${JSON.stringify(values)}, "Studio rhythm", "${kind}")`, library })));
 
 test('Chart renders supplied values in note/card/tab, with direct-manipulation controls and no execution', t => {
     t.mock.method(globalThis, 'fetch', () => { throw new Error('Chart must not fetch'); });
