@@ -1,4 +1,5 @@
 import { parseExpression, split, tokenize, type ASTNode } from "@openuidev/lang-core";
+import { checkMarkdownLinks, isAgentURI } from "../../../backend_core/host_capa/links";
 import { inspectAgentDOM, softLint } from "../../../backend_core/host_capa/text";
 import type { createKernelRequest } from "../api";
 
@@ -13,7 +14,7 @@ type Request = ReturnType<typeof createKernelRequest>;
 export interface NoteWrite { action: "append" | "prepend" | "insert" | "update" | "delete"; id: string; markdown?: string; agent_uri: string; block_limit?: number }
 
 export function agentURI(value: string) {
-    if (!/^[a-z][a-z\d+.-]*:\S+$/i.test(value) || /^(javascript|data|vbscript):/i.test(value)) throw new Error("Supply the outer agent's real session, issue, thread or run URI as agent_uri.");
+    if (!isAgentURI(value)) throw new Error("Supply the outer agent's real session, issue, thread or run URI as agent_uri.");
     return value;
 }
 
@@ -63,6 +64,7 @@ export function agentMarkdown(value: string) {
         if (!statements.length) inspect(parseExpression(tokens));
         for (const statement of statements) inspect(parseExpression(statement.tokens));
     }
+    checkMarkdownLinks(lines.join("\n"));
     return value;
 }
 

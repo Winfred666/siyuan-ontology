@@ -221,3 +221,40 @@ test('underscore-prefixed identifiers are not prose', () => {
     const markdown = ';;;ontology/openui\nroot = Text("_very_long_identifier_12345678901234567890")\n;;;';
     assert.equal(agentMarkdown(markdown), markdown);
 });
+
+test('both native writers reject bad links before kernel access and suggest a URI', async () => {
+    const f = registry();
+    await createAgentCapabilities(f.api, { files: () => [] }).start();
+    const target = '/assets/vr-generation-research/BIG_PICTURE.md';
+    const invalid = error => error.message.includes(target) && error.message.includes('https://host/path');
+    const write = { action: 'update', id: BLOCK, agent_uri: URI, markdown: '[index](' + target + ')' };
+    const create = { notebook: ROOT, path: '/New', near: BLOCK, agent_uri: URI, markdown: '[index][ID]\n\n[id]: <' + target + '>' };
+    await assert.rejects(f.tools.get('note_write').handler(write), invalid);
+    await assert.rejects(f.tools.get('create_node').handler(create), invalid);
+});
+
+test('Markdown rejects paths, unsafe schemes and HTTP without a hostname', () => {
+    for (const target of ['', ' ', '<>', '//host', '</bad path>', 'docs/a.md', 'C:/file', 'openui://', './file', '../file', 'a/%2E.%2fb',
+        'javascript:alert(1)', 'data:text/plain,hi', 'http://', 'HTTPS:///missing', 'https://:443/path',
+        'https&colon;//', 'http&#58;//', '<https:// /missing>', 'https://%20/missing']) {
+        assert.throws(() => agentMarkdown('[x](' + target + ')'), /Invalid Markdown link/, target);
+    }
+    for (const md of ['<https:/missing>', '[x][]\n\n[x]: /bad', '[x]: /bad\n\n[X]',
+        '> [link][some\n> label]\n\n[some label]: /bad', '[some label]\n\n> [some\n> label]: /bad',
+        '[![img](/image)](/bad)', '> ;;;openui\n> root = Text("ok")\n> ;;;\n\n[x](/bad)']) {
+        assert.throws(() => agentMarkdown(md), /Invalid Markdown link/, md);
+    }
+});
+
+test('Markdown preserves allowed destinations and ignores inert content', () => {
+    for (const md of [
+        '[block](siyuan://blocks/' + BLOCK + ') [app](openui://Chart) [mail](mailto:x@example.org)',
+        '[a](#part) [web](https&colon;//host/path) [v6](http://[::1]:8080/index)',
+        '[plain] [x][missing] /plain ![img](/asset) ![image][id]\n\n[id]: /image\n[unused]: /bad',
+        '[ok][id]\n\n[id]: #here\n[id]: /ignored',
+        '`[x](/code)`\n\n    [x](/code)\n\n~~~text\n[x](/code)\n~~~',
+        '> ;;;ontology/openui\n> root = Text("[x](/payload)")\n> ;;;',
+        '- ;;;openui\n  root = Text("[x](/payload)")\n  ;;;',
+        ';;;openui\nroot = Text("[x](/payload)")\n;;;',
+    ]) assert.equal(agentMarkdown(md), md);
+});
