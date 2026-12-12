@@ -1,6 +1,6 @@
 export const instructionMarker = "<!-- siyuan-ontology:cli-mcp -->";
 
-export const siyuanInstructions = "Operate this vault exclusively through the plugin MCP tools; do not bypass them with raw write tools. Before creating or modifying vault structure, read the vault root `index` and follow constraints in `meta/`.";
+export const siyuanInstructions = "Read with SiYuan. Write only through Ontology. Before structural changes, read `index` and follow `meta/`.";
 
 export function setupInstructions(content: string) {
     const marked = instructionMarker + "\n" + siyuanInstructions;

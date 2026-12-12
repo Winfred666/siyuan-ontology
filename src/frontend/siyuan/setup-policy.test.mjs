@@ -38,10 +38,11 @@ test("published policy overrides both scopes without replacing unrelated choices
 test("only the owned paragraph changes, once, with the exact shared prompt", () => {
     const user = "User instructions.\nKeep this line.\n\nAnother paragraph.\n";
     const old = `${instructionMarker}\nOld guidance.\nOld continuation.`;
-    const expected = `${instructionMarker}\nOperate this vault exclusively through the plugin MCP tools; do not bypass them with raw write tools. Before creating or modifying vault structure, read the vault root \`index\` and follow constraints in \`meta/\`.\n\n${user}`;
+    const expected = `${instructionMarker}\nRead with SiYuan. Write only through Ontology. Before structural changes, read \`index\` and follow \`meta/\`.\n\n${user}`;
     assert.equal(setupInstructions(`${user}\n\n${old}`), `${user}\n\n${instructionMarker}\n${siyuanInstructions}`);
     assert.equal(setupInstructions(`${old}\n\n${user}\n\n${old}`), expected);
     assert.equal(setupInstructions(expected), expected);
+    assert.match(agentHandoff("http://localhost:1234/mcp"), /real conversation\/issue URI as agent_uri for mutations/);
     assert.ok(agentHandoff("http://localhost:1234/mcp").endsWith(`${instructionMarker}\n${siyuanInstructions}`));
     assert.match(agentHandoff("http://localhost:1234/mcp"), /Streamable HTTP and Authorization: Token <existing SiYuan API token>/);
 });
