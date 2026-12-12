@@ -11,6 +11,7 @@ import { createHostCapabilities } from "./desktop";
 import { registerOpenUiUriTabs } from "./openui-uri";
 import { registerAgentBlocks } from "./agent-blocks";
 import { createSetup } from "./setup";
+import { registerPendingCapabilities } from "./pending-capabilities";
 import { registerPendingDock } from "./pending";
 
 export default class OntologyCanvasPlugin extends Plugin {
@@ -33,6 +34,7 @@ export default class OntologyCanvasPlugin extends Plugin {
         if (!this.setup) return;
         const backend = pluginBackend(this);
         const host = createHostCapabilities(backend);
+        registerPendingCapabilities(this);
         this.disposePending = registerPendingDock(this);
         this.uriTabs = registerOpenUiUriTabs(this, host);
         this.disposeAgentBlocks = registerAgentBlocks(this, this.uriTabs.openOpenUiUri);

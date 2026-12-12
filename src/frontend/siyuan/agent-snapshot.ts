@@ -33,15 +33,26 @@ async function freshAttrs(id: string) {
     return attrResp.data as Record<string, string>;
 }
 
-export async function acceptAgentBlock(id: string, extraClearIds: string[] = []) {
+export async function readAgentBlock(id: string) {
     const attrs = await freshAttrs(id);
     if (!attrs[BEFORE_AGENT]) throw new Error("Block has no pre-agent text.");
-    if (attrs.type === "doc") { await clearBeforeAttr([id, ...extraClearIds]); return; }
+    if (attrs.type === "doc") return { attrs, block: null };
     const response = await fetchSyncPost("/api/block/getBlockDOM", { id });
     if (response.code !== 0 || !response.data?.dom) throw new Error(response.msg || "Block no longer exists.");
     const native = document.createElement("div");
     native.innerHTML = response.data.dom;
-    if (isDeletedBlock(native.firstElementChild!, attrs[BEFORE_AGENT])) {
+    const block = native.firstElementChild as HTMLElement | null;
+    if (!block) throw new Error("Missing block DOM.");
+    return { attrs, block };
+}
+
+export type AgentBlock = Awaited<ReturnType<typeof readAgentBlock>>;
+
+export async function acceptAgentBlock(id: string, extraClearIds: string[] = [], verify?: (current: AgentBlock) => Promise<void>) {
+    const current = await readAgentBlock(id);
+    if (verify) await verify(current);
+    const { attrs, block } = current;
+    if (block && isDeletedBlock(block, attrs[BEFORE_AGENT])) {
         const deleted = await fetchSyncPost("/api/block/deleteBlock", { id });
         if (deleted.code !== 0) throw new Error(deleted.msg || "Could not delete block.");
         if (extraClearIds.length) await clearBeforeAttr(extraClearIds);
