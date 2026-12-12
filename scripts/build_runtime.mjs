@@ -8,13 +8,10 @@ export function copyRuntime(root = process.cwd()) {
   for (const name of ['pyproject.toml', 'uv.lock', '.python-version', 'local.py', 'service.py', 'install.command', 'install.ps1']) {
     copyFileSync(join(root, 'scripts/runtime', name), join(output, name));
   }
-  for (const name of ['exec_provider', 'cli']) {
-    const source = join(root, 'src', name);
-    cpSync(source, join(output, name), {
-      recursive: true,
-      filter: path => basename(path) !== '__pycache__' && (statSync(path).isDirectory() || (path.endsWith('.py') && !basename(path).startsWith('test_'))),
-    });
-  }
+  cpSync(join(root, 'src/exec_provider'), join(output, 'exec_provider'), {
+    recursive: true,
+    filter: path => basename(path) !== '__pycache__' && (statSync(path).isDirectory() || (path.endsWith('.py') && !basename(path).startsWith('test_'))),
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

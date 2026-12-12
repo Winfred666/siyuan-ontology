@@ -80,8 +80,8 @@ class UserServiceTest(unittest.TestCase):
                     self.assertFalse(path.exists())
                     configure(runtime, False)
 
-    def test_windows_launcher_and_connection_use_native_paths_and_process_identity(self):
-        from local import connection, install
+    def test_windows_installer_and_connection_use_native_paths_and_process_identity(self):
+        from local import connection, install, write_status
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             workspace = home / "CEO's notes"
@@ -101,14 +101,11 @@ class UserServiceTest(unittest.TestCase):
                 self.assertEqual(os.environ['SIYUAN_URL'], 'http://127.0.0.1:1234')
                 self.assertEqual(os.environ['SIYUAN_TOKEN'], 'private-token')
                 self.assertIn('Win32_Process', ps.call_args.args[0])
-                runtime, _, launcher = install(workspace)
-                self.assertEqual(launcher.suffix, '.cmd')
-                self.assertIn('%*', launcher.read_text())
-                self.assertIn('-X utf8', launcher.read_text())
-                self.assertNotIn('private-token', launcher.read_text())
+                runtime = install(workspace)
+                write_status(workspace, runtime)
                 self.assertIn('--frozen', run.call_args.args[0])
                 self.assertEqual(json.loads((workspace / 'data/storage/petal/ontology/installation.json').read_text()),
-                                 {'cli': True, 'service': False})
+                                 {'service': False})
                 self.assertTrue((runtime / 'workspace.json').is_file())
                 ps.return_value.stdout = json.dumps({'ExecutablePath': '/wrong/kernel.exe', 'CommandLine': f'--workspace "{workspace}"'})
                 with self.assertRaises(ValueError):

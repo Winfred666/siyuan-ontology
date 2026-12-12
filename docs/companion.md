@@ -8,9 +8,7 @@ No administrator access or endpoint/token entry is needed.
 
 The service starts at login and restarts if it exits.
 It does not depend on SiYuan or a terminal staying open.
-Stop it and remove login startup:
-- macOS/Linux: `~/.local/bin/siyuan-cli service stop`
-- Windows (PowerShell): `& "$HOME\.local\bin\siyuan-cli.cmd" service stop`
+To stop it and remove login startup, run the stop command shown in Setup.
 Run the Setup installer again to enable it.
 
 Keep `/exec` on loopback or behind trusted access controls. It can run machine commands as your user.

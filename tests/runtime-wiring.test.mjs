@@ -6,7 +6,7 @@ import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { copyRuntime } from '../scripts/build_runtime.mjs';
 
-test('runtime package includes its launcher, CLI and execution, without test modules', () => {
+test('runtime package includes execution and its installer, without test modules', () => {
   const root = mkdtempSync(join(tmpdir(), 'ontology-runtime-'));
   const files = {
     'scripts/runtime/pyproject.toml': '[project]',
@@ -17,9 +17,7 @@ test('runtime package includes its launcher, CLI and execution, without test mod
     'scripts/runtime/install.command': '#!/bin/sh',
     'scripts/runtime/install.ps1': '$ErrorActionPreference = "Stop"',
     'src/exec_provider/command_runtime.py': 'app = None',
-    'src/cli/__main__.py': 'print("CLI")',
-    'src/cli/mcp.py': 'stdio = True',
-    'src/cli/test_internal.py': 'private = True',
+    'src/exec_provider/test_internal.py': 'private = True',
   };
   const write = (file, content) => {
     mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -28,10 +26,9 @@ test('runtime package includes its launcher, CLI and execution, without test mod
   try {
     for (const [file, content] of Object.entries(files)) write(file, content);
     copyRuntime(root);
-    assert.equal(readFileSync(join(root, 'dist/runtime/cli/__main__.py'), 'utf8'), 'print("CLI")');
-    assert.ok(existsSync(join(root, 'dist/runtime/cli/mcp.py')));
+    assert.equal(readFileSync(join(root, 'dist/runtime/exec_provider/command_runtime.py'), 'utf8'), 'app = None');
     assert.ok(existsSync(join(root, 'dist/runtime/local.py')));
-    assert.ok(!existsSync(join(root, 'dist/runtime/cli/test_internal.py')));
+    assert.ok(!existsSync(join(root, 'dist/runtime/exec_provider/test_internal.py')));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
