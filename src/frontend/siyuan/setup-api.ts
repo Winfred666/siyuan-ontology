@@ -13,32 +13,34 @@ export async function setupRequest<T>(path: string, data: object, signal: AbortS
     return result.data;
 }
 
-export async function checkSetupVault(signal: AbortSignal) {
-    const result = await setupRequest<{ notebooks: { id: string }[] }>("/api/notebook/lsNotebooks", {}, signal);
-    if (result.notebooks.length) return "Existing notebooks found — we recommend using a dedicated vault for Ontology. Notes change only after confirming a starter import.";
-    return "Empty vault ready — recommended for Ontology. Notes change only after confirming a starter import.";
-}
-
 export async function readSetupContext(signal: AbortSignal) {
-    const [contract, config, workspace] = await Promise.all([
+    const [contract, config, workspace, instructions] = await Promise.all([
         fetch("/plugin/private/ontology/agent/capabilities", { credentials: "same-origin", cache: "no-store", signal }).then(async response => {
             if (!response.ok) throw new Error("Plugin capabilities are unavailable.");
             return await response.json() as AgentSetupContract;
         }),
         setupRequest<{ conf: Config.IConf }>("/api/system/getConf", {}, signal),
         setupRequest<{ workspaceDir: string }>("/api/system/getWorkspaceInfo", {}, signal),
+        setupRequest<{ content: string; revision: string }>("/api/ai/agent/getInstructions", {}, signal),
     ]);
     if (!workspace.workspaceDir) throw new Error("Could not discover the local workspace.");
     const os = config.conf.system.os;
     const platform = os === "windows" ? "win32" : os;
     if (platform !== "darwin" && platform !== "linux" && platform !== "win32") throw new Error("Setup requires a supported desktop operating system.");
-    return { patch: setupPolicyPatch(contract, config.conf.ai), endpoint: new URL(contract.endpoint, window.location.origin).href, workspace: workspace.workspaceDir, platform: platform as SetupPlatform };
+    const { ai } = config.conf;
+    const patch = setupPolicyPatch(contract, ai);
+    const content = setupInstructions(instructions.content);
+    const matches = (current: Config.ICapabilityPolicy, expected: Config.ICapabilityPolicy) =>
+        Object.entries(expected.overrides).every(([id, value]) => current.overrides?.[id] === value);
+    const applied = content === instructions.content
+        && matches(ai.agent.capabilityPolicy, patch.ai.agent.capabilityPolicy)
+        && matches(ai.mcp.exposurePolicy, patch.ai.mcp.exposurePolicy);
+    return { patch, applied, instructions, content, endpoint: new URL(contract.endpoint, window.location.origin).href, workspace: workspace.workspaceDir, platform: platform as SetupPlatform };
 }
 
 export async function configureSetupAgents(signal: AbortSignal) {
     const context = await readSetupContext(signal);
-    const instructions = await setupRequest<{ content: string; revision: string }>("/api/ai/agent/getInstructions", {}, signal);
-    const content = setupInstructions(instructions.content);
+    const { instructions, content } = context;
     if (content !== instructions.content) {
         await setupRequest("/api/ai/agent/setInstructions", { content, revision: instructions.revision }, signal);
     }

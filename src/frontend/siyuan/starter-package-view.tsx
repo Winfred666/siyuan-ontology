@@ -1,23 +1,17 @@
 import { useEffect, useState } from "react";
-import { setupRequest } from "./setup-api";
 import { findStarterPackage, installStarterPackage, readStarterResource } from "./starter-package";
 
-export function StarterPackage({ signal, open }: { signal: AbortSignal; open: (id: string) => void }) {
-    const [notebooks, setNotebooks] = useState<{ id: string; name: string }[]>([]);
+export function StarterPackage({ notebooks, signal, open }: { notebooks: { id: string; name: string }[]; signal: AbortSignal; open: (id: string) => void }) {
     const [notebook, setNotebook] = useState("");
-    const [archive, setArchive] = useState<Blob | null>(null);
-    const [message, setMessage] = useState("Checking starter package…");
+    const [archive, setArchive] = useState<Blob | null>();
+    const [message, setMessage] = useState("");
     const [confirming, setConfirming] = useState(false);
     const [busy, setBusy] = useState(false);
     useEffect(() => {
-        void Promise.all([
-            setupRequest<{ notebooks: { id: string; name: string; closed: boolean }[] }>("/api/notebook/lsNotebooks", {}, signal),
-            readStarterResource(signal),
-        ]).then(([result, resource]) => {
+        void readStarterResource(signal).then(resource => {
             if (signal.aborted) return;
-            setNotebooks(result.notebooks.filter(item => !item.closed));
             setArchive(resource);
-            setMessage(resource ? "Starter package: index, meta, resource and work/siyuan-ontology." : "Starter package is not included in this installation.");
+            if (!resource) setMessage("Starter package unavailable.");
         }).catch(() => { if (!signal.aborted) setMessage("Could not check starter package. Reopen Setup to retry."); });
     }, [signal]);
 
@@ -37,16 +31,16 @@ export function StarterPackage({ signal, open }: { signal: AbortSignal; open: (i
         }
     };
 
-    return <div>
-        <p role="status">{message}</p>
-        <label>Destination notebook <select className="b3-select" value={notebook} disabled={busy || confirming}
+    return <div className="ontology-setup__starter">
+        {message && <p role="alert">{message}</p>}
+        <select aria-label="Destination notebook" className="b3-select" value={notebook} disabled={busy || confirming}
             onChange={event => setNotebook(event.target.value)}>
             <option value="">Select a notebook</option>
             {notebooks.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>
+        </select>
         {confirming && <p>Import the starter package into {notebooks.find(item => item.id === notebook)?.name}? Existing notes will not be replaced.</p>}
-        <button type="button" className="b3-button b3-button--outline" disabled={!notebook || busy}
-            onClick={() => void load()}>{confirming ? "Confirm import" : "Install / open starter"}</button>
+        <button type="button" className="b3-button b3-button--outline" disabled={!notebook || busy || archive === undefined}
+            onClick={() => void load()}>{confirming ? "Confirm import" : archive ? "Install / open starter" : "Open starter"}</button>
         {confirming && <button type="button" className="b3-button b3-button--outline" disabled={busy}
             onClick={() => setConfirming(false)}>Cancel</button>}
     </div>;

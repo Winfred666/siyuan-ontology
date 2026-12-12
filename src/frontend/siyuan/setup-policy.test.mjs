@@ -13,7 +13,7 @@ const { instructionMarker, siyuanInstructions, setupInstructions, agentHandoff }
 const { setupPolicyPatch, execHandoff, installerPath } = await import(policyURL);
 const apiURL = moduleURL((await readFile(new URL("./setup-api.ts", import.meta.url), "utf8"))
     .replace('"./setup-policy"', JSON.stringify(policyURL)).replace('"./setup-prompts"', JSON.stringify(promptURL)));
-const { readSetupInstallation, configureSetupAgents } = await import(apiURL);
+const { readSetupContext, readSetupInstallation, configureSetupAgents } = await import(apiURL);
 const contract = { endpoint: "/mcp", capabilities: [{ id: "plugin/backend/ontology/note_write", name: "note_write" }],
     requiredNativeDeny: ["native/backend/block"] };
 
@@ -82,6 +82,10 @@ test("Apply and rerun read fresh native settings and instructions without adding
     assert.equal(instructions.content, `${instructionMarker}\n${siyuanInstructions}\n\nMy prompt\n\nNew user paragraph.`);
     assert.equal(ai.agent.capabilityPolicy.overrides["plugin/added-between-runs"], "deny");
     assert.deepEqual(ai.mcp.servers, [{ id: "keep", headers: { private: "unchanged" } }]);
+    const signal = new AbortController().signal;
+    assert.equal((await readSetupContext(signal)).applied, true);
+    ai.mcp.exposurePolicy.overrides["native/backend/block"] = "allow";
+    assert.equal((await readSetupContext(signal)).applied, false);
     assert.equal(ai.agent.temperature, 0.5);
     assert.deepEqual(ai.providers, [{ id: "keep" }]);
 });
