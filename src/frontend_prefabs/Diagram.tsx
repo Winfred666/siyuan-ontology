@@ -41,6 +41,12 @@ export default defineComponent({ name: "Diagram", description: "Render a D2 diag
         const trigger = useTriggerAction();
         const mount = useCallback((host: HTMLDivElement | null) => {
             if (!host) return;
+            const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+            root.innerHTML = `<style>
+                :host { all: initial; display: block; }
+                svg { user-select: text; }
+                .appendix-icon > svg:first-child { display: none; }
+            </style>`;
             let active = true;
             void render(code).then(svg => {
                 if (!active) return;
@@ -49,16 +55,16 @@ export default defineComponent({ name: "Diagram", description: "Render a D2 diag
                 template.content.querySelectorAll("script").forEach(node => node.remove());
                 for (const node of template.content.querySelectorAll("*"))
                     for (const attr of [...node.attributes]) if (unsafeAttribute(node.localName, attr.name, attr.value)) node.removeAttributeNode(attr);
-                host.replaceChildren(template.content);
+                root.append(template.content);
             }).catch((error: Error) => {
                 if (!active) return;
                 host.role = "alert";
-                host.textContent = (/"errmsg":"([^"]+)/.exec(error.message)?.[1] ?? error.message).slice(0, 180);
+                root.append((/"errmsg":"([^"]+)/.exec(error.message)?.[1] ?? error.message).slice(0, 180));
             });
-            return () => { active = false; host.role = null; host.replaceChildren(); };
+            return () => { active = false; host.role = null; root.replaceChildren(); };
         }, [code]);
-        return <div data-openui-diagram="" style={{ userSelect: "text" }} ref={mount} onClick={event => {
-            const link = (event.target as Element).closest("a");
+        return <div data-openui-diagram="" ref={mount} onClick={event => {
+            const link = event.nativeEvent.composedPath().find((node): node is Element => node instanceof Element && node.localName === "a");
             follow(event, link?.getAttribute("href") ?? link?.getAttribute("xlink:href"), trigger);
         }} />;
     },
