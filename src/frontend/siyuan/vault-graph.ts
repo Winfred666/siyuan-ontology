@@ -1,5 +1,5 @@
 import type { VaultGraphPort } from "../../frontend_core/fgeneral/canvas";
-import { openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
+import { fetchSyncPost, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 
 import { copyDocumentLinks } from "./document-links";
 import { createCanvasCamera } from "./canvas-camera";
@@ -11,6 +11,18 @@ export function createVaultGraph(plugin: Plugin, openInTab: VaultGraphPort["open
     const store = createGraphStore(backend.readVaultIndex, backend.saveGeometry);
     return {
         ...createCanvasCamera(plugin), ...store,
+        async moveDocument(id, parentId) {
+            try {
+                const toID = parentId ?? (await backend.locateDocument(id)).box;
+                if (!toID) throw new Error("Could not locate document notebook.");
+                const result = await fetchSyncPost("/api/filetree/moveDocsByID", { fromIDs: [id], toID });
+                if (result.code !== 0) throw new Error(result.msg || "Could not move document.");
+                const flushed = await fetchSyncPost("/api/sqlite/flushTransaction", {});
+                if (flushed.code !== 0) throw new Error(flushed.msg || "Could not refresh document tree.");
+            } finally {
+                store.invalidate();
+            }
+        },
         subscribe(listener) {
             let timer: ReturnType<typeof setTimeout> | undefined;
             const refresh = () => {

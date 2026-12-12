@@ -1,4 +1,4 @@
-import { MarkerType, SelectionMode, type Edge } from "@xyflow/react";
+import { MarkerType, SelectionMode, type Edge, type XYPosition } from "@xyflow/react";
 import type { VaultGeometry, VaultGraph, VaultNode } from "../../contracts/vault-graph";
 import type { CanvasCardNode } from "../fcomponent/canvas-card";
 
@@ -123,4 +123,30 @@ export function nodeGeometry(nodes: CanvasCardNode[], ids: Set<string>): VaultGe
         width: Math.round(node.width ?? node.measured?.width ?? CARD_MIN.width),
         height: Math.round(node.height ?? node.measured?.height ?? CARD_MIN.height),
     }]));
+}
+
+export function canvasDrop(nodes: CanvasCardNode[], moved: CanvasCardNode[], point: XYPosition) {
+    const ids = new Set(moved.map(node => node.id));
+    const geometry = nodeGeometry(moved, ids);
+    const moves = new Map<string, string | undefined>();
+    const frames = new Map<string, XYPosition & { contains: boolean }>();
+    let target: XYPosition & { id?: string } = { x: 0, y: 0 };
+    for (const node of nodes) {
+        if (node.type !== "frame" || ids.has(node.id)) continue;
+        const parent = node.parentId ? frames.get(node.parentId) : { x: 0, y: 0 };
+        if (!parent) continue;
+        const x = parent.x + node.position.x, y = parent.y + node.position.y;
+        const contains = point.x >= x && point.x < x + node.width! && point.y >= y && point.y < y + node.height!;
+        frames.set(node.id, { x, y, contains });
+        if (contains) target = { id: node.id, x, y };
+    }
+    for (const node of moved) {
+        if (!node.parentId || node.data.record.hasDocument === false) continue;
+        const source = frames.get(node.parentId);
+        if (!source || source.contains) continue;
+        moves.set(node.id, target.id);
+        geometry[node.id]!.x = Math.round(node.position.x + source.x - target.x);
+        geometry[node.id]!.y = Math.round(node.position.y + source.y - target.y);
+    }
+    return { geometry, moves };
 }

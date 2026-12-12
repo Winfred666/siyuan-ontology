@@ -2,10 +2,10 @@ import type { HostProps } from "../fcomponent/runtime-host";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
     Background, BackgroundVariant,
-    ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, type OnNodesChange,
+    ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, type OnNodeDrag, type OnNodesChange,
 } from "@xyflow/react";
 import type { VaultGeometry, VaultGraph } from "../../contracts/vault-graph";
-import { CANVAS_INTERACTION, CELL, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
+import { CANVAS_INTERACTION, CELL, canvasDrop, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
 import { selectedDocumentIds, useDocumentDragExport } from "../fcomponent/document-link-drag";
 import { CanvasDragProvider, canvasSelection } from "./canvas-drag";
@@ -52,6 +52,7 @@ function CanvasSurface({ graph, DocumentEditor, host, subscribeFocus, revealNode
     const [error, setError] = useState("");
     const canvasRef = useRef<HTMLDivElement>(null);
     const currentNodes = useRef(nodes);
+    const refreshGraph = useRef<() => Promise<void>>(undefined);
     const flow = useReactFlow<CanvasCardNode>();
     const transfer = useDocumentDragExport();
     const nodesReady = useNodesInitialized();
@@ -148,9 +149,10 @@ function CanvasSurface({ graph, DocumentEditor, host, subscribeFocus, revealNode
                 if (active && latest === request) setError(String(error instanceof Error ? error.message : error));
             }
         };
+        refreshGraph.current = refresh;
         const unsubscribe = graph.subscribe(() => { void refresh(); });
         void refresh();
-        return () => { active = false; unsubscribe(); };
+        return () => { active = false; refreshGraph.current = undefined; unsubscribe(); };
     }, [graph, DocumentEditor, host, saveGeometry, visible]);
 
     const selectSearchMatch = useCallback((id?: string) => {
@@ -160,6 +162,23 @@ function CanvasSurface({ graph, DocumentEditor, host, subscribeFocus, revealNode
         currentNodes.current = next;
         setNodes(next);
     }, [focusNode]);
+
+    const drop: OnNodeDrag<CanvasCardNode> = async (event, _, moved) => {
+        if (event.type === "touchcancel") { await refreshGraph.current?.(); return; }
+        const pointer = "changedTouches" in event ? event.changedTouches[0] : event;
+        const point = flow.screenToFlowPosition({ x: pointer.clientX, y: pointer.clientY }, { snapToGrid: false });
+        const { geometry, moves } = canvasDrop(currentNodes.current, moved, point);
+        if (!moves.size) { saveGeometry(geometry); return; }
+        try {
+            for (const [id, parentId] of moves) await graph.moveDocument(id, parentId);
+            await graph.saveGeometry(geometry);
+        } catch (error) {
+            await refreshGraph.current?.();
+            setError(error instanceof Error ? error.message : String(error));
+            return;
+        }
+        await refreshGraph.current?.();
+    };
 
     const onNodesChange: OnNodesChange<CanvasCardNode> = changes => {
         const next = changes.applyTo(currentNodes.current);
@@ -194,10 +213,7 @@ function CanvasSurface({ graph, DocumentEditor, host, subscribeFocus, revealNode
                     revealNode?.(node.id);
                 }}
                 onPaneClick={() => setActiveNodeId(undefined)} onSelectionStart={() => setActiveNodeId(undefined)}
-                onNodeDragStop={(_, node, moved) => saveGeometry(nodeGeometry(currentNodes.current,
-                    new Set([node.id, ...moved.map(item => item.id)])))}
-                onSelectionDragStop={(_, moved) => saveGeometry(nodeGeometry(currentNodes.current,
-                    new Set(moved.map(item => item.id))))}
+                onNodeDragStop={drop}
                 {...CANVAS_INTERACTION} onNodesChange={onNodesChange}>
                 <Background variant={BackgroundVariant.Dots} gap={CELL} />
                 {visible && <LinkedTargetOverlays key={activeNodeId} activeId={activeNodeId} nodes={display.nodes} edges={edges} nodeTypes={nodeTypes} />}
@@ -210,6 +226,7 @@ function CanvasSurface({ graph, DocumentEditor, host, subscribeFocus, revealNode
 
 export interface VaultGraphPort {
     readGraph(): Promise<VaultGraph>;
+    moveDocument(id: string, parentId?: string): Promise<void>;
     saveGeometry(updates: VaultGeometry): Promise<void>;
     subscribe(listener: () => void): () => void;
     openNode(id: string): void;

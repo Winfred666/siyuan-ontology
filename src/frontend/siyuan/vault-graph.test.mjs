@@ -16,15 +16,15 @@ const { validGeometry } = await import("../../backend_core/geometry.ts");
 const plain = value => JSON.parse(JSON.stringify(value));
 const geometry = { x: -20, y: 60.5, width: 280, height: 160 };
 
-function adapter({ saveGeometry = async () => {}, readIndex = async () => ({ nodes: [], edges: [], geometry: {} }), eventBus } = {}) {
+function adapter({ fetchSyncPost, locateDocument, saveGeometry = async () => {}, readIndex = async () => ({ nodes: [], edges: [], geometry: {} }), eventBus } = {}) {
     const store = {};
     runInNewContext(storeSource, { exports: store, require: () => ({ validGeometry }) });
     const exports = {};
     runInNewContext(graphSource, { exports, setTimeout, clearTimeout, require(name) {
-        if (name === "siyuan") return {};
+        if (name === "siyuan") return { fetchSyncPost };
         if (name === "./canvas-camera") return { createCanvasCamera: () => ({}) };
         if (name === "../../backend_core/vault-graph") return store;
-        if (name === "./backend") return { pluginBackend: () => ({ saveGeometry, readVaultIndex: readIndex }) };
+        if (name === "./backend") return { pluginBackend: () => ({ locateDocument, saveGeometry, readVaultIndex: readIndex }) };
         if (name === "./document-links") return {};
         throw new Error(name);
     } });
@@ -90,4 +90,31 @@ test("failed native saves retain the latest local geometry and an unchanged retr
     assert.deepEqual(plain((await graph.readGraph()).geometry), { new: geometry });
     await graph.saveGeometry({ new: geometry });
     assert.equal(attempts, 2);
+});
+
+test("moves use the destination document or source notebook and reload native hierarchy even on rejection", async () => {
+    let reads = 0;
+    const calls = [];
+    const graph = adapter({
+        readIndex: async () => ({ nodes: [], edges: [], geometry: {}, read: ++reads }),
+        locateDocument: async id => ({ box: id + "-notebook" }),
+        fetchSyncPost: async (route, body) => {
+            calls.push([route, plain(body)]);
+            return body.toID === "blocked" ? { code: -1, msg: "Move rejected" } : { code: 0 };
+        },
+    });
+    await graph.readGraph();
+    await graph.moveDocument("doc", "outer");
+    assert.equal((await graph.readGraph()).read, 2);
+    await graph.moveDocument("doc");
+    assert.equal((await graph.readGraph()).read, 3);
+    await assert.rejects(graph.moveDocument("doc", "blocked"), /Move rejected/);
+    assert.equal((await graph.readGraph()).read, 4);
+    assert.deepEqual(calls, [
+        ["/api/filetree/moveDocsByID", { fromIDs: ["doc"], toID: "outer" }],
+        ["/api/sqlite/flushTransaction", {}],
+        ["/api/filetree/moveDocsByID", { fromIDs: ["doc"], toID: "doc-notebook" }],
+        ["/api/sqlite/flushTransaction", {}],
+        ["/api/filetree/moveDocsByID", { fromIDs: ["doc"], toID: "blocked" }],
+    ]);
 });

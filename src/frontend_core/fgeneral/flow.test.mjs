@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CARD_MIN, layoutCanvas, projectGraph, nodeGeometry } from './flow.ts';
+import { CARD_MIN, canvasDrop, layoutCanvas, projectGraph, nodeGeometry } from './flow.ts';
 
 const ports = { actions: { openNode() {}, openInTab() {} }, resize() {} };
 
@@ -112,4 +112,30 @@ test('root documents use the same fixed bottom-right rule and an empty frame sta
   assert.deepEqual(projectGraph(graph, ports).nodes.find(n => n.id === 'a-new').position, { x: 800, y: 800 });
   const empty = { nodes: [{ id: 'frame', label: 'Frame' }, { id: 'child', label: 'Child', parentId: 'frame' }], edges: [], geometry: {} };
   assert.deepEqual(projectGraph(empty, ports).nodes.find(n => n.id === 'child').position, { x: 20, y: 60 });
+});
+
+test('drag-out rebases the dropped frame once, excluding its own subtree from destinations', () => {
+  const nodes = [node('outer', -500, 200), node('parent', 80, 80, 'outer'), node('frame', 380, 60, 'parent'),
+    node('inside', 20, 60, 'frame')];
+  for (const n of nodes) { n.type = 'frame'; n.data.record = { id: n.id }; }
+  nodes[0].width = 900;
+  nodes[0].height = 600;
+  const moved = [nodes[2]];
+  const drop = canvasDrop(nodes, moved, { x: -10, y: 420 });
+  assert.deepEqual([...drop.moves], [['frame', 'outer']]);
+  assert.deepEqual(drop.geometry, { frame: { x: 460, y: 140, width: 280, height: 160 } });
+  const root = canvasDrop(nodes, [{ ...nodes[2], position: { x: -200, y: 60 } }], { x: -590, y: 350 });
+  assert.deepEqual([...root.moves], [['frame', undefined]]);
+  assert.deepEqual(root.geometry.frame, { x: -620, y: 340, width: 280, height: 160 });
+});
+
+test('a release inside the current parent or dragging a root only saves local geometry', () => {
+  const nodes = [node('root', 500, 200), node('child', 120, 80, 'root')];
+  nodes[0].type = 'frame';
+  nodes[1].data.record = { id: 'child' };
+  for (const moved of nodes) {
+    const drop = canvasDrop(nodes, [moved], { x: 640, y: 300 });
+    assert.equal(drop.moves.size, 0);
+    assert.deepEqual(drop.geometry, nodeGeometry(nodes, new Set([moved.id])));
+  }
 });
