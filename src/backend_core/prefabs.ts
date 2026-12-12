@@ -1,3 +1,25 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+
+const explorerHelpers = [
+    "code-input.tsx", "explorer-tree.css", "explorer-tree.tsx",
+    "file-editor.tsx", "file-explorer.tsx", "file-icon.tsx",
+    "runtime-files.ts", "runtime-prefabs.css", "runtime-tree.tsx",
+];
+
+const explorerFactory85a1421Sha256 = "96fc1250a1c7b4ef3f5094d954ad4f7d68f70bf6b277f71c6c8f28cb7057e586";
+
+const gitWorkspace = "scm-workspace.tsx";
+const gitFactory85a1421Sha256 = "4ea0cbac245e69d3905203269f8e6f8232bebbadc6b8b919b74c91a26c433857";
+const digest = (text: string) => bytesToHex(sha256(Buffer.from(text)));
+
+function explorerUpdates(saved: Record<string, string>, defaults: Record<string, string>) {
+    if (!explorerHelpers.every(name => name in defaults)) return;
+    if (digest(JSON.stringify(explorerHelpers.map(name => saved[name]))) !== explorerFactory85a1421Sha256) return;
+    return defaults[gitWorkspace] && digest(saved[gitWorkspace] ?? "") === gitFactory85a1421Sha256
+        ? [...explorerHelpers, gitWorkspace] : explorerHelpers;
+}
+
 export interface PrefabSnapshot {
     sources: Record<string, string>;
     compiled: Record<string, string>;
@@ -25,10 +47,15 @@ export class PrefabDevelopment {
         const saved = await this.storage.read();
         const sources = { ...this.defaults, ...saved?.sources };
         try {
-            const compiled = Object.fromEntries(Object.entries(sources)
-                .map(([name, source]) => [name.replace(/\.tsx?$/, ".cjs"), this.compile(name, source)]));
+            const refresh = saved && explorerUpdates(saved.sources, this.defaults);
+            if (refresh) for (const name of refresh) sources[name] = this.defaults[name];
+            const compiled: Record<string, string> = refresh ? { ...saved.compiled } : {};
+            for (const [name, source] of Object.entries(sources)) {
+                if (refresh && !refresh.includes(name) && name in saved.sources) continue;
+                compiled[name.replace(/\.tsx?$/, ".cjs")] = this.compile(name, source);
+            }
             const next = { sources, compiled };
-            if (!saved || Object.keys(sources).length !== Object.keys(saved.sources).length) await this.storage.write(next);
+            if (!saved || refresh || Object.keys(sources).length !== Object.keys(saved.sources).length) await this.storage.write(next);
             this.snapshot = next;
         } catch (error) {
             if (!saved) throw error;

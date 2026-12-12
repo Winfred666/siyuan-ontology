@@ -12,10 +12,10 @@ export default function FileExplorer({ runtime, cwd, path = '.', selectedFile, l
   const tree = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (selectedFile !== undefined) setSelected(selectedFile || null); }, [selectedFile, lines?.[0], lines?.[1]]);
-  const open = (file: string) => {
+  const open = (file: string | null) => {
     setSelected(file);
     onLinesChange?.(null);
-    onSelectedFileChange?.(runtimePath(file));
+    onSelectedFileChange?.(file ? runtimePath(file) : null);
   };
   useEffect(() => {
     if (selected && !tree.current?.getClientRects().length) back.current?.focus({ preventScroll: true });
@@ -25,7 +25,7 @@ export default function FileExplorer({ runtime, cwd, path = '.', selectedFile, l
     <div className="file-explorer-panes" data-file-open={selected !== null}>
       <div className="file-explorer-tree" ref={tree}><RuntimeTree key={JSON.stringify([runtime, cwd, path])} runtime={runtime} cwd={cwd} path={path} selected={selected} onOpen={open} /></div>
       {selected && <section className="file-explorer-editor" aria-label="File editor">
-        <button ref={back} type="button" className="workspace-row" onClick={() => { setSelected(null); onLinesChange?.(null); onSelectedFileChange?.(null); requestAnimationFrame(() => tree.current?.querySelector<HTMLElement>('[role="tree"]')?.focus({ preventScroll: true })); }}>
+        <button ref={back} type="button" className="workspace-row" onClick={() => { open(null); requestAnimationFrame(() => tree.current?.querySelector<HTMLElement>('[role="tree"]')?.focus({ preventScroll: true })); }}>
           <ArrowLeft size={14} /> Back to files
         </button>
         <h3 title={selected}>{selected}</h3>

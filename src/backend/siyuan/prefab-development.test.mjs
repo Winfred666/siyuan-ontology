@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import * as React from 'react';
@@ -92,6 +94,65 @@ test('load adds missing defaults without replacing saved user sources', async ()
     assert.equal(evaluate(saved.compiled['Factory.cjs']).default, 9);
     const response = await restarted.handle({ context: { path: '/prefabs/compiled/Card.cjs' }, request: { method: 'GET' } });
     assert.equal(await evaluate(raw(response)).runValue(1), 30);
+});
+
+test('Explorer upgrade commits all nine prior factory helpers once and keeps the installed entry and edits', async () => {
+    const names = ['code-input.tsx', 'explorer-tree.css', 'explorer-tree.tsx', 'file-editor.tsx',
+        'file-explorer.tsx', 'file-icon.tsx', 'runtime-files.ts', 'runtime-prefabs.css', 'runtime-tree.tsx', 'scm-workspace.tsx'];
+    const sourceFile = name => readFileSync(new URL('../../frontend_prefabs/' + name, import.meta.url), 'utf8');
+    const old = {}, current = {};
+    for (const name of names) {
+        old[name] = execFileSync('git', ['show', '85a14217f5b0b7bb7633113394ee37e65de639b0:src/frontend_prefabs/' + name], { encoding: 'utf8' });
+        current[name] = sourceFile(name);
+    }
+    const retained = {
+        'FileExplorer.tsx': '/* openui://FileExplorer?runtime=mac&cwd=/tmp */\nexport default { name: "FileExplorer", props: { runtime: "mac", cwd: "/tmp" } };',
+        'Card.tsx': edited(42),
+    };
+    const factory = { ...defaults, ...current, 'FileExplorer.tsx': sourceFile('FileExplorer.tsx') };
+    const path = 'prefab-development/accepted.json';
+    const { api, writes, fail } = fixture();
+    const read = async () => (await api.storage.get(path)).json();
+    await createPrefabService(api, { ...old, ...retained }).load();
+    const before = await read();
+    const service = createPrefabService(api, factory);
+    await service.load();
+    const upgraded = await read();
+    assert.equal(writes(), 2);
+    assert.deepEqual(upgraded.sources, { ...current, ...retained });
+    for (const [name, source] of Object.entries(upgraded.sources)) {
+        assert.equal(upgraded.compiled[name.replace(/\.tsx?$/, '.cjs')], compilePrefab(name, source));
+    }
+    await createPrefabService(api, factory).load();
+    assert.equal(writes(), 2);
+    assert.deepEqual(await read(), upgraded);
+
+    const customized = fixture();
+    const customGit = old['scm-workspace.tsx'] + ' ';
+    await createPrefabService(customized.api, { ...old, 'scm-workspace.tsx': customGit }).load();
+    const withEdit = createPrefabService(customized.api, factory);
+    await withEdit.load();
+    assert.equal(withEdit.source('scm-workspace.tsx'), customGit);
+    assert.equal(withEdit.source('file-icon.tsx'), current['file-icon.tsx']);
+
+    const changed = { ...old, ...retained, 'runtime-tree.tsx': old['runtime-tree.tsx'] + ' ' };
+    await api.storage.put(path, JSON.stringify({ ...before, sources: changed }));
+    await service.load();
+    assert.equal(writes(), 3);
+    for (const name of names) assert.equal(service.source(name), changed[name]);
+
+    await api.storage.put(path, JSON.stringify(before));
+    const invalid = createPrefabService(api, { ...factory, 'runtime-tree.tsx': 'const broken = ;' });
+    await invalid.load();
+    assert.equal(writes(), 4);
+    for (const name of names) assert.equal(invalid.source(name), old[name]);
+
+    fail();
+    await service.load();
+    assert.deepEqual(await read(), before);
+    for (const name of names) assert.equal(service.source(name), old[name]);
+    assert.deepEqual(raw(await service.handle({ context: { path: '/prefabs/compiled/file-editor.cjs' },
+        request: { method: 'GET' } })), before.compiled['file-editor.cjs']);
 });
 
 test('unchanged reload does not write, regardless of compiled key order', async () => {

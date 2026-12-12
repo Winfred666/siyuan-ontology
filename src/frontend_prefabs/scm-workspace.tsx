@@ -20,6 +20,7 @@ type SelectFile = (file: DiffFile) => void;
 type Mutation = () => Promise<string>;
 type FilesProps = {
   files: DiffFile[];
+  selected?: DiffFile | null;
   onSelect: SelectFile;
   onStage?: (file: DiffFile) => void;
   busy?: boolean;
@@ -68,17 +69,19 @@ function Action({ label, icon, ...props }: ComponentProps<typeof IconButton> & {
   return <IconButton variant="tertiary" size="2-extra-small" title={label} aria-label={label} icon={icon} {...props} />;
 }
 
-export function Files({ files, onSelect, onStage, busy }: FilesProps) {
+export function Files({ files, selected, onSelect, onStage, busy }: FilesProps) {
   return <ul className="scm-files">{files.map(file => <li key={`${file.staged}:${file.path}`} className="workspace-row">
-    <button className="workspace-row" title={file.path} onClick={() => onSelect(file)}><FileIcon /><span>{file.path}</span><code className="file-badge" data-status={file.status}>{file.status === '?' ? 'U' : file.status}</code>
+    <button className="workspace-row" title={file.path}
+      aria-current={selected?.path === file.path && selected.revision === file.revision && selected.staged === file.staged}
+      onClick={() => onSelect(file)}><FileIcon path={file.path} /><span>{file.path}</span><code className="file-badge" data-status={file.status}>{file.status === '?' ? 'U' : file.status}</code>
       {file.added === '-' ? <code className="file-counts">binary</code> : file.added != null && <code className="file-counts"><span data-status="A">+{file.added}</span> <span data-status="D">−{file.deleted}</span></code>}</button>
     {onStage && <Action className="scm-stage-action" size="2-extra-small" disabled={busy} label={`${file.staged ? 'Unstage' : 'Stage'} ${file.path}`} icon={file.staged ? <Minus /> : <Plus />}
       onClick={() => onStage(file)} />}
   </li>)}</ul>;
 }
 
-export function CommitRow({ runtime, cwd, entry, onSelect }: {
-  runtime: string; cwd: string; entry: Commit; onSelect: SelectFile;
+export function CommitRow({ runtime, cwd, entry, selected, onSelect }: {
+  runtime: string; cwd: string; entry: Commit; selected?: DiffFile | null; onSelect: SelectFile;
 }) {
   const { commitFiles } = useWorkspace();
   const [open, setOpen] = useState(false);
@@ -101,7 +104,7 @@ export function CommitRow({ runtime, cwd, entry, onSelect }: {
         {files && <code className="file-counts" title={`${files.length} changed files`}>{files.length}f <span data-status="A">+{added}</span> <span data-status="D">−{deleted}</span></code>}
       </span>}
       wrapTrigger={trigger => <Tooltip.Trigger render={trigger} delay={250} ref={(node: HTMLElement | null) => { portal.current = node?.closest<HTMLElement>('.ontology-root') ?? null; }} />}>
-      {error ? <p role="alert">{error}</p> : files ? files.length ? <Files files={files} onSelect={onSelect} /> : <p>No changed files.</p> : <FileExplorerSkeleton />}
+      {error ? <p role="alert">{error}</p> : files ? files.length ? <Files files={files} selected={selected} onSelect={onSelect} /> : <p>No changed files.</p> : <FileExplorerSkeleton />}
     </ExpandList>
     <Tooltip.Portal container={portal}>
       <Tooltip.Positioner className="scm-commit-hover-position" positionMethod="fixed" side="right" align="start" sideOffset={4}>
@@ -247,12 +250,12 @@ function Checkout({ runtime, cwd: path, selectedFile, lines, message, setMessage
         {([['Staged Changes', staged], ['Changes', unstaged]] as const).map(([title, files]) => <ExpandList key={title}
           label={<span>{title} ({files.length})</span>} open={changeGroups.includes(title)} empty={!files.length}
           onOpenChange={open => setChangeGroups(current => open ? [...current, title] : current.filter(group => group !== title))}>
-          <Files files={files} onSelect={selectFile} busy={busy} onStage={file => mutate(() => file.staged
+          <Files files={files} selected={selected} onSelect={selectFile} busy={busy} onStage={file => mutate(() => file.staged
             ? unstage(runtime, cwd, file.path, state.branch.startsWith('No commits yet on ')) : stage(runtime, cwd, file.path))} />
         </ExpandList>)}
       </ExpandList>
       <section aria-label="Commit history"><h3>History</h3>
-        <HistoryGraph commits={state.commits} renderCommit={entry => <CommitRow runtime={runtime} cwd={cwd} entry={entry} onSelect={selectFile} />} />
+        <HistoryGraph commits={state.commits} renderCommit={entry => <CommitRow selected={selected} runtime={runtime} cwd={cwd} entry={entry} onSelect={selectFile} />} />
       </section>
     </>}
   </div>

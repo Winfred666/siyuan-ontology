@@ -2,13 +2,13 @@ import { FileExplorerSkeleton } from './prefab-skeleton';
 import { hasFileDraft } from './file-drafts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { atOrBelow, childPath, ExplorerTree, parentPath, type ExplorerEntry } from './explorer-tree';
-import { checkEntryName, createEntry, errorMessage, listFiles, renameEntry, type DirectoryEntry } from './runtime-files';
+import { checkEntryName, createEntry, deleteEntry, errorMessage, listFiles, renameEntry, type DirectoryEntry } from './runtime-files';
 
 export const runtimePath = (path: string) => path.replace(/^(\.\/)+/, '').replace(/\/$/, '') || (path.startsWith('/') ? '/' : '.');
 const entryId = (path: string) => 'path:' + path;
 
 export function RuntimeTree({ runtime, cwd, path, selected, onOpen }: {
-  runtime: string; cwd: string; path: string; selected: string | null; onOpen: (path: string) => void;
+  runtime: string; cwd: string; path: string; selected: string | null; onOpen: (path: string | null) => void;
 }) {
   const root = runtimePath(path);
   const [folders, setFolders] = useState<Record<string, DirectoryEntry[]>>({});
@@ -65,6 +65,13 @@ export function RuntimeTree({ runtime, cwd, path, selected, onOpen }: {
     return contents(root);
   }, [root, folders]);
 
+  function forget(path: string) {
+    for (const [directory, request] of reads.current) {
+      if (atOrBelow(directory, path)) { request.abort(); reads.current.delete(directory); }
+    }
+    setFolders(prior => Object.fromEntries(Object.entries(prior).filter(([directory]) => !atOrBelow(directory, path))));
+  }
+
   return <ExplorerTree entries={entries} rootPath={root} label="Runtime files"
     loading={!Object.prototype.hasOwnProperty.call(folders, root) && !error ? <FileExplorerSkeleton /> : undefined} loadError={error}
     selected={selected ? entryId(runtimePath(selected)) : undefined} revealed={revealed} onOpen={entry => onOpen(entry.path)}
@@ -83,11 +90,18 @@ export function RuntimeTree({ runtime, cwd, path, selected, onOpen }: {
       if (selected && atOrBelow(runtimePath(selected), entry.path)) throw new Error('Close the open file before renaming');
       if (hasFileDraft(runtime, cwd, entry.path) || hasFileDraft(runtime, cwd, target)) throw new Error('Save unsaved files before renaming');
       await renameEntry(runtime, cwd, entry.path, target);
-      for (const [directory, request] of reads.current) {
-        if (atOrBelow(directory, entry.path)) { request.abort(); reads.current.delete(directory); }
-      }
-      setFolders(prior => Object.fromEntries(Object.entries(prior).filter(([directory]) => !atOrBelow(directory, entry.path))));
+      forget(entry.path);
       await load(parent);
+    }}
+    remove={async entry => {
+      if (hasFileDraft(runtime, cwd, entry.path)) throw new Error('Save unsaved files before deleting');
+      const directory = !!entry.children;
+      const kind = directory ? 'folder and all its contents' : 'file';
+      if (!window.confirm(`Delete ${kind}?\n${runtime}: ${cwd}\n${JSON.stringify(entry.path)}`)) return;
+      await deleteEntry(runtime, cwd, entry.path, directory);
+      forget(entry.path);
+      if (selected && atOrBelow(runtimePath(selected), entry.path)) onOpen(null);
+      await load(parentPath(entry.path) || root);
     }}
   />;
 }

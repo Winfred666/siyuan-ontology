@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "path";
-import { defineConfig, type Plugin } from "vite";
+import { build, defineConfig, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import zipPack from "vite-plugin-zip-pack";
 import fg from "fast-glob";
@@ -75,9 +75,22 @@ export default defineConfig(buildTarget === "kernel" ? {
             outDir: `${outputDir}/i18n`
         }),
 
+        {
+            name: "material-icon-module",
+            async buildStart() {
+                const entry = resolve(import.meta.dirname, "src/frontend_prefabs/material-icons.mts");
+                this.addWatchFile(entry);
+                await build({ configFile: false, publicDir: false, build: {
+                    outDir: outputDir, emptyOutDir: false,
+                    lib: { entry, formats: ["es"], fileName: () => "material-icons/resolver.js" },
+                } });
+            },
+        },
         viteStaticCopy({
             targets: [
                 ...packageImageTargets,
+                { src: "./node_modules/material-icon-theme/icons/*.svg", dest: "./material-icons", rename: { stripBase: true } },
+                { src: "./node_modules/material-icon-theme/LICENSE", dest: "./material-icons", rename: { stripBase: true } },
                 { src: "./README*.md", dest: "./" },
                 { src: "./docs/*.md", dest: "./docs", rename: { stripBase: true } },
                 { src: "./asset/*", dest: "./asset", rename: { stripBase: true } },
