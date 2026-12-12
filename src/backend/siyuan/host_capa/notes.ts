@@ -3,7 +3,6 @@ import type { IStorage } from "siyuan/kernel";
 import { checkMarkdownLinks, isAgentURI } from "../../../backend_core/host_capa/links";
 import { enforceTextLimit, inspectAgentDOM, softLint } from "../../../backend_core/host_capa/text";
 import type { createKernelRequest } from "../api";
-import { lintOpenUIBlocks } from "./openui-block-lint";
 
 export const BEFORE_AGENT = "custom-ontology-before-agent";
 export const AGENT_URI = "custom-agent-uri";
@@ -25,7 +24,6 @@ export function nativeID(value: string) {
 export function agentMarkdown(value: string) {
     if (/\{:[^\n]*\}|<\/?(?:div|iframe|script)\b/i.test(value)) throw new Error("Use Markdown content without native IAL/DOM or embedded executable HTML. Attributes are owned by the guarded writer.");
     checkMarkdownLinks(value.replace(/\r\n?/g, "\n"));
-    lintOpenUIBlocks(value);
     return value;
 }
 
@@ -44,6 +42,11 @@ export function createAgentNotes(request: ReturnType<typeof createKernelRequest>
 
     const flush = () => request("/api/sqlite/flushTransaction", {});
     const attrs = (id: string) => request<Record<string, string>>("/api/attr/getBlockAttrs", { id: nativeID(id) });
+    function readBlocks(ids: string[]) {
+        return request<{ id: string; type: string; content: string }[]>("/api/query/sql", {
+            stmt: `SELECT id, type, content FROM blocks WHERE id IN ('${ids.map(nativeID).join("','")}')`,
+        });
+    }
     async function snapshot(id: string) {
         const result = await request<{ dom: string }>("/api/block/getBlockDOM", { id: nativeID(id) });
         if (typeof result?.dom !== "string") throw new Error("Native DOM inspection failed; no write performed.");
@@ -92,5 +95,5 @@ export function createAgentNotes(request: ReturnType<typeof createKernelRequest>
             return { tagged: [], staging: {}, warnings: [], error: String(error), guidance: "Write committed; inspect live blocks before retrying." };
         }
     }
-    return { write, created, validateMarkdown, snapshot, flush, attrs };
+    return { write, created, validateMarkdown, readBlocks, snapshot, flush, attrs };
 }

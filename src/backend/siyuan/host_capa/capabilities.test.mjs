@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-const hooks = registerHooks({ resolve(name, context, next) { return next(name.startsWith('.') && !/\.\w+$/.test(name) ? name + '.ts' : name, context); } });
+import { createServer } from 'node:http';
+import { createParser } from '@openuidev/lang-core';
+const hooks = registerHooks({ resolve(name, context, next) { return next(name.startsWith('.') && !/\.\w+$/.test(name) && context.parentURL.includes('/src/') ? name + '.ts' : name, context); } });
+const { prefabSlot } = await import('../prefabs.ts');
 const { agentMarkdown } = await import('./notes.ts');
 const { createAgentCapabilities } = await import('./capabilities.ts');
 const { enforceTextLimit, inspectAgentDOM, softLint } = await import('../../../backend_core/host_capa/text.ts');
@@ -120,51 +123,52 @@ test('visible counts handle native escaped attributes, comments, codepoints and 
     assert.deepEqual(softLint([...leaves.values()], 1), [{ kind: 'document-block-count', count: 2, limit: 1 }]);
 });
 
-test('OpenUI display literals fail before any kernel request', () => {
-    const title = '字'.repeat(41), label = '字'.repeat(25);
-    for (const [component, field, limit] of [
-        [`Text("${title}")`, 'Text.text', 40], ['Text("first\\nsecond")', 'Text.text', 40],
-        [`Button("${label}", [])`, 'Button.label', 24], ['Button("Run\\nQuery", [])', 'Button.label', 24],
-        [`Input("id", "${label}")`, 'Input.label', 24],
-    ]) {
-        const markdown = `;;;ontology/openui\nroot = Stack([Text("OK"), ${component}])\n;;;`;
-        assert.throws(() => agentMarkdown(markdown),
-            error => error.message.includes(field) && error.message.includes(String(limit)));
-    }
-});
-
-test('OpenUI accepts 40-character titles and short multiword actions', () => {
-    const title = '😀'.repeat(40);
-    const markdown = `;;;openui\nroot = Stack([Text("${title}"),
-        Button("Open File", []), Button("Run Query", []), Button("Copy Link", []), Button("${'x'.repeat(24)}", [])])\n;;;`;
-    assert.equal(agentMarkdown(markdown), markdown);
-});
-
-test('OpenUI limits skip data, references, expressions and non-display arguments', () => {
-    const long = 'a literal value longer than forty characters';
-    const source = `root = Stack([Text(ref), Text($value), Text("${long}" + ref),
-        Text("https://example.org/a/long/path"), Text("/example/long/path/to/a/file"),
-        Text("siyuan://blocks/fixture"), Input("very_long_identifier_for_a_field", "Name", "${long}"),
-        Diagram("first -> second
-second -> third"), Button("Run", [])])
-ref = "${long}"
-data = Query("http", {url: "https://example.org", body: "${long}"})
-save = Mutation("http", {body: "${long}"})`;
-    const markdown = `${long}\n;;;openui\n${source}\n;;;`;
-    assert.equal(agentMarkdown(markdown), markdown);
-    assert.doesNotThrow(() => agentMarkdown('```js\nText("' + long + '")\n```'));
-});
-
-test('OpenUI checks respect enclosing Markdown and longer closing fences', () => {
-    const example = '```openui\nroot = Text("This is far too long for a small display label")\n```';
-    const documentation = '````markdown\n' + example + '\n````';
-    assert.equal(agentMarkdown(documentation), documentation);
-    assert.throws(() => agentMarkdown(documentation + '\n' + example + '`'), /Text.text.*40/);
-});
-
-test('underscore-prefixed identifiers are not prose', () => {
-    const markdown = ';;;ontology/openui\nroot = Text("_very_long_identifier_12345678901234567890")\n;;;';
-    assert.equal(agentMarkdown(markdown), markdown);
+test('write_batch checks the live OpenUI library before staging and skips dynamic props', async t => {
+    const f = registry(), calls = [];
+    const server = createServer((req, res) => { calls.push(req.url); res.end('validation failed'); });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    f.api.storage = { put: async () => {} };
+    f.api.client.fetch = async (path, { body }) => {
+        assert.equal(path, '/api/network/forwardProxy');
+        const { url, timeout } = JSON.parse(body);
+        const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+        return Response.json({ code: 0, data: { status: response.status, body: await response.text() } });
+    };
+    await createAgentCapabilities(f.api).start();
+    const { handler } = f.tools.get('write_batch');
+    const write = source => handler(batch(update('Ready'), update(';;;ontology/openui\n' + source + '\n;;;')));
+    const slot = prefabSlot(f.api);
+    await slot.put({ frontCjs: '', schemasCjs: `
+        const { defineComponent } = require("@openuidev/lang-core");
+        const { z } = require("zod/v4");
+        exports.Item = defineComponent({ name: "Item", props: z.object({ value: z.string() }).superRefine(async ({ value }, ctx) => {
+            const response = await fetch("http://127.0.0.1:${server.address().port}/" + value);
+            ctx.addIssue({ code: "custom", message: await response.text() });
+        }) });
+    ` });
+    const library = slot.library(), invalid = 'root = Item()';
+    const parser = createParser(library.toJSONSchema(), library.root);
+    await assert.rejects(write(invalid), { message: parser.parse(invalid).meta.errors[0].message });
+    await assert.rejects(write('root = Stack([Item(data.stdout), Item("literal")])\ndata = Query("command", {})'), { message: 'validation failed' });
+    assert.deepEqual(calls, ['/literal']);
+    await t.test('validates literal calls in root and nested conditionals without resolving the query', async () => {
+        const query = '\ndata = Query("command", {})';
+        await assert.rejects(write('root = data.ok ? Item("first") : Item(data.stdout)' + query), { message: 'validation failed' });
+        await assert.rejects(write('root = Stack([data.ok ? Item(data.stdout) : Item("second")])' + query), { message: 'validation failed' });
+        assert.deepEqual(calls, ['/literal', '/first', '/second']);
+    });
+    await t.test('resolves constant expressions but not state or query bindings', async () => {
+        const start = calls.length;
+        for (const source of [
+            'root = Item("con" + "cat")',
+            'root = Stack([Item(payload.code)])\npayload = {code: "member"}',
+            'root = alias\nalias = Item(values[0])\nvalues = ["index"]',
+            'root = data.ok ? Item(data.stdout) : Item(true ? "branch" : "other")\ndata = Query("command", {})',
+            'root = Stack([Item($state + "!"), Item(data.stdout + "!"), Item("safe" + "ly")])\n$state = "skip"\ndata = Query("command", {})',
+        ]) await assert.rejects(write(source), { message: 'validation failed' });
+        assert.deepEqual(calls.slice(start), ['/concat', '/member', '/index', '/branch', '/safely']);
+    });
 });
 
 test('batch edits and creations reject bad links before kernel access and suggest a URI', async () => {

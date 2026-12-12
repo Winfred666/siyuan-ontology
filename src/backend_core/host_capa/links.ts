@@ -2,16 +2,22 @@ import { markdown } from "@codemirror/lang-markdown";
 import { nativeText } from "./text";
 
 const openUI = /^;;;[ \t]*(?:ontology\/)?openui[ \t]*$/;
-const parser = markdown({ extensions: { parseBlock: [{
+const parser = markdown({ extensions: { defineNodes: ["OpenUI", "OpenUILine"], parseBlock: [{
     name: "OpenUI",
     endLeaf: (_, line) => openUI.test(line.text.slice(line.pos)),
     parse(cx, line) {
         if (!openUI.test(line.text.slice(line.pos))) return false;
+        const start = cx.lineStart + line.pos, body = [];
         while (cx.nextLine()) {
             if (cx.depth > 1 && !line.basePos && line.text.trim()) break;
-            if (line.text.slice(line.pos).trimEnd() === ";;;") { cx.nextLine(); break; }
+            if (line.text.slice(line.pos).trimEnd() === ";;;") {
+                cx.addElement(cx.elt("OpenUI", start, cx.lineStart + line.text.length, body));
+                cx.nextLine();
+                return true;
+            }
+            body.push(cx.elt("OpenUILine", cx.lineStart + line.basePos, cx.lineStart + line.text.length));
         }
-        return true;
+        throw new Error("Close the OpenUI block with ;;; on its own line.");
     },
 }] } }).language.parser;
 
@@ -24,6 +30,18 @@ function checkTarget(target: string) {
     if (isAgentURI(target) && !/^https?:/i.test(target) && /^[^:]+:(?:\/\/)?[^/\\?#]/.test(target)) return;
     try { if (/^https?:\/\/[^/\\?#\s]/i.test(target) && new URL(target).hostname) return; } catch { /* Report the original destination below. */ }
     throw new Error(`Invalid Markdown link ${target}. Use a resolvable URI such as https://host/path.`);
+}
+
+export function openUISources(value: string) {
+    if (!value.includes(";;;")) return [];
+    const markdown = value.replace(/\r\n?/g, "\n");
+    const sources: string[] = [];
+    parser.parse(markdown).iterate({ enter({ name, node }) {
+        if (name !== "OpenUI") return;
+        sources.push(node.getChildren("OpenUILine").map(line => markdown.slice(line.from, line.to)).join("\n"));
+        return false;
+    } });
+    return sources;
 }
 
 export function checkMarkdownLinks(markdown: string) {

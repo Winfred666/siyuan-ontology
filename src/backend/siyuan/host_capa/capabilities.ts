@@ -1,12 +1,15 @@
 import type { IRegisteredCapability, ISiyuan } from "siyuan/kernel";
 import { z } from "zod/v4";
 import { AgentUri as uri, TargetId as id, WriteBatch } from "../../../contracts/pending-batch";
+import { openUISources } from "../../../backend_core/host_capa/links";
+import { validateOpenUI } from "../../../backend_core/host_capa/openui";
+import { prefabSlot } from "../prefabs";
 import { pendingBatches } from "../pending-batches";
 import { createKernelRequest } from "../api";
 import { createAgentNotes, agentURI } from "./notes";
 import { createAgentCanvas, validatePath } from "./canvas";
 
-const proseRule = "Rejects the entire write if any prose block exceeds agent_lint.maxTextChars (default 200 visible Unicode characters, including inline code, excluding Markdown syntax, fenced code and OpenUI). Multiline and block-count warnings are advisory.";
+const proseRule = "Prose: agent_lint.maxTextChars (default 200 visible characters per block including inline code; excludes fenced code and OpenUI).";
 const rectangle = z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }).strict();
 const canvas = z.object({ action: z.enum(["read", "update", "pack", "stack", "align", "distribute", "move_group"]),
     node_ids: z.array(id).min(1), rect: rectangle.optional(), near: id.optional(), agent_uri: uri.optional(),
@@ -59,11 +62,20 @@ export function createAgentCapabilities(api: ISiyuan) {
     async function start() {
         stopped = false;
         try {
-            await bind("write_batch", WriteBatch, "Group one or more Markdown leaf edits, canvas document creations or staged document moves/deletes under one short reason. Read with native SQL/export first. No DOM, IAL or container replacement. Reuse batch_id only with the original agent_uri and reason. " + proseRule, async input => {
+            await bind("write_batch", WriteBatch, "Batch Markdown leaf edits, canvas creations or staged document moves/deletes. Reuse batch_id only with the same agent_uri and reason. Fence OpenUI with ;;;ontology/openui and ;;; on separate lines, not backticks. Written blocks: id, type, content. SiYuan blocks.type: d/p/h/c/custom (document/paragraph/heading/code/custom). " + proseRule, async input => {
                 const warnings: Record<number, unknown> = {};
                 for (const op of input.operations) if (op.action === "create_node") validatePath(op.path);
+                const sources = input.operations.flatMap(op => "markdown" in op ? openUISources(op.markdown) : []);
+                if (sources.length) await validateOpenUI(sources, prefabSlot(api).library());
                 const result = await pendingBatches(api).writeBatch(input, (index, items) => { if (items.length) warnings[index] = items; });
-                return Object.keys(warnings).length ? { ...result, warnings } : result;
+                const batch = Object.keys(warnings).length ? { ...result, warnings } : result;
+                const ids = result.results.flatMap(op => op.status === "applied" ? op.block_ids : []);
+                if (!ids.length) return batch;
+                try {
+                    return { ...batch, blocks: await notes.readBlocks(ids) };
+                } catch (error) {
+                    return { ...batch, error: "Write applied; block readback failed: " + String(error) };
+                }
             });
             await bind("canvas", canvas, "Read or update parent-relative geometry. Layout pack/stack/align/distribute/move_group on same-parent documents only. Geometry-only changes preserve content baselines and provenance. No hierarchy moves.", async input => {
                 if (input.action === "read") return Object.fromEntries(await Promise.all(input.node_ids.map(async id => [id, await geometry.geometry(id)])));
