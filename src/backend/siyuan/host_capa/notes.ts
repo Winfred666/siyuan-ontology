@@ -1,14 +1,12 @@
-import { parseExpression, split, tokenize, type ASTNode } from "@openuidev/lang-core";
 import { checkMarkdownLinks, isAgentURI } from "../../../backend_core/host_capa/links";
 import { inspectAgentDOM, softLint } from "../../../backend_core/host_capa/text";
 import type { createKernelRequest } from "../api";
+import { lintOpenUIBlocks } from "./openui-block-lint";
 
 export const BEFORE_AGENT = "custom-ontology-before-agent";
 export const AGENT_URI = "custom-agent-uri";
 export const NEW_BLOCK = "__NEW__";
 export const DELETE_BLOCK = "__DELETE__";
-const DISPLAY_LIMIT = 40;
-const LABEL_LIMIT = 24;
 const EMPTY = "\u200b";
 type Request = ReturnType<typeof createKernelRequest>;
 export interface NoteWrite { action: "append" | "prepend" | "insert" | "update" | "delete"; id: string; markdown?: string; agent_uri: string; block_limit?: number }
@@ -25,46 +23,8 @@ export function nativeID(value: string) {
 
 export function agentMarkdown(value: string) {
     if (/\{:[^\n]*\}|<\/?(?:div|iframe|script)\b/i.test(value)) throw new Error("Use Markdown content without native IAL/DOM or embedded executable HTML. Attributes are owned by the guarded writer.");
-    function label(arg: ASTNode | undefined, field: string, limit = LABEL_LIMIT) {
-        if (arg?.k !== "Str") return;
-        const text = arg.v;
-        const multiline = /[\r\n]/.test(text);
-        if (!multiline && /^(?:[a-z][\w+.-]*:\S+|[~.]*[/\\].+|\S+[/\\]\S+|_\w+|[a-z0-9]+(?:[-_.][a-z0-9]+)+)$/i.test(text)) return;
-        if (multiline || [...text].length > limit) throw new Error(`OpenUI ${field}: use one line of at most ${limit} characters.`);
-    }
-    function inspect(node: ASTNode) {
-        if (node.k === "Arr") return node.els.forEach(inspect);
-        if (node.k !== "Comp" || node.name === "Query" || node.name === "Mutation") return;
-        const [first, second, third] = node.args;
-        switch (node.name) {
-            case "Text": label(first, "Text.text", DISPLAY_LIMIT); break;
-            case "Button": label(first, "Button.label"); break;
-            case "Input": label(second, "Input.label"); break;
-            case "Chart":
-                label(second, "Chart.title", DISPLAY_LIMIT);
-                if (third?.k === "Arr") third.els.forEach(item => label(item, "Chart.labels"));
-                break;
-            default: node.args.forEach(inspect);
-        }
-    }
-    const lines = value.split(/\r\n?|\n/);
-    for (let i = 0; i < lines.length; i++) {
-        const opening = /^ {0,3}(`{3,}|~{3,}|;;;)(.*)$/.exec(lines[i]);
-        if (!opening) continue;
-        const [, fence, info] = opening;
-        if (fence[0] === "`" && info.includes("`")) continue;
-        const start = i + 1;
-        while (++i < lines.length) {
-            const closing = /^ {0,3}(`{3,}|~{3,}|;;;)[ \t]*$/.exec(lines[i]);
-            if (closing?.[1].startsWith(fence)) break;
-        }
-        if (!["openui", "ontology/openui"].includes(info.trim())) continue;
-        const tokens = tokenize(lines.slice(start, i).join("\n"));
-        const statements = split(tokens);
-        if (!statements.length) inspect(parseExpression(tokens));
-        for (const statement of statements) inspect(parseExpression(statement.tokens));
-    }
-    checkMarkdownLinks(lines.join("\n"));
+    checkMarkdownLinks(value.replace(/\r\n?/g, "\n"));
+    lintOpenUIBlocks(value);
     return value;
 }
 

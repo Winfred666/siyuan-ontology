@@ -109,6 +109,32 @@ test('unchanged reload does not write, regardless of compiled key order', async 
     assert.deepEqual(await (await api.storage.get('prefab-development/accepted.json')).json(), saved);
 });
 
+test('positional props must put required fields before optional and defaulted fields', async () => {
+    const { service, call, writes } = fixture();
+    await service.load();
+    const source = fields => `${example}import { z } from 'zod/v4';
+import { defineComponent, reactive } from '@openuidev/react-lang';
+const selection = { selected: reactive(z.string().nullable().optional()), rows: reactive(z.array(z.number()).optional()) };
+export default defineComponent({ name: 'Card', props: z.object({ ${fields} }), component: () => null });`;
+    const required = 'items: z.array(z.string().optional())';
+    const optional = 'caption: reactive(z.string().optional())';
+    const defaulted = 'count: z.number().default(1).describe("Count")';
+    const valid = source([required, optional, defaulted, '...selection'].join(', '));
+    const path = '/prefabs/source/Card.tsx';
+    assert.equal((await call(path, 'PUT', valid)).statusCode, 200);
+    const compiled = raw(await call('/prefabs/compiled/Card.cjs'));
+    assert.equal(compiled, compilePrefab('Card.tsx', valid));
+    const acceptedWrites = writes();
+    for (const [field, schema] of [['caption', optional], ['count', defaulted], ['selected', '...selection']]) {
+        const response = await call(path, 'PUT', source(`${schema}, ${required}`));
+        assert.equal(response.statusCode, 400);
+        assert.match(json(response).error, new RegExp(`Move required field "items" before .*"${field}"`));
+        assert.equal(writes(), acceptedWrites);
+        assert.equal(raw(await call(path)), valid);
+        assert.equal(raw(await call('/prefabs/compiled/Card.cjs')), compiled);
+    }
+});
+
 test('lint, transpilation and persistence failures preserve the accepted pair', async () => {
     const { api, service, call, fail } = fixture();
     await service.load();

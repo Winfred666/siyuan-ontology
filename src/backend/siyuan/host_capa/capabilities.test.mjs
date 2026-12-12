@@ -178,8 +178,7 @@ test('OpenUI display literals fail before any kernel request', async () => {
     for (const [component, field, limit] of [
         [`Text("${title}")`, 'Text.text', 40], ['Text("first\\nsecond")', 'Text.text', 40],
         [`Button("${label}", [])`, 'Button.label', 24], ['Button("Run\\nQuery", [])', 'Button.label', 24],
-        [`Input("id", "${label}")`, 'Input.label', 24], [`Chart("id", "${title}", [])`, 'Chart.title', 40],
-        [`Chart("id", "OK", ["${label}"])`, 'Chart.labels', 24],
+        [`Input("id", "${label}")`, 'Input.label', 24],
     ]) {
         const markdown = `;;;ontology/openui\nroot = Stack([Text("OK"), ${component}])\n;;;`;
         await assert.rejects(f.notes.write({ action: 'update', id: BLOCK, markdown, agent_uri: URI }),
@@ -190,7 +189,7 @@ test('OpenUI display literals fail before any kernel request', async () => {
 
 test('OpenUI accepts 40-character titles and short multiword actions', () => {
     const title = '😀'.repeat(40);
-    const markdown = `;;;openui\nroot = Stack([Text("${title}"), Chart("id", "${title}", []),
+    const markdown = `;;;openui\nroot = Stack([Text("${title}"),
         Button("Open File", []), Button("Run Query", []), Button("Copy Link", []), Button("${'x'.repeat(24)}", [])])\n;;;`;
     assert.equal(agentMarkdown(markdown), markdown);
 });
