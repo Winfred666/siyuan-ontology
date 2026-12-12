@@ -3,7 +3,6 @@ import { openTab, showMessage, type Plugin, type Tab } from "siyuan";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
 import { parseOpenUiUri } from "../../frontend_core/fgeneral/openui-uri";
 import { OpenUIPrefab } from "../../frontend_core/fcomponent/openui-prefab";
-import { WebPortal } from "./web-portal";
 import { prefabModules } from "./prefabs";
 
 const TAB_TYPE = "ontology_openui_uri";
@@ -42,7 +41,7 @@ export function registerOpenUiUriTabs(plugin: Plugin, host: HostCapabilities) {
                 const root = createRoot(container);
                 views.set(this.element, { uri: binding.uri, tab: this.tab, root, container });
                 this.data = binding;
-                root.render(<OpenUIPrefab {...binding} host={host} WebPortal={WebPortal}
+                root.render(<OpenUIPrefab {...binding} host={host}
                     onError={errors => errors.forEach(item => error(item.message))} />);
             } catch (reason) { error(reason); this.tab.close(); }
         },

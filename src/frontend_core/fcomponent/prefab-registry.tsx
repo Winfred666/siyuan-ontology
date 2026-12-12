@@ -19,7 +19,6 @@ export interface PrefabProps extends HostProps {
     node: VaultNode;
     mode: PrefabRenderMode;
     actions: PrefabActions;
-    WebPortal: ComponentType<WebViewProps>;
     DocumentEditor: ComponentType<DocumentEditorProps>;
     interactive?: boolean;
     homeFrame?: string;
@@ -52,8 +51,3 @@ export function Prefab(props: PrefabProps) {
 }
 
 export type PrefabRenderMode = "card" | "tab";
-
-export interface WebViewProps {
-    url: string;
-    interactive?: boolean;
-}

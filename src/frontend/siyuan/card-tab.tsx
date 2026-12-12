@@ -7,7 +7,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { openTab, showMessage, type Plugin, type Tab } from "siyuan";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
 import type { VaultNode } from "../../contracts/vault-graph";
-import { WebPortal } from "./web-portal";
 import { Prefab, canOpenPrefabView, type PrefabProps } from "../../frontend_core/fcomponent/prefab-registry";
 
 import { observeDocumentTab } from "./document-focus";
@@ -35,7 +34,7 @@ function NativeCardTab({ nodeId, graph, close, host, DocumentEditor }: HostProps
         return () => { active = false; unsubscribe(); };
     }, [nodeId, graph, close]);
     return node ? <div className="ontology-card-view"><Prefab host={host} node={node} mode="tab" actions={graph}
-        WebPortal={WebPortal} DocumentEditor={DocumentEditor} interactive /></div> : null;
+        DocumentEditor={DocumentEditor} interactive /></div> : null;
 }
 
 export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: HostCapabilities, DocumentEditor: PrefabProps["DocumentEditor"], activateDocument: (id: string) => void) {

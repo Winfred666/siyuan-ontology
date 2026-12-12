@@ -17,7 +17,7 @@ export const roots = [], calls = [], messages = [], prefabModules = {};
 export let tabOptions, failure;
 export function configure(options) { tabOptions = options; }
 export function failNext(reason) { failure = reason; }
-export const OpenUIPrefab = () => null, WebPortal = () => null;
+export const OpenUIPrefab = () => null;
 export function createRoot(element) {
  const root = { element, view: null, unmounts: 0, render(view) { this.view = view; }, unmount() { this.unmounts++; } };
  roots.push(root); return root;
@@ -68,7 +68,7 @@ test('one generic tab renders structured props, focuses canonical duplicates, un
   assert.equal(service.openOpenUiUri(href, { title: 'Files' }), true);
   await settled();
   const view = stubs.roots[0].view;
-  assert.deepEqual(view.props.props, { runtime: 'mac', cwd: '/tmp' });
+  assert.deepEqual(view.props.props, { runtime: 'mac', cwd: '/tmp', path: '.' });
   assert.equal(view.props.prefabName, 'FileExplorer');
   assert.equal(stubs.calls[0].custom.title, 'Files');
   assert.equal(stubs.tabOptions.type, 'ontology_openui_uri');

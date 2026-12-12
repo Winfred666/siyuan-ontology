@@ -3,9 +3,9 @@ import { FileCode, Eye, SquareArrowOutUpRight } from "lucide-react";
 import { IconButton } from "./icon-button";
 import { OpenUIContent } from "./openui-card";
 import { ViewError } from "./view-error";
-import type { PrefabProps } from "./prefab-registry";
+import type { HostProps } from "./runtime-host";
 
-export function OpenUIInline({ nodeId, blockId, content, setContent, host, WebPortal, writable, openInTab }: Pick<PrefabProps, "host" | "WebPortal"> & {
+export function OpenUIInline({ nodeId, blockId, content, setContent, host, writable, openInTab }: HostProps & {
     nodeId: string; blockId: string; content: string; setContent: (content: string) => boolean; writable: boolean; openInTab: (id: string) => void;
 }) {
     const [editing, setEditing] = useState(false);
@@ -36,6 +36,6 @@ export function OpenUIInline({ nodeId, blockId, content, setContent, host, WebPo
                 onChange={event => { setDraft(event.currentTarget.value); setError(""); }}
                 onScroll={event => { event.currentTarget.previousElementSibling!.scrollTop = event.currentTarget.scrollTop; }} />
         </div> : <OpenUIContent node={{ id: nodeId, label: "OpenUI", prefab: { type: "openui", source: content, blockId } }}
-            mode="tab" host={host} WebPortal={WebPortal} interactive={writable} />}
+            mode="tab" host={host} interactive={writable} />}
     </div>;
 }

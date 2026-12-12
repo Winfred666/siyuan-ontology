@@ -72,25 +72,25 @@ void fetch('/api/read'); void window.fetch('/api/read'); void globalThis['fetch'
 test('TSX URI comments match the exported component name case-insensitively; actions and helpers are exempt', () => {
   const root = mkdtempSync(join(tmpdir(), 'canvas-prefab-uri-'));
   const file = join(root, 'src/frontend_prefabs/Panel.tsx');
-  const component = 'export default defineComponent({ name: "WebView" });';
+  const component = 'export default defineComponent({ name: "Text" });';
   try {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(join(dirname(file), 'helper.ts'), 'export const value = 1;');
     writeFileSync(join(dirname(file), 'Exec.ts'), 'export default {};');
     writeFileSync(file, component);
     const missing = lintPrefabSource('Panel.tsx', component);
-    assert.match(missing.join('\n'), /Require one openui:\/\/WebView usage comment/);
+    assert.match(missing.join('\n'), /Require one openui:\/\/Text usage comment/);
     assert.deepEqual(lintDomain(root), missing);
-    writeFileSync(file, 'export const href = "openui://WebView?url=https%3A%2F%2Fexample.com";' + component);
+    writeFileSync(file, 'export const href = "openui://Text?text=https%3A%2F%2Fexample.com";' + component);
     assert.equal(lintDomain(root).length, 1);
-    const example = '/* openui://WebView?url=https%3A%2F%2Fexample.com%2F%3Fq%3Da%2Bb%26part%3D2%23section */\n';
+    const example = '/* openui://Text?text=https%3A%2F%2Fexample.com%2F%3Fq%3Da%2Bb%26part%3D2%23section */\n';
     writeFileSync(file, example + component);
     assert.deepEqual(lintDomain(root), []);
-    writeFileSync(file, example.replace('WebView', 'webview') + component);
+    writeFileSync(file, example.replace('Text', 'text') + component);
     assert.deepEqual(lintDomain(root), []);
     writeFileSync(file, example + component.replace('export default ', 'const View = ') + 'export default View;');
     assert.deepEqual(lintDomain(root), []);
-    writeFileSync(file, example.replace('WebView', 'Panel') + component);
+    writeFileSync(file, example.replace('Text', 'Panel') + component);
     assert.equal(lintDomain(root).length, 1);
     writeFileSync(file, example + example + component);
     assert.equal(lintDomain(root).length, 1);

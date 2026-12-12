@@ -6,7 +6,7 @@ import { z } from 'zod/v4';
 import { frontendModule } from './test-modules.mjs';
 
 const { parseOpenUiUri } = await import(frontendModule('../frontend_core/fgeneral/openui-uri.ts'));
-const components = await Promise.all(['Button', 'Chart', 'FileExplorer', 'FleetStats', 'Git', 'Input', 'Text', 'WebView']
+const components = await Promise.all(['Button', 'Chart', 'FileExplorer', 'FleetStats', 'Git', 'Input', 'Text']
   .map(async name => (await import(frontendModule(`./${name}.tsx`))).default));
 const { default: Exec, ExecParams } = await import(frontendModule('./Exec.ts'));
 const parser = createParser(createLibrary({ components, actions: [Exec] }).toJSONSchema());
@@ -20,7 +20,6 @@ const samples = {
   Git: { runtime: '', cwd: '/repo a', selectedFile: 'false', lines: [3] },
   Input: { name: 'draft', label: 'Draft', value: '["literal"]' },
   Text: { text: '$literal ") true null 123' },
-  WebView: { url: 'https://example.com/a?q="quoted"&part=2#section' },
 };
 
 test('every component URI and native positional call use the source schema keys and typed values', () => {
@@ -54,7 +53,7 @@ test('generic schema decoding handles JSON scalars/objects/defaults without chan
     text: z.string(), enabled: z.boolean(), count: z.number().int(), options: z.object({ urls: z.array(z.string()) }),
     nullable: z.number().nullable(), omitted: z.boolean().default(true), coerced: z.coerce.number().optional(),
   }), component: () => null });
-  const props = { text: '[1,2]', enabled: false, count: 2, options: { urls: [samples.WebView.url] }, nullable: null, coerced: '3' };
+  const props = { text: '[1,2]', enabled: false, count: 2, options: { urls: ['https://example.com/a?q="quoted"&part=2#section'] }, nullable: null, coerced: '3' };
   assert.deepEqual(parseOpenUiUri(uri('SchemaProbe', props), [SchemaProbe]).props, { ...props, omitted: true, coerced: 3 });
   for (const text of ['true', 'false', 'null', '123', '"quoted"', '{"nested":1}', '']) {
     assert.deepEqual(parseOpenUiUri(uri('Text', { text }), components).props, { text });

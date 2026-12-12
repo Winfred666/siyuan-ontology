@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CARD_MIN, layoutCanvas, projectGraph, nodeGeometry } from './flow.ts';
 
-const ports = { actions: { openNode() {}, openInTab() {} }, WebPortal() { return null; }, resize() {} };
+const ports = { actions: { openNode() {}, openInTab() {} }, resize() {} };
 
 test('cards retain the resize minimum and frames derive their size from children without mutating saved geometry', () => {
   const graph = {

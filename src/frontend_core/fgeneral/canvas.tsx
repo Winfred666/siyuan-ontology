@@ -1,6 +1,5 @@
 import type { HostProps } from "../fcomponent/runtime-host";
-import type { WebViewProps } from "../fcomponent/prefab-registry";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
     Background, BackgroundVariant,
     ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, type OnNodesChange,
@@ -29,7 +28,6 @@ const zoomBounds = { minZoom: 0.01, maxZoom: 2 };
 
 export interface CanvasProps extends HostProps {
     graph: VaultGraphPort & CameraCallbacks;
-    WebPortal: ComponentType<WebViewProps>;
     DocumentEditor: PrefabProps["DocumentEditor"];
     subscribeFocus?: (listener: (id: string) => void) => () => void;
     revealNode?: (id: string) => void;
@@ -43,7 +41,7 @@ export function Canvas(props: CanvasProps) {
     return <ReactFlowProvider><CanvasSearchProvider><CanvasSurface {...props} /></CanvasSearchProvider></ReactFlowProvider>;
 }
 
-function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus, revealNode, openDocumentMenu, visible = true, resolveNodeIdFromText, onSelectionChange }: CanvasProps) {
+function CanvasSurface({ graph, DocumentEditor, host, subscribeFocus, revealNode, openDocumentMenu, visible = true, resolveNodeIdFromText, onSelectionChange }: CanvasProps) {
     const [nodes, setNodes] = useState<CanvasCardNode[]>([]);
     const [edges, setEdges] = useState<ReturnType<typeof projectGraph>["edges"]>([]);
     const [activeNodeId, setActiveNodeId] = useState<string>();
@@ -128,7 +126,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
                 }).map(node => node.id));
                 snapshot.geometry = { ...snapshot.geometry, ...nodeGeometry(currentNodes.current, edited) };
                 const projection = projectGraph(snapshot, {
-                    actions: graph, WebPortal, DocumentEditor, host, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
+                    actions: graph, DocumentEditor, host, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
                 });
                 const missing = new Set(projection.nodes.filter(node => !snapshot.geometry[node.id]).map(node => node.id));
                 if (missing.size) {
@@ -153,7 +151,7 @@ function CanvasSurface({ graph, WebPortal, DocumentEditor, host, subscribeFocus,
         const unsubscribe = graph.subscribe(() => { void refresh(); });
         void refresh();
         return () => { active = false; unsubscribe(); };
-    }, [graph, WebPortal, DocumentEditor, host, saveGeometry, visible]);
+    }, [graph, DocumentEditor, host, saveGeometry, visible]);
 
     const selectSearchMatch = useCallback((id?: string) => {
         if (id) { focusNode(id); return; }

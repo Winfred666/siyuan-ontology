@@ -9,7 +9,6 @@ import type { HostCapabilities } from "../../contracts/host-capabilities";
 import { Canvas } from "../../frontend_core/fgeneral/canvas";
 
 import { createVaultGraph } from "./vault-graph";
-import { WebPortal } from "./web-portal";
 import { registerCardTab } from "./card-tab";
 import { createDocumentEditor } from "./document-editor";
 import { resolveNodeIdFromText } from "./resolve-node-id";
@@ -56,7 +55,7 @@ export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
                 if (menuActive()) showMessage(reason instanceof Error ? reason.message : String(reason), 5000, "error");
             });
         };
-        root.render(<DocumentIconRenderer value={NativeDocumentIcon}><DocumentLinkDrag value={dragDocumentLinks}><Canvas host={host} graph={graph} WebPortal={WebPortal} DocumentEditor={DocumentEditor}
+        root.render(<DocumentIconRenderer value={NativeDocumentIcon}><DocumentLinkDrag value={dragDocumentLinks}><Canvas host={host} graph={graph} DocumentEditor={DocumentEditor}
             onSelectionChange={ids => selections.set(container, ids)} subscribeFocus={focus.subscribe} revealNode={revealNode} visible={visible} openDocumentMenu={openDocumentMenu}
             resolveNodeIdFromText={text => resolveNodeIdFromText(backend, text)} /></DocumentLinkDrag></DocumentIconRenderer>);
     };

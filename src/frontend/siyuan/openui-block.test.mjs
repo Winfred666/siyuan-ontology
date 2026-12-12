@@ -6,7 +6,7 @@ import ts from 'typescript';
 const moduleURL = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const stubURL = moduleURL(`
 export const roots = [];
-export const OpenUIInline = () => null, ViewError = () => null, WebPortal = () => null;
+export const OpenUIInline = () => null, ViewError = () => null;
 export function createRoot(element) {
  const root = { element, view: null, unmounts: 0, render(view) { this.view = view; }, unmount() { this.unmounts++; } };
  roots.push(root); return root;

@@ -8,7 +8,6 @@ import { OpenUIEnvironment } from "./openui-environment";
 
 import { usePrefabLibraries } from "./prefab-library";
 
-const EmptyPortal = () => null;
 const ignoreErrors = () => {};
 
 function hasCompactView(result: ParseResult | null): boolean {
@@ -24,7 +23,7 @@ function CompactOpenUI({ source, icon, host }: { source: string; icon?: string; 
     useEffect(() => setHasView(undefined), [compactLibrary]);
     return <>
         {hasView !== false && <RuntimeHostProvider host={host}>
-            <OpenUIEnvironment value={{ WebPortal: EmptyPortal, mode: "card", interactive: false, compact: true, icon }}>
+            <OpenUIEnvironment value={{ mode: "card", interactive: false, compact: true, icon }}>
                 <Renderer library={compactLibrary} response={source} onParseResult={result => setHasView(hasCompactView(result))} onError={ignoreErrors}>
                     <Renderer.Content className="ontology-compact-content" hidden={!hasView} />
                 </Renderer>

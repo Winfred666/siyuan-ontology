@@ -10,13 +10,13 @@ import { usePrefabLibraries } from "./prefab-library";
 import "./openui.scss";
 
 
-type ContentProps = Pick<PrefabProps, "node" | "mode" | "host" | "WebPortal" | "interactive">;
+type ContentProps = Pick<PrefabProps, "node" | "mode" | "host" | "interactive">;
 
 export function OpenUIContent(props: ContentProps) {
     return <PersistentContent key={props.node.prefab?.blockId ?? props.node.id} {...props} />;
 }
 
-function PersistentContent({ node, mode, host, WebPortal, interactive = mode === "tab" }: ContentProps) {
+function PersistentContent({ node, mode, host, interactive = mode === "tab" }: ContentProps) {
     const { library, onAction, toolsForSource } = usePrefabLibraries();
     const source = node.prefab?.source ?? "";
     const toolProvider = useMemo(() => interactive ? toolsForSource?.(source) : undefined, [interactive, toolsForSource, source]);
@@ -33,7 +33,7 @@ function PersistentContent({ node, mode, host, WebPortal, interactive = mode ===
     const [errors, setErrors] = useState<OpenUIError[]>([]);
     const onError = useCallback((next: OpenUIError[]) => setErrors(next), []);
     return <RuntimeHostProvider host={host}>
-        <OpenUIEnvironment value={{ WebPortal, mode, interactive }}>
+        <OpenUIEnvironment value={{ mode, interactive }}>
             <div className="ontology-openui-content nodrag nopan nowheel" inert={!interactive}>
                 {state.error && <ViewError error={state.error} />}
                 {errors.map((error, index) => <ViewError key={index} error={error.message} />)}

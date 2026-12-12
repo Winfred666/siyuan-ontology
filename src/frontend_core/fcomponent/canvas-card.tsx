@@ -1,5 +1,4 @@
-import type { WebViewProps } from "./prefab-registry";
-import { useCallback, useMemo, useState, type ComponentType } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Handle, NodeResizer, Position, type Node, type NodeProps, type OnResizeEnd } from "@xyflow/react";
 import type { VaultNode, VaultNodeGeometry } from "../../contracts/vault-graph";
 import { canOpenPrefabView, prefabIconView, type PrefabActions, type PrefabProps } from "./prefab-registry";
@@ -12,7 +11,6 @@ import { CARD_MIN } from "../fgeneral/flow";
 export type CanvasCardNode = Node<{
     record: VaultNode;
     actions: PrefabActions;
-    WebPortal: ComponentType<WebViewProps>;
     DocumentEditor: PrefabProps["DocumentEditor"];
     host: HostCapabilities;
     resize: (id: string, geometry: VaultNodeGeometry) => void;
@@ -27,7 +25,7 @@ function CardHandles() {
             isConnectable={false} style={{ visibility: "hidden" }} />));
 }
 
-export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEditor, resize, host, masked = false, contentsVisible = false, homeFrame }, selected, dragging, type, width, height }: NodeProps<CanvasCardNode>) {
+export function CanvasCard({ id, data: { record, actions, DocumentEditor, resize, host, masked = false, contentsVisible = false, homeFrame }, selected, dragging, type, width, height }: NodeProps<CanvasCardNode>) {
     const view = canOpenPrefabView(record);
     const documentCard = record.hasDocument !== false && !view;
     const detail = Math.max(0, Math.min(1, ((width ?? CARD_MIN.width) - (documentCard ? 160 : 120)) / 80,
@@ -55,7 +53,7 @@ export function CanvasCard({ id, data: { record, actions, WebPortal, DocumentEdi
                     <CardHeader node={record} mode="card" actions={actions} compact view={view} homeFrame={homeFrame} iconView={iconView} />
                 </div>
                 <CanvasBody detail={detail} masked={masked} visible={visible} host={host} node={record} mode="card" actions={actions} homeFrame={homeFrame}
-                    WebPortal={WebPortal} DocumentEditor={DocumentEditor} interactive={!masked && selected && !dragging && !resizing} />
+                    DocumentEditor={DocumentEditor} interactive={!masked && selected && !dragging && !resizing} />
             </>}
     </div>;
 }
