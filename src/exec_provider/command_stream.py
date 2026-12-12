@@ -15,9 +15,11 @@ HEARTBEAT = 5
 
 
 class CommandResponse(StreamingResponse):
-    def __init__(self, data):
-        cwd, argv, _ = commands.resolve(data)
-        self.process = commands.spawn(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    def __init__(self, data, elevation=None):
+        self.elevation = elevation
+        cwd, argv, _ = commands.resolve(data, elevation)
+        self.process = commands.spawn(argv, cwd=cwd, elevated=bool(elevation),
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.closed = threading.Event()
         self.events = queue.Queue(maxsize=8)
         self.workers = []
@@ -33,6 +35,8 @@ class CommandResponse(StreamingResponse):
                 await anyio.to_thread.run_sync(self.close)
 
     def close(self):
+        if self.elevation:
+            self.elevation.close()
         self.closed.set()
         commands.stop(self.process)
         self.frames.close()
@@ -73,18 +77,26 @@ class CommandResponse(StreamingResponse):
     def encode(self, event):
         yield ('data: ' + json.dumps(event) + '\n\n').encode()
 
+    def start(self, fn, arg):
+        worker = threading.Thread(target=fn, args=(arg,), daemon=True)
+        self.workers.append(worker)
+        worker.start()
+
     def generate(self, data):
         yield b': ready\n\n'
-        self.workers = [threading.Thread(target=fn, args=(arg,), daemon=True)
-                        for fn, arg in [(self.read, 'stdout'), (self.read, 'stderr'), (self.write, data)]]
-        for worker in self.workers:
-            worker.start()
+        auth = self.elevation
+        self.start(self.read, 'stdout')
+        self.start(self.read, 'stderr')
+        if not auth:
+            self.start(self.write, data)
         last = time.monotonic()
         decoders = {name: codecs.getincrementaldecoder('utf-8')('replace') for name in ('stdout', 'stderr')}
         sizes = {'stdout': 0, 'stderr': 0}
         active = set(sizes)
         try:
             while active or self.process.poll() is None:
+                if auth:
+                    auth.check()
                 now = time.monotonic()
                 if now - last >= HEARTBEAT:
                     yield b': heartbeat\n\n'
@@ -100,6 +112,14 @@ class CommandResponse(StreamingResponse):
                 if sizes[name] > commands.LIMIT:
                     raise ValueError('command output exceeds 2 MiB')
                 text = decoders[name].decode(chunk, final=not chunk)
+                if auth and not auth.authorized and name == 'stderr':
+                    event = auth.stderr(text, self.process, final=not chunk)
+                    if event:
+                        yield from self.encode(event)
+                    if not auth.authorized:
+                        continue
+                    self.start(self.write, data)
+                    text = auth.buffer
                 if text:
                     yield from self.encode({'type': name, 'text': text})
                     last = time.monotonic()

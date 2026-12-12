@@ -1,19 +1,22 @@
 """Ontology Canvas command endpoint for an externally supervised process runtime."""
 import asyncio
 import json
+import os
 import subprocess
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
 from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
 from . import commands
 from .command_stream import CommandResponse
+from .elevation import Elevation, answer
 
 app = FastAPI(redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_methods=['POST'], allow_headers=['Content-Type'])
+trusted_origin = os.environ.get('ONTOLOGY_TRUSTED_ORIGIN')
+app.add_middleware(CORSMiddleware, allow_origins=[trusted_origin or '*'], allow_methods=['POST'], allow_headers=['Content-Type'])
 
 
 async def read_body(request: Request):
@@ -38,8 +41,26 @@ async def read_json(request: Request):
     return data
 
 
+def require_trusted(request: Request):
+    if trusted_origin in (None, '', '*', 'null') or request.headers.get('origin') != trusted_origin:
+        raise HTTPException(403, 'Trusted host required')
+
+
+@app.post('/exec/auth', dependencies=[Depends(require_trusted)])
+def authorize(data: Annotated[dict, Depends(read_json)]):
+    answer(data)
+    return Response(status_code=204, headers={'Cache-Control': 'no-store'})
+
+
 @app.post('/exec', operation_id='execute_command')
-def execute(data: Annotated[dict, Depends(read_json)]):
+def execute(request: Request, data: Annotated[dict, Depends(read_json)]):
+    elevate = data.pop('elevate', False)
+    if not isinstance(elevate, bool):
+        raise TypeError('expected boolean elevate')
+    if elevate or (trusted_origin and 'origin' in request.headers):
+        require_trusted(request)
+    if elevate:
+        return CommandResponse(data, Elevation())
     if data.get('stream') is True:
         return CommandResponse(data)
     return JSONResponse(commands.execute(data), headers={'Cache-Control': 'no-store'})
@@ -53,6 +74,8 @@ async def error_response(request: Request, error: Exception):
     else:
         status, message = next((code, message or str(error)) for kind, code, message in failures
                                if isinstance(error, kind))
+        if request.scope['path'] == '/exec/auth':
+            message = 'Invalid authorization response'
     return JSONResponse({'error': message}, status_code=status, headers={'Cache-Control': 'no-store'})
 
 

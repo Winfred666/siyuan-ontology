@@ -19,20 +19,22 @@ class TransportUnavailable(Exception):
     pass
 
 
-def resolve(data):
-    validate(data)
+def resolve(data, elevation=None):
+    validate(data, elevation)
     routes = runtime_routes(os.environ.get('ONTOLOGY_RUNTIME_ROUTES'))
 
     runtime = data.get('runtime', '')
     if runtime and runtime not in routes:
         raise ValueError(f'unknown runtime: {runtime}')
-    target, cwd, argv = routes[runtime] if runtime else 'local', data.get('cwd'), data['argv']
+    target = routes[runtime] if runtime else 'local'
+    cwd = data.get('cwd')
+    argv = elevation.wrap(target, data) if elevation else data['argv']
     if target == 'local':
         return cwd, argv, None
     transport, host = target.split(':', 1)
     # Salt buffers output and cannot cancel a remote job on fetch disconnect.
     # Do not pretend its JSON return is a live command stream.
-    if data.get('stream') and transport != 'ssh':
+    if (elevation or data.get('stream')) and transport != 'ssh':
         raise TransportUnavailable(f'{transport} does not support streaming')
     executable = {'ssh': 'ssh', 'salt-master': 'salt', 'salt-ssh': 'salt-ssh'}[transport]
     binary = shutil.which(executable)
@@ -64,14 +66,21 @@ def salt_result(result, host):
     return {'exit_code': value['retcode'], 'stdout': value['stdout'], 'stderr': value['stderr']}
 
 
-def validate(data):
+def validate(data, elevation):
     if not isinstance(data.get('runtime', ''), str):
         raise TypeError('expected runtime')
-    if (set(data) - {'runtime', 'cwd', 'argv', 'stdin', 'stream'}
+    operation = 'writeFile' if elevation and 'writeFile' in data else 'argv'
+    if operation == 'writeFile':
+        path = data['writeFile']
+        if (not isinstance(path, str) or '\0' in path or not path.startswith('/')
+                or 'stdin' not in data):
+            raise ValueError('expected absolute writeFile path and stdin, without argv')
+    elif (not isinstance(data.get('argv'), list) or not data['argv']
+          or not all(isinstance(arg, str) and '\0' not in arg for arg in data['argv'])):
+        raise ValueError('expected argv')
+    if (set(data) - {'runtime', 'cwd', operation, 'stdin', 'stream'}
             or ('cwd' in data and (not isinstance(data['cwd'], str)
                                   or '\0' in data['cwd'] or not os.path.isabs(data['cwd'])))
-            or not isinstance(data.get('argv'), list)
-            or not data['argv'] or not all(isinstance(arg, str) and '\0' not in arg for arg in data['argv'])
             or not isinstance(data.get('stdin', ''), str)
             or not isinstance(data.get('stream', False), bool)):
         raise ValueError('expected argv and optional runtime, absolute cwd, stdin and stream')
@@ -99,9 +108,11 @@ def execute(data):
         return salt_result(result, salt_host) if salt_host else result
 
 
-def spawn(argv, **options):
+def spawn(argv, *, elevated=False, **options):
     options.update(stdin=subprocess.PIPE,
         env={key: value for key, value in os.environ.items() if key not in {'OKF_TOKEN', 'OKF_DB_PATH'}})
+    if elevated:
+        options['env']['SSH_ASKPASS_REQUIRE'] = 'never'
     if os.name != 'nt':
         return subprocess.Popen(argv, start_new_session=True, **options)
     import ctypes as c
@@ -158,6 +169,7 @@ def stop(process):
                 process.execution_job = None
                 job[0].CloseHandle(job[1])
         else:
+            process.poll()
             os.killpg(process.pid, signal.SIGTERM)
             time.sleep(0.2)
             process.poll()  # Reap a dead leader before macOS signals its otherwise empty group.
