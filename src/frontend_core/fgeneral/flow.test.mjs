@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CARD_MIN, layoutCanvas, projectGraph, nodeGeometry } from './flow.ts';
+import { CARD_MIN, canvasDrop, layoutCanvas, projectGraph, nodeGeometry } from './flow.ts';
 
 const ports = { actions: { openNode() {}, openInTab() {} }, resize() {} };
 
@@ -49,7 +49,7 @@ test('saved and newly projected siblings are separated without changing non-over
   assert.deepEqual(nodes.find(node => node.id === 'c').position, { x: 900, y: -600 });
 });
 
-const node = (id, x, y, parentId) => ({ id, parentId, position: { x, y }, width: 280, height: 160, data: {} });
+const node = (id, x, y, parentId) => ({ id, parentId, position: { x, y }, width: 280, height: 160, data: { record: { id } } });
 const separated = (a, b) => a.position.x + a.width + 20 <= b.position.x || b.position.x + b.width + 20 <= a.position.x ||
   a.position.y + a.height + 20 <= b.position.y || b.position.y + b.height + 20 <= a.position.y;
 
@@ -112,4 +112,68 @@ test('root documents use the same fixed bottom-right rule and an empty frame sta
   assert.deepEqual(projectGraph(graph, ports).nodes.find(n => n.id === 'a-new').position, { x: 800, y: 800 });
   const empty = { nodes: [{ id: 'frame', label: 'Frame' }, { id: 'child', label: 'Child', parentId: 'frame' }], edges: [], geometry: {} };
   assert.deepEqual(projectGraph(empty, ports).nodes.find(n => n.id === 'child').position, { x: 20, y: 60 });
+});
+
+test('drag-out rebases the dropped frame once, excluding its own subtree from destinations', () => {
+  const nodes = [node('outer', -500, 200), node('parent', 80, 80, 'outer'), node('frame', 380, 60, 'parent'),
+    node('inside', 20, 60, 'frame')];
+  for (const n of nodes) { n.type = 'frame'; n.data.record = { id: n.id }; }
+  nodes[0].width = 900;
+  nodes[0].height = 600;
+  nodes[2].width = 320;
+  nodes[2].height = 240;
+  const moved = [nodes[2]];
+  const drop = canvasDrop(nodes, moved, { x: -10, y: 420 });
+  assert.deepEqual([...drop.moves], [['frame', 'outer']]);
+  assert.deepEqual(drop.geometry, { frame: { x: 460, y: 140, width: 320, height: 240 } });
+  const root = canvasDrop(nodes, [{ ...nodes[2], position: { x: -200, y: 60 } }], { x: -590, y: 350 });
+  assert.deepEqual([...root.moves], [['frame', undefined]]);
+  assert.deepEqual(root.geometry.frame, { x: -620, y: 340, width: 320, height: 240 });
+});
+
+test('a release on the current background only saves local geometry', () => {
+  const nodes = [node('root', 500, 200), node('child', 120, 80, 'root')];
+  nodes[0].type = 'frame';
+  nodes[1].data.record = { id: 'child' };
+  for (const moved of nodes) {
+    const drop = canvasDrop(nodes, [moved], { x: 640, y: 300 });
+    assert.equal(drop.moves.size, 0);
+    assert.deepEqual(drop.geometry, nodeGeometry(nodes, new Set([moved.id])));
+  }
+});
+
+test('one cursor promotes a sibling leaf and preserves mixed-parent offsets through layout and reload', () => {
+  const outer = { ...node('outer', 100, 80), type: 'frame', width: 900, height: 700 };
+  const leaf = node('leaf', 360, 200, 'outer');
+  const group = [node('nested', 460, 250, 'outer'), node('root', 380, 260)];
+  const nodes = [outer, leaf, ...group];
+  const { moves, geometry } = canvasDrop(nodes, group, { x: 600, y: 360 });
+  assert.deepEqual([...moves], [['nested', 'leaf'], ['root', 'leaf']]);
+  const graph = { edges: [], geometry: { ...nodeGeometry(nodes, new Set(nodes.map(n => n.id))), ...geometry },
+    nodes: nodes.map(({ id, parentId }) => ({ id, label: id, parentId: moves.get(id) ?? parentId })) };
+  const saved = projectGraph(graph, ports).nodes;
+  assert.equal(saved.find(n => n.id === 'leaf').type, 'frame');
+  for (const [id, x, y] of [['nested', 560, 330], ['root', 380, 260]]) {
+    const child = saved.find(n => n.id === id);
+    assert.deepEqual(child.position, { x: geometry[id].x, y: geometry[id].y });
+    assert.equal(child.position.x + geometry.leaf.x + outer.position.x, x);
+    assert.equal(child.position.y + geometry.leaf.y + outer.position.y, y);
+  }
+});
+
+test('only a small center hit adopts into a leaf or collapsed frame; masked children never accept', () => {
+  const outer = { ...node('outer', 0, 0), type: 'frame', width: 1000, height: 800 };
+  const moved = node('root', 180, 160);
+  for (const type of ['frame', 'canvas']) {
+    const target = { ...node('target', 100, 100, 'outer'), type };
+    target.data.contentsVisible = false;
+    const hidden = node('hidden', 40, 0, 'target');
+    hidden.data.masked = true;
+    const nodes = [outer, target, hidden, moved];
+    const parent = (dx, zoom) => canvasDrop(nodes, [moved], { x: 240 + dx, y: 180 }, zoom).moves.get('root');
+    assert.equal(parent(11, .5), 'target');
+    assert.equal(parent(13, .5), 'outer');
+    assert.equal(parent(40, .5), 'outer');
+    assert.equal(parent(4, 2), 'outer');
+  }
 });

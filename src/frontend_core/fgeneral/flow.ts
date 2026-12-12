@@ -1,4 +1,4 @@
-import { MarkerType, SelectionMode, type Edge } from "@xyflow/react";
+import { MarkerType, SelectionMode, type Edge, type XYPosition } from "@xyflow/react";
 import type { VaultGeometry, VaultGraph, VaultNode } from "../../contracts/vault-graph";
 import type { CanvasCardNode } from "../fcomponent/canvas-card";
 
@@ -123,4 +123,56 @@ export function nodeGeometry(nodes: CanvasCardNode[], ids: Set<string>): VaultGe
         width: Math.round(node.width ?? node.measured?.width ?? CARD_MIN.width),
         height: Math.round(node.height ?? node.measured?.height ?? CARD_MIN.height),
     }]));
+}
+
+const ADOPTION_RADIUS_PX = 6;
+
+function acceptsDrop(node: CanvasCardNode, x: number, y: number, zoom: number) {
+    if (node.hidden || node.data.masked || node.data.record.hasDocument === false) return false;
+    const width = node.width!, height = node.height!;
+    if (node.type === "frame" && node.data.contentsVisible !== false) {
+        return x >= 0 && x < width && y >= 0 && y < height;
+    }
+    const radius = Math.min(ADOPTION_RADIUS_PX / zoom, width / 8, height / 8);
+    return Math.hypot(x - width / 2, y - height / 2) <= radius;
+}
+
+export function canvasDrop(nodes: CanvasCardNode[], moved: CanvasCardNode[], point: XYPosition, zoom = 1) {
+    const ids = new Set(moved.map(node => node.id));
+    const geometry = nodeGeometry(moved, ids);
+    const moves = new Map<string, string | undefined>();
+    const origin = { x: 0, y: 0, depth: 0 };
+    const world = new Map<string, typeof origin>();
+    const stationary: CanvasCardNode[] = [], dragged: CanvasCardNode[] = [];
+    let target: typeof origin & { id?: string } = origin;
+    for (const node of nodes) {
+        const parent = node.parentId ? world.get(node.parentId) : origin;
+        if (!parent || ids.has(node.id)) {
+            dragged.push(node);
+            continue;
+        }
+        stationary.push(node);
+        const x = parent.x + node.position.x, y = parent.y + node.position.y, depth = parent.depth + 1;
+        world.set(node.id, { x, y, depth });
+        if (depth >= target.depth && acceptsDrop(node, point.x - x, point.y - y, zoom)) {
+            target = { id: node.id, x, y, depth };
+        }
+    }
+    for (const node of moved) {
+        if (node.parentId === target.id || node.data.record.hasDocument === false) continue;
+        const source = node.parentId ? world.get(node.parentId) : origin;
+        if (!source) continue;
+        moves.set(node.id, target.id);
+        geometry[node.id]!.x = Math.round(node.position.x + source.x - target.x);
+        geometry[node.id]!.y = Math.round(node.position.y + source.y - target.y);
+    }
+    if (!moves.size) return { geometry, moves };
+
+    const ordered = stationary.concat(dragged.map(node => moves.has(node.id) ? { ...node, parentId: target.id } : node));
+    const next = layoutCanvas(ordered, geometry, ordered.map(node => node.id));
+    next.forEach((node, i) => {
+        const before = ordered[i].position;
+        if (node.position.x !== before.x || node.position.y !== before.y) ids.add(node.id);
+    });
+    return { geometry: nodeGeometry(next, ids), moves };
 }

@@ -12,6 +12,17 @@ export function canvasSelection<NodeType extends Node>(nodes: readonly NodeType[
         (source && !source.selected ? node.id === source.id : node.selected));
 }
 
+export function dragRoots<NodeType extends Node>(nodes: readonly NodeType[], selection: readonly NodeType[]) {
+    const parents = new Map(nodes.map(node => [node.id, node.parentId]));
+    const selected = new Set(selection.map(node => node.id));
+    return selection.filter(node => {
+        for (let id = node.parentId; id; id = parents.get(id)) {
+            if (selected.has(id)) return false;
+        }
+        return true;
+    });
+}
+
 export function edgePan(point: XYPosition, bounds: { left: number; right: number; top: number; bottom: number }, speed: number): XYPosition {
     if (point.x < bounds.left || point.x >= bounds.right || point.y < bounds.top || point.y >= bounds.bottom) return { x: 0, y: 0 };
     const edge = (before: number, after: number) => speed * (Math.max(0, 1 - before / 40) - Math.max(0, 1 - after / 40));
@@ -49,11 +60,11 @@ export function CanvasDragProvider<NodeType extends Node>({ children, transfer }
             event.stopPropagation();
             cancel?.();
             const sourceId = intent.handle.closest<HTMLElement>(".react-flow__node")?.dataset.id;
-            const selection = canvasSelection(flow.getNodes(), sourceId);
+            const nodes = flow.getNodes();
+            const selection = canvasSelection(nodes, sourceId);
             if (!selection.length) { event.preventDefault(); return; }
             transfer(selection, event.dataTransfer);
-            const ids = new Set(selection.map(node => node.id));
-            const originals = selection.filter(node => !ids.has(node.parentId ?? ""));
+            const originals = dragRoots(nodes, selection);
             const camera = flow.getViewport();
             const anchor = flow.screenToFlowPosition(intent.origin, { snapToGrid: false });
             let pointer = intent.origin, latest = originals, outside = false, live = true, committed = false, panning = false, frame = 0;
@@ -116,8 +127,7 @@ export function CanvasDragProvider<NodeType extends Node>({ children, transfer }
                 if (!inside({ x: event.clientX, y: event.clientY })) { outside = true; restore(); return; }
                 move(event); event.stopPropagation(); apply(false); committed = true;
                 const state = optionsStore.getState();
-                if (sourceId) state.onNodeDragStop?.(event, latest.find(node => node.id === sourceId) ?? latest[0], latest);
-                else state.onSelectionDragStop?.(event, latest);
+                state.onNodeDragStop?.(event, latest.find(node => node.id === sourceId) ?? latest[0], latest);
                 cleanup();
             };
             cancel = end;
