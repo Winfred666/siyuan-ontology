@@ -1,3 +1,4 @@
+import openuiStyles from "@openuidev/react-ui/components.css?raw";
 import { pluginBackend } from "./backend";
 import { prefabModules, registerNativePrefabs } from "./prefabs";
 import { Plugin, showMessage } from "siyuan";
@@ -15,6 +16,7 @@ import { registerPendingCapabilities } from "./pending-capabilities";
 import { registerPendingDock } from "./pending";
 
 export default class OntologyCanvasPlugin extends Plugin {
+    private readonly openuiStyle = document.createElement("style");
     private setup?: ReturnType<typeof createSetup>;
     private canvas?: ReturnType<typeof registerCanvasTab>;
     private disposeMenu?: () => void;
@@ -30,8 +32,12 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.setting = createNativeSettings(debounceSettings);
         this.setup = createSetup(this);
         this.disposeDrag = registerDocumentDrag();
-        await registerNativePrefabs(this, url => this.uriTabs?.openOpenUiUri(url) ?? false);
+        await registerNativePrefabs(this, url => this.uriTabs?.openPrefabLink(url) ?? false);
         if (!this.setup) return;
+        const styles = openuiStyles.replace(/:root(?:\[data-openui-theme=dark\]|:not\(\[data-openui-theme=light\]\))/g, ":where([data-theme-mode=dark] :scope)")
+            .replace(/:root/g, ":where(:scope)");
+        this.openuiStyle.textContent = `@scope (.ontology-root, body > [class^="openui-"], [data-radix-popper-content-wrapper] > [class^="openui-"]) { ${styles} }`;
+        document.head.append(this.openuiStyle);
         const backend = pluginBackend(this);
         const host = createHostCapabilities(backend);
         registerPendingCapabilities(this);
@@ -48,6 +54,7 @@ export default class OntologyCanvasPlugin extends Plugin {
     }
 
     onunload() {
+        this.openuiStyle.remove();
         this.disposePending?.();
         this.disposePending = undefined;
         this.setup?.dispose();

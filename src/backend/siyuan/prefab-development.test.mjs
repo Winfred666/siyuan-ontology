@@ -127,6 +127,17 @@ test('Explorer upgrade commits all nine prior factory helpers once and keeps the
     assert.equal(writes(), 2);
     assert.deepEqual(await read(), upgraded);
 
+    const combined = fixture();
+    const legacy = { sources: { ...before.sources, 'Button.tsx': 'retired' },
+        compiled: { ...before.compiled, 'Button.cjs': 'retired', 'Card.cjs': 'accepted' } };
+    await combined.api.storage.put(path, JSON.stringify(legacy));
+    const refreshed = createPrefabService(combined.api, factory);
+    await refreshed.load();
+    const persisted = await (await combined.api.storage.get(path)).json();
+    assert.equal(combined.writes(), 2);
+    assert.deepEqual(persisted.sources, upgraded.sources);
+    assert.deepEqual(persisted.compiled, { ...upgraded.compiled, 'Card.cjs': 'accepted' });
+
     const customized = fixture();
     const customGit = old['scm-workspace.tsx'] + ' ';
     await createPrefabService(customized.api, { ...old, 'scm-workspace.tsx': customGit }).load();
@@ -153,6 +164,59 @@ test('Explorer upgrade commits all nine prior factory helpers once and keeps the
     for (const name of names) assert.equal(service.source(name), old[name]);
     assert.deepEqual(raw(await service.handle({ context: { path: '/prefabs/compiled/file-editor.cjs' },
         request: { method: 'GET' } })), before.compiled['file-editor.cjs']);
+});
+
+test('only the unedited Diagram factory upgrades its source and CJS once', async () => {
+    const name = 'Diagram.tsx';
+    const old = execFileSync('git', ['show', '9618e6d87d1585caf59830ae77c884a4ad2238f6:src/frontend_prefabs/Diagram.tsx'], { encoding: 'utf8' });
+    const current = readFileSync(new URL('../../frontend_prefabs/Diagram.tsx', import.meta.url), 'utf8');
+    for (const source of [old, old + '\n// local edit']) {
+        const { api, writes } = fixture();
+        await createPrefabService(api, { [name]: source }).load();
+        const service = createPrefabService(api, { [name]: current });
+        await service.load();
+        await service.load();
+        const saved = await (await api.storage.get('prefab-development/accepted.json')).json();
+        const expected = source === old ? current : source;
+        assert.equal(writes(), source === old ? 2 : 1);
+        assert.equal(saved.sources[name], expected);
+        assert.equal(saved.compiled['Diagram.cjs'], compilePrefab(name, expected));
+    }
+});
+
+test('upgrade removes retired source and CJS pairs once and preserves unrelated edits', async () => {
+    const { api, service, call, writes } = fixture();
+    const path = 'prefab-development/accepted.json';
+    const sources = { 'Card.tsx': edited(29), 'helper.ts': 'export default 9;' };
+    const compiled = { 'Card.cjs': compilePrefab('Card.tsx', sources['Card.tsx']), 'helper.cjs': compilePrefab('helper.ts', sources['helper.ts']) };
+    const saved = { sources: { ...sources }, compiled: { ...compiled, 'Stack.cjs': 'orphan' } };
+    for (const name of ['Button', 'Input', 'Text']) {
+        saved.sources[name + '.tsx'] = 'retired';
+        saved.compiled[name + '.cjs'] = 'retired';
+    }
+    await api.storage.put(path, JSON.stringify(saved));
+    await service.load();
+    await service.load();
+    assert.equal(writes(), 2);
+    assert.deepEqual(await (await api.storage.get(path)).json(), { sources, compiled });
+    assert.deepEqual(json(await call('/prefabs/compiled')).compiled, compiled);
+    assert.equal((await call('/prefabs/source/Button.tsx', 'PUT', defaults['Card.tsx'])).statusCode, 400);
+
+    const blocked = fixture();
+    await blocked.api.storage.put(path, JSON.stringify(saved));
+    blocked.fail();
+    await assert.rejects(blocked.service.load(), /Write failed/);
+    assert.deepEqual(await (await blocked.api.storage.get(path)).json(), saved);
+});
+
+test('a failed recompile falls back only to nonretired saved modules', async () => {
+    const { api, service, call } = fixture();
+    const path = 'prefab-development/accepted.json';
+    await api.storage.put(path, JSON.stringify({ sources: { 'old.ts': 'const x = ;', 'Text.tsx': 'old' },
+        compiled: { 'old.cjs': 'accepted', 'Text.cjs': 'old' } }));
+    await service.load();
+    assert.deepEqual(json(await call('/prefabs/compiled')).compiled, { 'old.cjs': 'accepted' });
+    assert.deepEqual((await (await api.storage.get(path)).json()).sources, { 'old.ts': 'const x = ;' });
 });
 
 test('unchanged reload does not write, regardless of compiled key order', async () => {
@@ -291,7 +355,7 @@ test('agent development shares accepted compilation and preserves original sourc
     } };
     const service = createPrefabService(api, defaults);
     await service.load();
-    const uri = 'https://multica.secure.winfred.cc/research/issues/01a265f9-a22e-7677-9f3b-4e8c97ec8b0e';
+    const uri = 'https://example.org/issues/7';
     await service.develop('Card.tsx', edited(9), uri);
     await service.develop('Card.tsx', edited(10), uri + '#comment-next');
     let audit = JSON.parse(saved.get('agent-prefabs/Card.tsx.json'));

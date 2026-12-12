@@ -10,6 +10,7 @@ const explorerHelpers = [
 const explorerFactory85a1421Sha256 = "96fc1250a1c7b4ef3f5094d954ad4f7d68f70bf6b277f71c6c8f28cb7057e586";
 const explorerCss819534eSha256 = "befbc96783fd2cceff849d70815eafb53c13690a547eb9909640c1cc6f507880";
 
+const diagramFactory9618e6dSha256 = "6654257accf17ca1e7b014942f78dec4aa59c6ba1c403ef4066552102b8cc457";
 const gitWorkspace = "scm-workspace.tsx";
 const gitFactory85a1421Sha256 = "4ea0cbac245e69d3905203269f8e6f8232bebbadc6b8b919b74c91a26c433857";
 const digest = (text: string) => bytesToHex(sha256(Buffer.from(text)));
@@ -33,6 +34,8 @@ export interface PrefabStorage {
     write(snapshot: PrefabSnapshot): Promise<void>;
 }
 
+const retired = ["Button", "Input", "Text", "Stack"];
+
 export class PrefabDevelopment {
     private snapshot: PrefabSnapshot | undefined;
     private pending: Promise<unknown> = Promise.resolve();
@@ -48,22 +51,39 @@ export class PrefabDevelopment {
 
     async load() {
         const saved = await this.storage.read();
+        let migrated = false;
+        if (saved) {
+            for (const name of retired) {
+                if (!(`${name}.tsx` in saved.sources) && !(`${name}.cjs` in saved.compiled)) continue;
+                if (`${name}.ts` in saved.sources) continue;
+                delete saved.sources[`${name}.tsx`];
+                delete saved.compiled[`${name}.cjs`];
+                migrated = true;
+            }
+        }
         const sources = { ...this.defaults, ...saved?.sources };
+        let next: PrefabSnapshot;
         try {
-            const refresh = saved && explorerUpdates(saved.sources, this.defaults);
+            let refresh = saved && explorerUpdates(saved.sources, this.defaults);
+            if (saved && this.defaults["Diagram.tsx"] && digest(saved.sources["Diagram.tsx"] ?? "") === diagramFactory9618e6dSha256) {
+                (refresh ??= []).push("Diagram.tsx");
+            }
             if (refresh) for (const name of refresh) sources[name] = this.defaults[name];
             const compiled: Record<string, string> = refresh ? { ...saved.compiled } : {};
             for (const [name, source] of Object.entries(sources)) {
                 if (refresh && !refresh.includes(name) && name in saved.sources) continue;
                 compiled[name.replace(/\.tsx?$/, ".cjs")] = this.compile(name, source);
             }
-            const next = { sources, compiled };
-            if (!saved || refresh || Object.keys(sources).length !== Object.keys(saved.sources).length) await this.storage.write(next);
-            this.snapshot = next;
+            next = { sources, compiled };
+            if (!migrated && (!saved || refresh || Object.keys(sources).length !== Object.keys(saved.sources).length)) {
+                await this.storage.write(next);
+            }
         } catch (error) {
             if (!saved) throw error;
-            this.snapshot = saved;
+            next = saved;
         }
+        if (migrated) await this.storage.write(next);
+        this.snapshot = next;
     }
 
     files() {
@@ -78,6 +98,7 @@ export class PrefabDevelopment {
 
     put(name: string, source: string): Promise<void> {
         const operation = this.pending.then(async () => {
+            if (retired.some(component => name === `${component}.tsx`)) throw new Error("Reserved OpenUI component name.");
             const sources = { ...this.current().sources, [name]: source };
             const artifact = name.replace(/\.tsx?$/, ".cjs");
             if (Object.keys(sources).some(other => other !== name && other.replace(/\.tsx?$/, ".cjs") === artifact)) {

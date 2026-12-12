@@ -4,7 +4,7 @@ import type { HostCapabilities } from "../../contracts/host-capabilities";
 import { OpenUIInline } from "../../frontend_core/fcomponent/openui-inline";
 import { ViewError } from "../../frontend_core/fcomponent/view-error";
 
-const INITIAL_CONTENT = 'root = Stack([Text("OpenUI"), Input("text", "Text", $text)])\n$text = ""';
+const INITIAL_CONTENT = 'root = Stack([Text("text", "OpenUI"), Input("text", "Text", "text", null, $text)])\n$text = ""';
 
 export function registerOpenUIBlocks(plugin: Plugin, host: HostCapabilities, openInTab: (id: string) => void) {
     plugin.customBlockRenders.openui = {

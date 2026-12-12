@@ -3,14 +3,13 @@ import { openTab, showMessage, type Plugin, type Tab } from "siyuan";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
 import { parseOpenUiUri } from "../../frontend_core/fgeneral/openui-uri";
 import { OpenUIPrefab } from "../../frontend_core/fcomponent/openui-prefab";
-import { prefabModules } from "./prefabs";
+import { getPrefabLibraries } from "../../frontend_core/fcomponent/prefab-library";
 
 const TAB_TYPE = "ontology_openui_uri";
 
 export function registerOpenUiUriTabs(plugin: Plugin, host: HostCapabilities) {
     let active = true;
-    const parseUri = (href: string) => parseOpenUiUri(href, Object.values(prefabModules)
-        .map(module => module.default).filter(definition => "component" in definition));
+    const parseUri = (href: string) => parseOpenUiUri(href, Object.values(getPrefabLibraries().library.components));
     const views = new Map<Element, { uri: string; tab: Tab; root: Root; container: HTMLElement }>();
     const pending = new Set<string>();
     const error = (reason: unknown) => { if (active) showMessage(reason instanceof Error ? reason.message : String(reason), 5000, "error"); };
@@ -64,17 +63,26 @@ export function registerOpenUiUriTabs(plugin: Plugin, host: HostCapabilities) {
         return true;
     }
 
+    function openPrefabLink(href: string) {
+        const note = /^siyuan:\/\/blocks\/(\d{14}-[a-z0-9]{7})(?:[/?#]|$)/i.exec(href);
+        if (!note) return openOpenUiUri(href);
+        void openTab({ app: plugin.app, doc: { id: note[1], action: ["cb-get-hl", "cb-get-focus"] } }).catch(error);
+        return true;
+    }
+
     const click = (event: MouseEvent) => {
         if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey) return;
-        const link = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-type~="a"][data-href], a[href]') : null;
-        if (link?.parentElement?.closest("[data-openui-diagram]")) return;
+        const diagram = event.target instanceof Element && event.target.hasAttribute("data-openui-diagram");
+        const target = diagram ? event.composedPath()[0] : event.target;
+        const link = target instanceof Element ? target.closest('[data-type~="a"][data-href], a[href]') : null;
         const href = link?.getAttribute("data-href") ?? link?.getAttribute("href");
-        if (!href || !openOpenUiUri(href, { title: link?.textContent ?? undefined })) return;
+        const open = diagram ? openPrefabLink : openOpenUiUri;
+        if (!href || !open(href, { title: link?.textContent ?? undefined })) return;
         event.preventDefault();
         event.stopImmediatePropagation();
     };
     document.addEventListener("click", click, true);
-    return { openOpenUiUri, dispose() {
+    return { openOpenUiUri, openPrefabLink, dispose() {
         active = false;
         document.removeEventListener("click", click, true);
         pending.clear();

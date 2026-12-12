@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import ts from 'typescript';
 import { defineComponent } from '@openuidev/react-lang';
+import { openuiLibrary } from '@openuidev/react-ui/genui-lib';
 import { z } from 'zod/v4';
 import { frontendModule } from '../../frontend_prefabs/test-modules.mjs';
 const moduleURL = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
@@ -10,10 +11,11 @@ const compile = async file => ts.transpileModule(await readFile(new URL(file, im
   compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 const parserURL = moduleURL((await compile('../../frontend_core/fgeneral/openui-uri.ts')).replace('from "zod/v4"', `from ${JSON.stringify(import.meta.resolve('zod/v4'))}`));
-const components = await Promise.all(['FileExplorer', 'Git', 'Chart', 'Text'].map(async name =>
+const components = await Promise.all(['FileExplorer', 'Git', 'Chart'].map(async name =>
   (await import(frontendModule(`./${name}.tsx`))).default));
 const stubURL = moduleURL(`
-export const roots = [], calls = [], messages = [], prefabModules = {};
+export const roots = [], calls = [], messages = [], components = {};
+export const getPrefabLibraries = () => ({ library: { components } });
 export let tabOptions, failure;
 export function configure(options) { tabOptions = options; }
 export function failNext(reason) { failure = reason; }
@@ -45,6 +47,7 @@ function environment(t) {
     append(child) { this.children.push(child); child.parent = this; }
     remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
     closest(selector) { assert.equal(selector, '[data-type~="a"][data-href], a[href]'); return this.link ?? null; }
+    hasAttribute(name) { return this.getAttribute(name) !== null; }
     getAttribute(name) { return this.attributes?.[name] ?? null; }
   }
   let click, removed;
@@ -55,8 +58,9 @@ function environment(t) {
   };
   stubs.roots.length = stubs.calls.length = stubs.messages.length = 0;
   const plugin = { name: 'ontology', app: {}, addTab: stubs.configure };
-  for (const key of Object.keys(stubs.prefabModules)) delete stubs.prefabModules[key];
-  components.forEach(component => { stubs.prefabModules[component.name + '.tsx'] = { default: component }; });
+  for (const key of Object.keys(stubs.components)) delete stubs.components[key];
+  Object.assign(stubs.components, openuiLibrary.components);
+  components.forEach(component => { stubs.components[component.name] = component; });
   const service = registerOpenUiUriTabs(plugin, {});
   t.after(() => { service.dispose(); Object.assign(globalThis, original); });
   return { service, Element, click, removed: () => removed };
@@ -87,7 +91,7 @@ test('one generic tab renders structured props, focuses canonical duplicates, un
   service.openOpenUiUri('openui://FileExplorer?root=/tmp');
   assert.equal(stubs.messages.length, 2);
   stubs.failNext(new Error('Native open failed'));
-  service.openOpenUiUri('openui://Text?text=failure');
+  service.openOpenUiUri('openui://Text?value=failure');
   await settled();
   assert.match(stubs.messages.at(-1)[0], /Native open failed/);
   service.dispose();
@@ -100,36 +104,40 @@ test('capture consumes plain and Command primary OpenUI clicks on Protyle links 
   const event = (attribute, href, changes = {}) => {
     const link = new Element(); link.attributes = { [attribute]: href };
     const target = new Element(); target.link = link;
-    const result = { target, button: 0, preventDefault() { this.prevented = true; }, stopImmediatePropagation() { this.stopped = true; }, ...changes };
+    const result = { target, composedPath: () => [target], button: 0, preventDefault() { this.prevented = true; }, stopImmediatePropagation() { this.stopped = true; }, ...changes };
     click(result); return result;
   };
   for (const attribute of ['data-href', 'href']) {
     for (const metaKey of [false, true]) {
-      const intercepted = event(attribute, `openui://Text?text=${attribute}-${metaKey}`, { metaKey });
+      const intercepted = event(attribute, `openui://Text?value=${attribute}-${metaKey}`, { metaKey });
       assert.equal(intercepted.prevented, true); assert.equal(intercepted.stopped, true);
     }
   }
   for (const metaKey of [false, true]) {
     for (const changes of [{ button: 1 }, { button: 2 }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { defaultPrevented: true }]) {
-      assert.equal(event('data-href', 'openui://Text?text=literal', { ...changes, metaKey }).prevented, undefined);
+      assert.equal(event('data-href', 'openui://Text?value=literal', { ...changes, metaKey }).prevented, undefined);
     }
     for (const href of ['file:///tmp', 'https://example.com', 'siyuan://blocks/document']) {
       assert.equal(event('href', href, { metaKey }).prevented, undefined);
     }
   }
+  const shadow = { target: new Element() };
+  shadow.target.attributes = { 'data-openui-diagram': '' };
+  assert.equal(event('href', 'vscode://file/example', shadow).prevented, undefined);
+  assert.equal(event('href', 'openui://Text?value=shadow', shadow).prevented, true);
   assert.equal(event('data-href', 'openui://Unknown').prevented, true);
-  assert.equal(stubs.calls.length, 4);
+  assert.equal(stubs.calls.length, 5);
   assert.equal(stubs.messages.length, 1);
 });
 
 test('URI resolution reads current native modules after runtime additions and schema updates', async t => {
   const { service } = environment(t);
   const definition = schema => defineComponent({ name: 'RuntimeOnly', description: '', props: schema, component: () => null });
-  stubs.prefabModules['RuntimeOnly.tsx'] = { default: definition(z.object({ value: z.string() })) };
+  stubs.components.RuntimeOnly = definition(z.object({ value: z.string() }));
   service.openOpenUiUri('openui://runtimeonly?value=first');
   await settled();
   assert.deepEqual(stubs.roots.at(-1).view.props.props, { value: 'first' });
-  stubs.prefabModules['RuntimeOnly.tsx'] = { default: definition(z.object({ value: z.string(), revision: z.literal('updated') })) };
+  stubs.components.RuntimeOnly = definition(z.object({ value: z.string(), revision: z.literal('updated') }));
   service.openOpenUiUri('openui://RuntimeOnly?value=second');
   assert.match(stubs.messages.at(-1)[0], /revision/);
   assert.equal(stubs.calls.length, 1);

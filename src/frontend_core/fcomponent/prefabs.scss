@@ -14,6 +14,7 @@
     .ontology-custom-icon-view:has(.ontology-compact-content:not([hidden])) { padding: 0; }
     .ontology-custom-icon-view:has(.ontology-compact-content:not([hidden])) .ontology-icon-caption { width: 100%; height: 100%; flex-direction: column; }
     .ontology-compact-content:not([hidden]) { display: flex; flex: 1; flex-direction: column; width: 100%; min-height: 0; }
+    .ontology-compact-content > div { flex: 1; min-height: 0; }
     .ontology-icon-card .ontology-search-icon-title { position: absolute; top: 100%; left: 50%; width: max-content; max-width: none; margin-top: 4px; transform: translateX(-50%); text-align: center; font-weight: normal; overflow: visible; text-overflow: clip; }
     .ontology-canvas-card, .ontology-canvas-frame { cursor: pointer; }
     :is(.ontology-canvas-card, .ontology-canvas-frame) > .react-flow__resize-control { z-index: 2; pointer-events: auto; }

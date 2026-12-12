@@ -1,15 +1,12 @@
-import { createLibrary, defineComponent, type DefinedComponent, type LibraryDefinition, type RendererProps } from "@openuidev/react-lang";
+import { createLibrary, type DefinedComponent, type LibraryDefinition, type RendererProps } from "@openuidev/react-lang";
+import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { useSyncExternalStore } from "react";
-import { z } from "zod/v4";
 
-export function createPrefabLibraries({ components, actions, root = "Stack" }: LibraryDefinition, compact: DefinedComponent[] = []) {
-    const Stack = defineComponent({ name: "Stack", description: "Vertical prefab layout", props: z.object({
-        children: z.array(components.length ? z.union(components.map(component => component.ref)) : z.never()),
-    }), component: ({ props, renderNode }) => <div className="ontology-openui-stack">{renderNode(props.children)}</div> });
+export function createPrefabLibraries({ components, actions }: LibraryDefinition, compact: DefinedComponent[] = []) {
     return {
-        library: createLibrary({ root, components: [Stack, ...components], actions }),
-        compactLibrary: createLibrary({ root, components: [Stack, ...compact] }),
-        css: "", toolsForSource: undefined as undefined | ((source: string) => RendererProps["toolProvider"]), onAction: undefined as RendererProps["onAction"],
+        library: openuiLibrary.extend({ components: { add: components }, actions: { add: actions } }),
+        compactLibrary: createLibrary({ root: openuiLibrary.root, components: [openuiLibrary.components.Stack, ...compact] }),
+        toolsForSource: undefined as undefined | ((source: string) => RendererProps["toolProvider"]), onAction: undefined as RendererProps["onAction"],
     };
 }
 

@@ -134,25 +134,24 @@ test('OpenUI icons render compact standalone and stacked components, with native
   const { OpenUIEnvironment } = await import(frontendModule('src/frontend_core/fcomponent/openui-environment.ts'));
   const { createPrefabLibraries, getPrefabLibraries, setPrefabLibraries } = await import(frontendModule('src/frontend_core/fcomponent/prefab-library.tsx'));
   const { openuiIconView } = await import(frontendModule('src/frontend_core/fcomponent/openui-library.tsx'));
-  const { default: Text } = await import(frontendModule('src/frontend_prefabs/Text.tsx'));
   const Notice = defineComponent({ name: 'Notice', description: '', props: z.object({ text: z.string() }), component: ({ props }) => {
     const Icon = useContext(DocumentIconRenderer), environment = useContext(OpenUIEnvironment);
     return createElement('span', null, createElement(Icon, { icon: environment.icon, size: 12 }), props.text);
   } });
   const original = getPrefabLibraries();
   try {
-    setPrefabLibraries(createPrefabLibraries({ components: [Text, Notice] }, [Notice]));
+    setPrefabLibraries(createPrefabLibraries({ components: [Notice] }, [Notice]));
     const render = source => renderToStaticMarkup(createElement(DocumentIconRenderer, {
       value: ({ icon, size }) => createElement('svg', { 'data-native-icon': icon, width: size }),
     }, openuiIconView({ id: 'node', label: 'Note', icon: 'computer', prefab: { type: 'openui', blockId: 'block', source } }, {})));
-    for (const source of ['root = Notice("Compact")', 'root = Stack([Text("Ignored"), Notice("Compact")])']) {
+    for (const source of ['root = Notice("Compact")', 'root = Stack([Text("text", "Ignored"), Notice("Compact")])']) {
       const markup = render(source);
       assert.match(markup, /data-native-icon="computer" width="12"/);
       assert.match(markup, />Compact</);
       assert.doesNotMatch(markup, /Ignored/);
     }
     assert.equal(openuiIconView({ id: 'plain', label: 'Plain', icon: 'computer' }, {}), undefined);
-    for (const source of ['root = Text("Not compact")', 'root = Stack([Text("Not compact")])']) {
+    for (const source of ['root = Text("text", "Not compact")', 'root = Stack([Text("text", "Not compact")])']) {
       const markup = render(source);
       assert.match(markup, /data-native-icon="computer" width="40"/);
       assert.doesNotMatch(markup, /Not compact|<div(?![^>]*\bhidden\b)[^>]*class="ontology-compact-content"/);

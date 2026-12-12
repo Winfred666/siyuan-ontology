@@ -1,25 +1,25 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { createLibrary, createParser, defineComponent } from '@openuidev/react-lang';
+import { createParser, defineComponent } from '@openuidev/react-lang';
 import { z } from 'zod/v4';
 import { frontendModule } from './test-modules.mjs';
 
 const { parseOpenUiUri } = await import(frontendModule('../frontend_core/fgeneral/openui-uri.ts'));
-const components = await Promise.all(['Button', 'Chart', 'FileExplorer', 'FleetStats', 'Git', 'Input', 'Text']
+const { createPrefabLibraries } = await import(frontendModule('../frontend_core/fcomponent/prefab-library.tsx'));
+const components = await Promise.all(['Chart', 'Diagram', 'FileExplorer', 'FleetStats', 'Git']
   .map(async name => (await import(frontendModule(`./${name}.tsx`))).default));
 const { default: Exec, ExecParams } = await import(frontendModule('./Exec.ts'));
-const parser = createParser(createLibrary({ components, actions: [Exec] }).toJSONSchema());
+const { library } = createPrefabLibraries({ components, actions: [Exec] });
+const parser = createParser(library.toJSONSchema(), library.root);
 const uri = (name, props) => `openui://${name}?${new URLSearchParams(Object.entries(props)
   .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]))}`;
 const samples = {
-  Button: { label: 'Run', onClick: { type: 'Exec', params: { argv: ['pwd'], runtime: '', cwd: '/tmp', stream: false } } },
   Chart: { name: 'studio', title: 'Studio rhythm', labels: ['Focus', 'Rest'], values: [40, 60], kind: 'pie' },
+  Diagram: { code: 'Input -> Output' },
   FileExplorer: { runtime: '', cwd: '/notes/a b?x=1&y=2#文件', path: '.', selectedFile: 'null', lines: [1, 2] },
   FleetStats: { machine: 'mac', runtime: 'mac' },
   Git: { runtime: '', cwd: '/repo a', selectedFile: 'false', lines: [3] },
-  Input: { name: 'draft', label: 'Draft', value: '["literal"]' },
-  Text: { text: '$literal ") true null 123' },
 };
 
 test('every component URI and native positional call use the source schema keys and typed values', () => {
@@ -35,8 +35,8 @@ test('every component URI and native positional call use the source schema keys 
     assert.equal(parseOpenUiUri(uri(component.name, Object.fromEntries(Object.entries(props).reverse())), components).uri, binding.uri);
   }
   assert.ok(parser.parse('root = FileExplorer({runtime:"",cwd:"/tmp"})').meta.errors.length);
-  assert.equal(Exec.params, ExecParams);
-  assert.deepEqual(ExecParams.parse(samples.Button.onClick.params), samples.Button.onClick.params);
+  assert.equal(library.actions.Exec.params, ExecParams);
+  assert.deepEqual(parser.parse('root = Button("Run", Action([@Exec(["pwd"], "mac")]))').meta.errors, []);
   assert.throws(() => parseOpenUiUri('openui://Exec?argv=%5B%22pwd%22%5D', components), /Unknown OpenUI prefab/);
 });
 
@@ -56,7 +56,7 @@ test('generic schema decoding handles JSON scalars/objects/defaults without chan
   const props = { text: '[1,2]', enabled: false, count: 2, options: { urls: ['https://example.com/a?q="quoted"&part=2#section'] }, nullable: null, coerced: '3' };
   assert.deepEqual(parseOpenUiUri(uri('SchemaProbe', props), [SchemaProbe]).props, { ...props, omitted: true, coerced: 3 });
   for (const text of ['true', 'false', 'null', '123', '"quoted"', '{"nested":1}', '']) {
-    assert.deepEqual(parseOpenUiUri(uri('Text', { text }), components).props, { text });
+    assert.equal(parseOpenUiUri(uri('Diagram', { code: text }), components).props.code, text);
   }
   for (const invalid of [{ count: 'oops' }, { count: '2.5' }, { enabled: 'no' }, { options: '[]' }]) {
     assert.throws(() => parseOpenUiUri(uri('SchemaProbe', { ...props, ...invalid }), [SchemaProbe]));
@@ -69,7 +69,7 @@ test('invalid structured URI values report canonical field errors; arrays are no
     ['FileExplorer', { ...samples.FileExplorer, lines: ['1'] }, 'lines'],
     ['FileExplorer', { ...samples.FileExplorer, lines: [1, 2, 3] }, 'lines'],
     ['Chart', { ...samples.Chart, values: [-1, 2] }, 'values'], ['Chart', { ...samples.Chart, values: ['1', '2'] }, 'values'],
-    ['Chart', { ...samples.Chart, labels: [1, 2] }, 'labels'], ['Button', { label: 'Run', onClick: 'not JSON' }, 'onClick'],
+    ['Chart', { ...samples.Chart, labels: [1, 2] }, 'labels'],
   ]) assert.throws(() => parseOpenUiUri(uri(name, props), components), new RegExp(field));
   const chart = components.find(component => component.name === 'Chart');
   assert.equal(chart.props.safeParse({ ...samples.Chart, labels: '["Focus","Rest"]', values: '[40,60]' }).success, false);

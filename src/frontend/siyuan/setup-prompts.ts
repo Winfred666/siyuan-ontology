@@ -1,6 +1,13 @@
+import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
+
 export const instructionMarker = "<!-- siyuan-ontology:cli-mcp -->";
 
-export const siyuanInstructions = "Read with SiYuan. Write only through Ontology. Before structural changes, read `index` and follow `meta/`.";
+const standardComponents = Object.values(openuiLibrary.components)
+    .map(({ name, props }) => `${name}(${Object.keys(props.shape).join(", ")})`).join("; ");
+
+export const siyuanInstructions = "Read with SiYuan. Write only through Ontology. Before structural changes, read `index` and follow `meta/`.\n"
+    + "For ;;;ontology/openui blocks use @openuidev/react-ui with positional arguments. Discover additional components and actions via the prefab tool (list/read).\n"
+    + standardComponents;
 
 export function setupInstructions(content: string) {
     const marked = instructionMarker + "\n" + siyuanInstructions;

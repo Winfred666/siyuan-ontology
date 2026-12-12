@@ -23,9 +23,9 @@ test('source routing keeps OpenUI internal and uses browser/Electron for externa
   openAgentUri('https://example.com/source?q=1#comment', uri => internal.push(uri));
   assert.deepEqual(opened, [['https://example.com/source?q=1#comment', '_blank', 'noopener,noreferrer']]);
   globalThis.window = { require: () => ({ shell: { async openExternal(uri) { opened.push(uri); } } }) };
-  openAgentUri('openui://Text?text=source', uri => internal.push(uri));
+  openAgentUri('openui://Text?value=source', uri => internal.push(uri));
   openAgentUri('siyuan://blocks/20260101000000-abcdefg', () => false);
-  assert.deepEqual(internal, ['openui://Text?text=source']);
+  assert.deepEqual(internal, ['openui://Text?value=source']);
   assert.equal(opened[1], 'siyuan://blocks/20260101000000-abcdefg');
 });
 

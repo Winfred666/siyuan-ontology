@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createLibrary, defineComponent } from "@openuidev/react-lang";
-import { z } from "zod/v4";
+import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { createHttpProvider, http } from "./openui-http.ts";
 
 globalThis.location = new URL("http://localhost:9000");
@@ -62,11 +61,8 @@ test("errors reach Renderer rather than becoming query values", async t => {
     await assert.rejects(http({ url }), /offline/);
 });
 
-const library = createLibrary({ root: "Text", components: [defineComponent({
-    name: "Text", props: z.object({ text: z.string() }), component: () => null,
-})] });
-const toolsForSource = createHttpProvider(library);
-const mutation = 'root = Text("ok")\nsend = Mutation("http_write", {})';
+const toolsForSource = createHttpProvider(openuiLibrary);
+const mutation = 'root = Text("text", "ok")\nsend = Mutation("http_write", {})';
 const forbidden = mutation + '\nauto = Query("http_write", {})';
 
 test("the parser withholds writes for unsafe queries, incomplete, erroneous or framed input", () => {

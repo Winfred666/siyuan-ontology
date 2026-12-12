@@ -1,10 +1,6 @@
 .ontology-root {
     .ontology-openui-content { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
     .ontology-openui-content > div:not([role]) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-    .ontology-openui-stack { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 8px; }
-    .ontology-openui-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-    .ontology-openui-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-    .ontology-openui-field input { color: inherit; background: var(--canvas-surface); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); padding: 4px 8px; }
     .ontology-view-error { padding: 4px; border-left: 2px solid var(--canvas-primary); overflow-wrap: anywhere; }
     .ontology-openui-inline {
         height: auto; min-height: 160px; border: 1px solid var(--canvas-border);

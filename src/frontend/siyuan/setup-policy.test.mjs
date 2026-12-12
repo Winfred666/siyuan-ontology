@@ -3,11 +3,13 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import ts from "typescript";
+import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
 
 const moduleURL = source => `data:text/javascript;base64,${Buffer.from(ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
 }).outputText).toString("base64")}`;
-const promptURL = moduleURL(await readFile(new URL("./setup-prompts.ts", import.meta.url), "utf8"));
+const promptURL = moduleURL((await readFile(new URL("./setup-prompts.ts", import.meta.url), "utf8"))
+    .replace('"@openuidev/react-ui/genui-lib"', JSON.stringify(import.meta.resolve("@openuidev/react-ui/genui-lib"))));
 const policyURL = moduleURL(await readFile(new URL("./setup-policy.ts", import.meta.url), "utf8"));
 const { instructionMarker, siyuanInstructions, setupInstructions, agentHandoff } = await import(promptURL);
 const { setupPolicyPatch, execHandoff, installerPath } = await import(policyURL);
@@ -38,7 +40,10 @@ test("published policy overrides both scopes without replacing unrelated choices
 test("only the owned paragraph changes, once, with the exact shared prompt", () => {
     const user = "User instructions.\nKeep this line.\n\nAnother paragraph.\n";
     const old = `${instructionMarker}\nOld guidance.\nOld continuation.`;
-    const expected = `${instructionMarker}\nRead with SiYuan. Write only through Ontology. Before structural changes, read \`index\` and follow \`meta/\`.\n\n${user}`;
+    const expected = `${instructionMarker}\n${siyuanInstructions}\n\n${user}`;
+    const signatures = siyuanInstructions.split("\n").at(-1).split("; ");
+    assert.deepEqual(signatures.map(signature => signature.split("(")[0]), Object.keys(openuiLibrary.components));
+    assert.ok(signatures.includes("Button(label, action, variant, type, size)"));
     assert.equal(setupInstructions(`${user}\n\n${old}`), `${user}\n\n${instructionMarker}\n${siyuanInstructions}`);
     assert.equal(setupInstructions(`${old}\n\n${user}\n\n${old}`), expected);
     assert.equal(setupInstructions(expected), expected);

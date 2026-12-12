@@ -47,6 +47,14 @@
 .ontology-root, .protyle {
     --openui-background: var(--canvas-surface);
     --openui-foreground: var(--canvas-background);
+    --openui-popover-background: var(--canvas-background);
+    --openui-interactive-accent-default: var(--canvas-primary);
+    --openui-interactive-accent-hover: color-mix(in srgb, var(--canvas-primary) 88%, var(--canvas-foreground));
+    --openui-interactive-accent-pressed: color-mix(in srgb, var(--canvas-primary) 75%, var(--canvas-foreground));
+    --openui-text-accent-primary: var(--b3-theme-on-primary);
+    --openui-border-accent: var(--canvas-primary);
+    --openui-border-interactive-emphasis: var(--canvas-primary);
+    --openui-highlight-subtle: var(--canvas-background);
     --openui-sunk: var(--b3-theme-surface-light);
     --openui-text-neutral-primary: var(--canvas-foreground);
     --openui-text-neutral-secondary: var(--canvas-on-surface);

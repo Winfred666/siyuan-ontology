@@ -1,20 +1,23 @@
+import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { createHttpProvider } from "./openui-http";
 import { createPrefabLoader, type PrefabModule } from "./prefab-module";
-import { openAgentUri } from "./agent-blocks";
-import { openTab, showMessage, type Plugin } from "siyuan";
+import { showMessage, type Plugin } from "siyuan";
 import { createPrefabLibraries, setPrefabLibraries } from "../../frontend_core/fcomponent/prefab-library";
 
 export const prefabModules: Record<string, PrefabModule> = {};
 
-export async function registerNativePrefabs(plugin: Plugin, openOpenUiUri: (url: string) => boolean) {
+export async function registerNativePrefabs(plugin: Plugin, openPrefabLink: (url: string) => boolean) {
     const response = await fetch(`/plugin/private/${plugin.name}/prefabs/compiled`, { cache: "no-store" });
     if (!response.ok) throw new Error(`Could not load prefabs: ${response.status}`);
     const { files, compiled } = await response.json() as { files: { source: string; compiled: string }[]; compiled: Record<string, string> };
     const load = createPrefabLoader(compiled);
-    const entries = files.filter(file => /^[A-Z].*\.tsx?$/.test(file.source));
-    const modules = entries.map(file => load(file.compiled));
+    const names = new Set(Object.keys(openuiLibrary.components).map(name => name.toLowerCase()));
+    const entries = files.filter(file => /^[A-Z].*\.tsx?$/.test(file.source))
+        .map(file => ({ file, module: load(file.compiled) }))
+        .filter(({ module }) => !names.has(module.default.name.toLowerCase()));
+    const modules = entries.map(({ module }) => module);
     for (const key of Object.keys(prefabModules)) delete prefabModules[key];
-    entries.forEach((file, index) => { prefabModules[file.source] = modules[index]; });
+    for (const { file, module } of entries) prefabModules[file.source] = module;
     const definitions = modules.map(module => module.default);
     const libraries = createPrefabLibraries({
         components: definitions.filter(definition => "component" in definition),
@@ -24,10 +27,10 @@ export async function registerNativePrefabs(plugin: Plugin, openOpenUiUri: (url:
     libraries.onAction = async event => {
         try {
             if (event.type === "open_url" && typeof event.params?.url === "string") {
-                const url = event.params.url;
-                const note = /^siyuan:\/\/blocks\/(\d{14}-[a-z0-9]{7})(?:[/?#]|$)/i.exec(url);
-                if (note) await openTab({ app: plugin.app, doc: { id: note[1], action: ["cb-get-hl", "cb-get-focus"] } });
-                else if (/^(openui|remote|https?|siyuan):\/\//i.test(url)) openAgentUri(url, openOpenUiUri);
+                const url = URL.parse(event.params.url);
+                if (url && !openPrefabLink(url.href) && !["javascript:", "data:", "vbscript:"].includes(url.protocol)) {
+                    window.open(url.href, "_blank", "noopener,noreferrer");
+                }
                 return;
             }
             const results = await Promise.all(modules.map(module => module.onAction?.(event)));
