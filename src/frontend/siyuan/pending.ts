@@ -1,16 +1,23 @@
 import { fetchSyncPost, openTab, type IEventBusMap, type Plugin } from "siyuan";
 
-import { deletedLabel, NEW_BLOCK } from "./agent-snapshot";
+import { BEFORE_AGENT, deletedLabel, NEW_BLOCK } from "./agent-snapshot";
 
 export type PendingItem = { tag_title: "Diff"; timestamp: string; kind: "agent-edit"; title: string; uri: string };
 
-export async function collectPending(): Promise<PendingItem[]> {
+export async function queryPending<T>(columns: string): Promise<T[]> {
     const result = await fetchSyncPost("/api/query/sql", {
-        stmt: "SELECT b.id, b.content, b.type, b.markdown, b.updated, (SELECT value FROM attributes WHERE block_id = b.id AND name = 'custom-ontology-before-agent' LIMIT 1) AS before_agent, (SELECT content FROM blocks WHERE id = b.root_id) AS document_title FROM blocks b WHERE EXISTS (SELECT 1 FROM attributes p WHERE p.block_id = b.id AND p.name = 'custom-ontology-before-agent' AND p.value != '') ORDER BY b.updated ASC, b.id ASC LIMIT -1",
+        stmt: `SELECT ${columns} FROM blocks b JOIN attributes a ON a.block_id = b.id
+            WHERE a.name = '${BEFORE_AGENT}' AND a.value != '' ORDER BY b.updated ASC, b.id ASC LIMIT -1`,
     });
     if (result.code !== 0) throw new Error(result.msg || "Could not load Pending.");
     if (result.truncated) throw new Error(`Pending is incomplete: SiYuan limited the result to ${result.limit} rows.`);
-    const rows = (result.data ?? []) as { id: string; content: string; type: string; markdown: string; before_agent: string; updated: string; document_title: string | null }[];
+    return (result.data ?? []) as T[];
+}
+
+export async function collectPending(): Promise<PendingItem[]> {
+    const rows = await queryPending<{ id: string; content: string; type: string; markdown: string; before_agent: string; updated: string; document_title: string | null }>(
+        "b.id, b.content, b.type, b.markdown, b.updated, a.value AS before_agent, (SELECT content FROM blocks WHERE id = b.root_id) AS document_title",
+    );
     return rows.map(row => ({ tag_title: "Diff", timestamp: row.updated, kind: "agent-edit", title: `${row.document_title?.trim() || row.id} · ${row.content.trim() || (row.type === "p" && !row.markdown.trim() && row.before_agent && row.before_agent !== NEW_BLOCK ? deletedLabel(row.before_agent) : row.id)}`, uri: `siyuan://blocks/${row.id}` }));
 }
 

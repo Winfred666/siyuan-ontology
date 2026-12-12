@@ -1,31 +1,59 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
 import test from "node:test";
-import ts from "typescript";
 
 const url = source => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
 const sdk = url(`export const calls = [], tabs = [];
     export const state = { result: {code: 0, data: []} };
-    export async function fetchSyncPost(route, data) { calls.push({route, data}); return state.result; }
+    export async function fetchSyncPost(route, data) { calls.push({route, data}); return state.reply ? state.reply(route, data) : state.result; }
     export const openTab = options => tabs.push(options);`);
 const native = await import(sdk);
-const source = await readFile(new URL("./pending.ts", import.meta.url), "utf8");
-const snapshot = url(ts.transpileModule(await readFile(new URL("./agent-snapshot.ts", import.meta.url), "utf8"), {
-    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-}).outputText.replace('from "siyuan"', `from ${JSON.stringify(sdk)}`));
-const compiled = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-}).outputText.replace('from "siyuan"', `from ${JSON.stringify(sdk)}`).replace('from "./agent-snapshot"', `from ${JSON.stringify(snapshot)}`);
-const { collectPending, registerPendingDock } = await import(url(compiled));
+const hooks = registerHooks({ resolve(name, context, next) {
+    if (name === "siyuan") return next(sdk, context);
+    return next(name.startsWith(".") && !name.endsWith(".ts") ? name + ".ts" : name, context);
+} });
+const { collectPending, registerPendingDock } = await import("./pending.ts");
+const { registerPendingCapabilities } = await import("./pending-capabilities.ts");
+hooks.deregister();
+const tools = {};
+registerPendingCapabilities({ addAgentCapability({ name, handler }) { tools[name] = handler; } });
 const row = { id: "20261210000000-abcdefg", content: "Agent edited text <safe>", document_title: "Review file", updated: "20261210010000" };
 const label = `${row.document_title} · ${row.content}`;
-const sql = "SELECT b.id, b.content, b.type, b.markdown, b.updated, (SELECT value FROM attributes WHERE block_id = b.id AND name = 'custom-ontology-before-agent' LIMIT 1) AS before_agent, (SELECT content FROM blocks WHERE id = b.root_id) AS document_title FROM blocks b WHERE EXISTS (SELECT 1 FROM attributes p WHERE p.block_id = b.id AND p.name = 'custom-ontology-before-agent' AND p.value != '') ORDER BY b.updated ASC, b.id ASC LIMIT -1";
+
+test("review_pending returns only compact metadata at or below the requested path", async () => {
+    native.calls.length = 0;
+    const changes = [
+        { id: "a", kind: "new", root_id: "a", hpath: "/Work" },
+        { id: "b", kind: "edit", root_id: "doc", hpath: "/Work/Plan" },
+    ];
+    native.state.result = { code: 0, data: [...changes, { ...changes[0], id: "c", hpath: "/Workshop" }] };
+    const review = await tools.review_pending({ hpath_prefix: "/Work" });
+    assert.deepEqual(review.structuredContent, { total: 2, changes });
+    assert.equal(native.calls.length, 1);
+    assert.match(native.calls[0].data.stmt, /b.id, b.root_id, b.hpath/);
+});
+
+test("both batch decisions continue past a failed ID and report the remaining count", async t => {
+    t.after(() => { delete native.state.reply; });
+    native.state.reply = (route, { id }) => {
+        if (route.endsWith("/sql")) return { code: 0, data: [{ remaining: 4 }] };
+        if (route.endsWith("/getBlockAttrs")) return { code: 0, data: id === "gone" ? {} : { type: "doc", "custom-ontology-before-agent": "__NEW__" } };
+        return { code: 0 };
+    };
+    for (const [tool, key, route] of [[tools.accept_pending, "accepted", "/api/attr/setBlockAttrs"], [tools.reject_pending, "rejected", "/api/filetree/removeDocByID"]]) {
+        native.calls.length = 0;
+        const result = await tool({ ids: ["a", "gone", "b"] });
+        assert.deepEqual(result.structuredContent, { [key]: ["a", "b"], failed: [{ id: "gone", reason: "Block has no pre-agent text." }], remaining: 4 });
+        assert.deepEqual(native.calls.filter(call => call.route === route).map(call => call.data.id), ["a", "b"]);
+    }
+});
 
 test("one collector provides a Diff tag, stored update timestamp and only the decision target", async () => {
     native.calls.length = 0;
     native.state.result = { code: 0, data: [row, { ...row, id: "second", content: "" }] };
     const items = await collectPending();
-    assert.deepEqual(native.calls, [{ route: "/api/query/sql", data: { stmt: sql } }]);
+    assert.deepEqual(native.calls.map(call => call.route), ["/api/query/sql"]);
+    assert.match(native.calls[0].data.stmt, /ORDER BY b.updated ASC, b.id ASC LIMIT -1/);
     assert.deepEqual(items[0], { tag_title: "Diff", timestamp: row.updated, kind: "agent-edit", title: label, uri: `siyuan://blocks/${row.id}` });
     assert.deepEqual(items[1], { tag_title: "Diff", timestamp: row.updated, kind: "agent-edit", title: "Review file · second", uri: "siyuan://blocks/second" });
     native.state.result = { code: 0, data: null };

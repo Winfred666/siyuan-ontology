@@ -23,9 +23,13 @@ export function isDeletedBlock(block: Element, before = block.getAttribute(BEFOR
         && !editable.querySelector("img,iframe,video,audio,input,svg,[data-type]");
 }
 
-async function freshAttrs(id: string) {
+export async function flushAgentChanges() {
     const flushed = await fetchSyncPost("/api/sqlite/flushTransaction", {});
     if (flushed.code !== 0) throw new Error(flushed.msg || "Could not read current block state.");
+}
+
+async function freshAttrs(id: string) {
+    await flushAgentChanges();
     const attrResp = await fetchSyncPost("/api/attr/getBlockAttrs", { id });
     if (attrResp.code !== 0 || !attrResp.data || typeof attrResp.data !== "object") {
         throw new Error(attrResp.msg || "Could not read block attributes.");
@@ -46,12 +50,8 @@ export async function readAgentBlock(id: string) {
     return { attrs, block };
 }
 
-export type AgentBlock = Awaited<ReturnType<typeof readAgentBlock>>;
-
-export async function acceptAgentBlock(id: string, extraClearIds: string[] = [], verify?: (current: AgentBlock) => Promise<void>) {
-    const current = await readAgentBlock(id);
-    if (verify) await verify(current);
-    const { attrs, block } = current;
+export async function acceptAgentBlock(id: string, extraClearIds: string[] = []) {
+    const { attrs, block } = await readAgentBlock(id);
     if (block && isDeletedBlock(block, attrs[BEFORE_AGENT])) {
         const deleted = await fetchSyncPost("/api/block/deleteBlock", { id });
         if (deleted.code !== 0) throw new Error(deleted.msg || "Could not delete block.");
