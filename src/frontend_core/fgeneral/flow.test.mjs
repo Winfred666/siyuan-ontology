@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CARD_MIN, canvasDrop, layoutCanvas, projectGraph, nodeGeometry } from './flow.ts';
+import { CARD_MIN, FRAME_MIN, canvasDrop, compactFrame, layoutCanvas, projectGraph, nodeGeometry, resizeFrame } from './flow.ts';
 
 const ports = { actions: { openNode() {}, openInTab() {} }, resize() {} };
 
@@ -87,15 +87,16 @@ test('nested frames rebase upward moves without flipping world coordinates and s
   assert.deepEqual(nodeGeometry(projectGraph(graph, ports).nodes, new Set(next.map(n => n.id))), graph.geometry);
 });
 
-test('new frame nodes get isolated bottom-right positions before projection, preserve saved nodes and persist', () => {
+test('new cards use free space inside saved frames without displacing valid siblings', () => {
   const graph = { nodes: [{ id: 'frame', label: 'Frame' }, ...['a-new', 'b-new', 'z-old'].map(id =>
     ({ id, label: id, parentId: 'frame' }))], edges: [], geometry: {
     frame: { x: 800.25, y: -200.75, width: 600, height: 400 }, 'z-old': { x: 320.5, y: 180.5, width: 180, height: 100 },
   } };
   const before = structuredClone(graph);
   const { nodes } = projectGraph(graph, ports);
-  assert.deepEqual(nodes.find(n => n.id === 'a-new').position, { x: 540, y: 320 });
-  assert.deepEqual(nodes.find(n => n.id === 'b-new').position, { x: 620, y: 400 });
+  const fresh = nodes.filter(n => n.id.endsWith('-new'));
+  assert.ok(separated(...fresh));
+  assert.ok(fresh.every(n => n.position.x + n.width <= 580 && n.position.y + n.height <= 380));
   assert.deepEqual(nodes.find(n => n.id === 'z-old').position, { x: 320.5, y: 180.5 });
   assert.deepEqual(nodes.find(n => n.id === 'frame').position, { x: 800.25, y: -200.75 });
   assert.deepEqual(projectGraph({ ...graph, nodes: [...graph.nodes].reverse() }, ports).nodes, nodes);
@@ -142,25 +143,6 @@ test('a release on the current background only saves local geometry', () => {
   }
 });
 
-test('one cursor promotes a sibling leaf and preserves mixed-parent offsets through layout and reload', () => {
-  const outer = { ...node('outer', 100, 80), type: 'frame', width: 900, height: 700 };
-  const leaf = node('leaf', 360, 200, 'outer');
-  const group = [node('nested', 460, 250, 'outer'), node('root', 380, 260)];
-  const nodes = [outer, leaf, ...group];
-  const { moves, geometry } = canvasDrop(nodes, group, { x: 600, y: 360 });
-  assert.deepEqual([...moves], [['nested', 'leaf'], ['root', 'leaf']]);
-  const graph = { edges: [], geometry: { ...nodeGeometry(nodes, new Set(nodes.map(n => n.id))), ...geometry },
-    nodes: nodes.map(({ id, parentId }) => ({ id, label: id, parentId: moves.get(id) ?? parentId })) };
-  const saved = projectGraph(graph, ports).nodes;
-  assert.equal(saved.find(n => n.id === 'leaf').type, 'frame');
-  for (const [id, x, y] of [['nested', 560, 330], ['root', 380, 260]]) {
-    const child = saved.find(n => n.id === id);
-    assert.deepEqual(child.position, { x: geometry[id].x, y: geometry[id].y });
-    assert.equal(child.position.x + geometry.leaf.x + outer.position.x, x);
-    assert.equal(child.position.y + geometry.leaf.y + outer.position.y, y);
-  }
-});
-
 test('only a small center hit adopts into a leaf or collapsed frame; masked children never accept', () => {
   const outer = { ...node('outer', 0, 0), type: 'frame', width: 1000, height: 800 };
   const moved = node('root', 180, 160);
@@ -176,4 +158,144 @@ test('only a small center hit adopts into a leaf or collapsed frame; masked chil
     assert.equal(parent(40, .5), 'outer');
     assert.equal(parent(4, 2), 'outer');
   }
+});
+
+const nested = {
+  nodes: [{ id: 'outer' }, { id: 'inner', parentId: 'outer' },
+    ...['a', 'b', 'c'].map(id => ({ id, parentId: 'inner' }))],
+  edges: [],
+  geometry: {
+    outer: { x: -200, y: 100, width: 900, height: 640 },
+    inner: { x: 120, y: 200, width: 600, height: 360 },
+    ...Object.fromEntries(['a', 'b', 'c'].map((id, index) => [id, { x: 80 + 160 * index, y: 120, width: 140, height: 120 }])),
+  },
+};
+const saved = nodes => nodeGeometry(nodes, new Set(nodes.map(node => node.id)));
+
+test('only Compact removes frame slack, rebasing direct children without moving descendants', () => {
+  const { nodes } = projectGraph(nested, ports);
+  assert.deepEqual(saved(nodes), nested.geometry);
+  assert.deepEqual(saved(layoutCanvas(nodes, { c: { ...nested.geometry.c, width: 80 } })).inner, nested.geometry.inner);
+  const inner = layoutCanvas(nodes, compactFrame(nodes, 'inner'));
+  assert.deepEqual(saved(inner).outer, nested.geometry.outer);
+  assert.deepEqual(saved(inner).inner, { x: 180, y: 268, width: 500, height: 192 });
+  const both = layoutCanvas(inner, compactFrame(inner, 'outer'));
+  const geometry = saved(both);
+  assert.deepEqual(geometry.outer, { x: -40, y: 316, width: 540, height: 264 });
+  for (const axis of ['x', 'y']) for (const id of ['a', 'b', 'c']) {
+    const world = map => map.outer[axis] + map.inner[axis] + map[id][axis];
+    assert.equal(world(geometry), world(nested.geometry));
+  }
+  assert.deepEqual(saved(projectGraph({ ...nested, geometry }, ports).nodes), geometry);
+});
+
+test('top-left pressure stops at the fixed nested frame, leaves grandchildren untouched and anchors the opposite corner', () => {
+  const { nodes } = projectGraph(nested, ports);
+  const edits = resizeFrame(nodes, 'outer', { x: 380, y: 560, ...FRAME_MIN });
+  assert.deepEqual(edits, {
+    outer: { x: 60, y: 308, width: 640, height: 432 },
+    inner: { x: 20, y: 52, width: 600, height: 360 },
+  });
+  const geometry = { ...nested.geometry, ...edits };
+  assert.deepEqual(saved(projectGraph({ ...nested, geometry }, ports).nodes), geometry);
+  assert.deepEqual(saved(nodes), nested.geometry);
+});
+
+test('edge drags wrap fixed cards, stop at the enclosing frame and never grow an untouched axis', () => {
+  const { nodes } = projectGraph(nested, ports);
+  const expanded = resizeFrame(nodes, 'inner', { x: -100, y: -100, width: 820, height: 660 });
+  assert.deepEqual(expanded.inner, { x: 20, y: 52, width: 700, height: 508 });
+  assert.deepEqual(expanded.a, { ...nested.geometry.a, x: 180, y: 268 });
+  const edits = resizeFrame(nodes, 'inner', { x: 400, y: 200, width: 320, height: 360 });
+  assert.deepEqual(edits.inner, { x: 380, y: 200, width: 340, height: 360 });
+  const geometry = { ...nested.geometry, ...edits };
+  const leaves = projectGraph({ ...nested, geometry }, ports).nodes.filter(n => n.type === 'canvas');
+  for (const leaf of leaves) {
+    assert.equal(leaf.width, 140);
+    assert.equal(leaf.height, 120);
+    for (const other of leaves) if (other !== leaf) assert.ok(separated(leaf, other));
+  }
+});
+
+test('stored escapes and collisions settle in one projection without losing slack or moving a valid sibling', () => {
+  const geometry = { ...nested.geometry, a: { x: 220, y: 120, width: 140, height: 120 },
+    b: { x: -100, y: -200, width: 140, height: 120 }, c: { x: 1200, y: 900, width: 140, height: 120 } };
+  for (const b of [geometry.b, geometry.a]) {
+    const { nodes } = projectGraph({ ...nested, geometry: { ...geometry, b } }, ports);
+    const fixed = saved(nodes);
+    assert.deepEqual(fixed.inner, geometry.inner);
+    assert.deepEqual(fixed.a, geometry.a);
+    assert.deepEqual(fixed.c, { ...geometry.c, x: 440, y: 220 });
+    assert.ok(fixed.b.x >= 20 && fixed.b.y >= 52);
+    assert.deepEqual(saved(projectGraph({ ...nested, geometry: fixed }, ports).nodes), fixed);
+  }
+});
+
+test('infeasible corner drags on a larger group use available rows instead of undoing the resize', () => {
+  const cards = Array.from({ length: 15 }, (_, i) => ({ id: String(i), parentId: 'frame' }));
+  const graph = { nodes: [{ id: 'frame' }, ...cards], edges: [], geometry: {
+    frame: { x: 0, y: 0, width: 920, height: 720 },
+    ...Object.fromEntries(cards.map(({ id }, i) => [id, { x: 50 + i % 5 * 160, y: 80 + Math.floor(i / 5) * 160, width: 90, height: 70 }])),
+  } };
+  const edits = resizeFrame(projectGraph(graph, ports).nodes, 'frame', { x: 0, y: 0, ...FRAME_MIN });
+  assert.ok(edits.frame.width < 920 && edits.frame.height < 720);
+  for (const { id } of cards) assert.deepEqual([edits[id].width, edits[id].height], [90, 70]);
+  assert.deepEqual(saved(projectGraph({ ...graph, geometry: edits }, ports).nodes), edits);
+});
+
+test('mixed-parent adoption preserves separated world positions and saves size-only growth through reload', () => {
+  const outer = { ...node('outer', 100, 80), type: 'frame', width: 420, height: 300 };
+  const leaf = node('leaf', 60, 80, 'outer');
+  const frame = { ...node('frame', 240, 220), type: 'frame', width: 400, height: 300 };
+  const sibling = node('sibling', 560, 140, 'outer');
+  const nodes = [outer, leaf, frame, node('child', 40, 80, 'frame'), sibling];
+  const { moves, geometry } = canvasDrop(nodes, [frame, sibling], { x: 300, y: 240 });
+  assert.deepEqual([...moves], [['frame', 'leaf'], ['sibling', 'leaf']]);
+  assert.deepEqual(geometry.leaf, { x: 60, y: 80, width: 800, height: 380 });
+  assert.deepEqual(geometry.outer, { x: 100, y: 80, width: 880, height: 480 });
+  const graph = { edges: [], geometry: { ...saved(nodes), ...geometry },
+    nodes: nodes.map(({ id, parentId }) => ({ id, label: id, parentId: moves.get(id) ?? parentId })) };
+  const reloaded = projectGraph(graph, ports).nodes;
+  assert.equal(reloaded.find(n => n.id === 'leaf').type, 'frame');
+  assert.deepEqual(saved(reloaded), graph.geometry);
+  for (const [id, x, y] of [['frame', 240, 220], ['sibling', 660, 220]]) {
+    assert.equal(geometry[id].x + geometry.leaf.x + geometry.outer.x, x);
+    assert.equal(geometry[id].y + geometry.leaf.y + geometry.outer.y, y);
+  }
+});
+
+test('a fully contained seven-card stack expands to feasible bounds and stays separated after resize and reload', () => {
+  const cards = Array.from({ length: 7 }, (_, i) => ({ id: String(i), parentId: 'frame' }));
+  const graph = { nodes: [{ id: 'frame' }, ...cards], edges: [], geometry: {
+    frame: { x: 50, y: 80, width: 320, height: 192 },
+    ...Object.fromEntries(cards.map(({ id }) => [id, { x: 20, y: 52, width: 140, height: 120 }])),
+  } };
+  const check = geometry => {
+    const { width, height } = geometry.frame;
+    assert.ok(width > 320 || height > 192);
+    const reloaded = projectGraph({ ...graph, geometry }, ports).nodes;
+    assert.deepEqual(saved(reloaded), geometry);
+    const children = reloaded.filter(n => n.parentId === 'frame');
+    assert.equal(children.length, cards.length);
+    for (const child of children) {
+      assert.deepEqual([child.width, child.height], [140, 120]);
+      const { x, y } = child.position;
+      assert.ok(x >= 20 && y >= 52 && x + 160 <= width && y + 140 <= height);
+      for (const other of children) if (other !== child) assert.ok(separated(child, other));
+    }
+  };
+  const stored = structuredClone(graph);
+  const { nodes } = projectGraph(graph, ports);
+  assert.deepEqual(graph, stored);
+  const initial = saved(nodes);
+  check(initial);
+  const target = { ...initial.frame, width: initial.frame.width + 80 };
+  const resized = resizeFrame(nodes, 'frame', target);
+  assert.deepEqual(resized.frame, target);
+  check(resized);
+  const stacked = nodes.map(n => {
+    const { x, y, width, height } = graph.geometry[n.id];
+    return { ...n, position: { x, y }, width, height };
+  });
+  check(resizeFrame(stacked, 'frame', { ...graph.geometry.frame, width: 400 }));
 });

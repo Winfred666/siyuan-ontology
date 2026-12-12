@@ -14,8 +14,11 @@ export function LinkedTargetOverlays({ activeId, nodes, edges, nodeTypes }: { ac
     const [x, y, zoom] = viewport.transform;
     const width = active.width ?? CARD_MIN.width, height = active.height ?? CARD_MIN.height;
     const cx = active.internals.positionAbsolute.x + width / 2, cy = active.internals.positionAbsolute.y + height / 2;
-    const radius = Math.min(Math.max(width, height) / 2 + CARD_MIN.width / 2 + 4 * CELL,
-        Math.max(CARD_MIN.width, (Math.min(viewport.width, viewport.height) / 2 - 8) / zoom - CARD_MIN.width / 2));
+    const limit = Math.max(CARD_MIN.width, (Math.min(viewport.width, viewport.height) / 2 - 8) / zoom - CARD_MIN.width / 2);
+    let radius = Math.min(Math.max(width, height) / 2 + CARD_MIN.width / 2 + 4 * CELL, limit);
+    const corner = Math.hypot(width, height) / 2;
+    if (active.type === "frame" && Math.abs(radius - corner) < CARD_MIN.width)
+        radius = corner + CARD_MIN.width <= limit ? corner + CARD_MIN.width : corner - CARD_MIN.width;
     const initial = targets.map((target, index): CanvasCardNode => {
         const angle = Math.PI / 4 + index * 2 * Math.PI / targets.length;
         return { id: target.id, type: "canvas", className: "ontology-linked-neighbor", ...CARD_MIN,

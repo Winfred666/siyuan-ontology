@@ -1,16 +1,16 @@
 import { MarkerType, SelectionMode, type Edge, type XYPosition } from "@xyflow/react";
-import type { VaultGeometry, VaultGraph, VaultNode } from "../../contracts/vault-graph";
+import type { VaultGeometry, VaultGraph, VaultNode, VaultNodeGeometry } from "../../contracts/vault-graph";
 import type { CanvasCardNode } from "../fcomponent/canvas-card";
+import { CELL, FRAME_PAD, FRAME_TOP, overlaps, wrap } from "./frame-packing.js";
 
-export const CELL = 20;
+export { CELL };
 export const CARD_MIN = { width: 60, height: 60 };
 export const CANVAS_INTERACTION = {
     nodesConnectable: false, edgesFocusable: false, selectNodesOnDrag: false, deleteKeyCode: null,
     selectionOnDrag: true, selectionMode: SelectionMode.Partial, selectionKeyCode: null, multiSelectionKeyCode: "Shift",
     panOnDrag: false, panActivationKeyCode: "Space", snapToGrid: true, snapGrid: [CELL, CELL] as [number, number],
 };
-const FRAME_PAD = 20;
-const FRAME_TOP = 52;
+export const FRAME_MIN = { width: 320, height: 180 };
 
 function separateSiblings(nodes: CanvasCardNode[], pinned: ReadonlySet<string>) {
     const ordered = [...nodes].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) ||
@@ -62,8 +62,8 @@ export function layoutCanvas(nodes: CanvasCardNode[], edits: VaultGeometry = {},
             child.position.x -= left;
             child.position.y -= top;
         }
-        node.width = Math.max(320, ...siblings.map(child => child.position.x + child.width! + FRAME_PAD));
-        node.height = Math.max(180, ...siblings.map(child => child.position.y + child.height! + FRAME_PAD));
+        node.width = Math.max(FRAME_MIN.width, node.width! - left, ...siblings.map(child => child.position.x + child.width! + FRAME_PAD));
+        node.height = Math.max(FRAME_MIN.height, node.height! - top, ...siblings.map(child => child.position.y + child.height! + FRAME_PAD));
     }
     separateSiblings(children.get(undefined) ?? [], pinned);
     return updated;
@@ -85,15 +85,22 @@ export function projectGraph(graph: VaultGraph, ports: Omit<CanvasCardNode["data
             const direct = descendants.filter(node => node.parentId === record.id);
             const saved = graph.geometry[record.id];
             const width = direct.length
-                ? Math.max(320, ...direct.map(node => node.position.x + node.width! + FRAME_PAD))
+                ? Math.max(FRAME_MIN.width, saved?.width ?? Math.max(...direct.map(node => node.position.x + node.width! + FRAME_PAD)))
                 : Math.max(CARD_MIN.width, saved?.width ?? (record.prefab?.type === "openui" ? 480 : CARD_MIN.width));
             const height = direct.length
-                ? Math.max(180, ...direct.map(node => node.position.y + node.height! + FRAME_PAD))
+                ? Math.max(FRAME_MIN.height, saved?.height ?? Math.max(...direct.map(node => node.position.y + node.height! + FRAME_PAD)))
                 : Math.max(CARD_MIN.height, saved?.height ?? (record.prefab?.type === "openui" ? 320 : CARD_MIN.height));
             const node: CanvasCardNode = {
                 id: record.id, type: direct.length ? "frame" : "canvas", parentId,
                 data: { record, ...ports }, position: { x: saved?.x ?? 0, y: saved?.y ?? 0 }, width, height,
             };
+            if (direct.length) {
+                const bounds = { ...node.position, width, height };
+                const positions = fitChildren(direct, bounds);
+                node.width = bounds.width;
+                node.height = bounds.height;
+                direct.forEach((child, i) => { child.position = positions[i]; });
+            }
             return { node, descendants, saved };
         });
         const placed = groups.filter(group => group.saved).map(({ node }) => node);
@@ -109,8 +116,10 @@ export function projectGraph(graph: VaultGraph, ports: Omit<CanvasCardNode["data
             return [node, ...descendants];
         });
     };
+    const nodes = layout();
+    separateSiblings(nodes.filter(node => !node.parentId), new Set(Object.keys(graph.geometry)));
     return {
-        nodes: layoutCanvas(layout(), {}, Object.keys(graph.geometry)),
+        nodes,
         edges: graph.edges.filter(edge => !edge.id.startsWith("hierarchy:")).map(edge => ({
             ...edge, type: "floating", markerEnd: { type: MarkerType.ArrowClosed },
         })),
@@ -171,8 +180,118 @@ export function canvasDrop(nodes: CanvasCardNode[], moved: CanvasCardNode[], poi
     const ordered = stationary.concat(dragged.map(node => moves.has(node.id) ? { ...node, parentId: target.id } : node));
     const next = layoutCanvas(ordered, geometry, ordered.map(node => node.id));
     next.forEach((node, i) => {
-        const before = ordered[i].position;
-        if (node.position.x !== before.x || node.position.y !== before.y) ids.add(node.id);
+        const before = ordered[i];
+        if (node.position.x !== before.position.x || node.position.y !== before.position.y ||
+            node.width !== before.width || node.height !== before.height) ids.add(node.id);
     });
     return { geometry: nodeGeometry(next, ids), moves };
+}
+
+export function compactFrame(nodes: CanvasCardNode[], id: string): VaultGeometry {
+    const frame = nodes.find(node => node.id === id)!;
+    const children = nodes.filter(node => node.parentId === id);
+    const dx = Math.min(frame.width! - FRAME_MIN.width, ...children.map(node => node.position.x - FRAME_PAD));
+    const dy = Math.min(frame.height! - FRAME_MIN.height, ...children.map(node => node.position.y - FRAME_TOP));
+    const edits: VaultGeometry = { [id]: {
+        x: frame.position.x + dx, y: frame.position.y + dy,
+        width: Math.max(FRAME_MIN.width, ...children.map(node => node.position.x - dx + node.width! + FRAME_PAD)),
+        height: Math.max(FRAME_MIN.height, ...children.map(node => node.position.y - dy + node.height! + FRAME_PAD)),
+    } };
+    for (const node of children) edits[node.id] = {
+        x: node.position.x - dx, y: node.position.y - dy, width: node.width!, height: node.height!,
+    };
+    return edits;
+}
+
+function fitChildren(children: CanvasCardNode[], bounds: VaultNodeGeometry, start?: CanvasCardNode) {
+    const dx = start ? start.position.x - bounds.x : 0;
+    const dy = start ? start.position.y - bounds.y : 0;
+    bounds.width = Math.max(bounds.width, ...children.map(child => child.width! + 2 * FRAME_PAD));
+    bounds.height = Math.max(bounds.height, ...children.map(child => child.height! + FRAME_TOP + FRAME_PAD));
+    const items = children.map(child => ({
+        x: Math.max(FRAME_PAD, Math.min(child.position.x + dx, bounds.width - FRAME_PAD - child.width!)),
+        y: Math.max(FRAME_TOP, Math.min(child.position.y + dy, bounds.height - FRAME_PAD - child.height!)),
+        width: child.width!, height: child.height!,
+    }));
+    const moved = (i: number) => items[i].x !== children[i].position.x + dx || items[i].y !== children[i].position.y + dy;
+    const order = items.map((_, i) => i).sort((a, b) => Number(moved(a)) - Number(moved(b)));
+    const placed: VaultNodeGeometry[] = [];
+    const blocked = new Map<number, VaultNodeGeometry>();
+    for (const i of order) {
+        const hit = placed.find(other => overlaps(items[i], other));
+        if (hit) blocked.set(i, hit);
+        else placed.push(items[i]);
+    }
+    for (const [i, hit] of blocked) {
+        const item = items[i];
+        const free = [
+            { ...item, x: hit.x + hit.width + CELL }, { ...item, x: hit.x - item.width - CELL },
+            { ...item, y: hit.y + hit.height + CELL }, { ...item, y: hit.y - item.height - CELL },
+        ].find(rect => rect.x >= FRAME_PAD && rect.y >= FRAME_TOP && rect.x + rect.width <= bounds.width - FRAME_PAD &&
+            rect.y + rect.height <= bounds.height - FRAME_PAD && !placed.some(other => overlaps(rect, other)));
+        if (!free) break;
+        items[i] = free;
+        placed.push(free);
+    }
+    if (placed.length === items.length) return items.map(({ x, y }) => ({ x, y }));
+
+    const options = [wrap(items, bounds, true), wrap(items, bounds, false)];
+    if (start && bounds.width < start.width! && bounds.height < start.height!) {
+        options.push(wrap(items, bounds, true, start.width), wrap(items, bounds, false, start.height));
+    }
+    options.sort((a, b) => a.width + a.height - b.width - b.height);
+    const feasible = options.find(option => !start ||
+        option.width <= Math.max(start.width!, bounds.width) && option.height <= Math.max(start.height!, bounds.height));
+    if (!feasible && start) {
+        bounds.width = Math.max(bounds.width, start.width!);
+        bounds.height = Math.max(bounds.height, start.height!);
+        const original = children.map(child => ({ ...child.position, width: child.width!, height: child.height! }));
+        if (original.every((rect, i) => rect.x >= FRAME_PAD && rect.y >= FRAME_TOP &&
+            rect.x + rect.width <= bounds.width - FRAME_PAD && rect.y + rect.height <= bounds.height - FRAME_PAD &&
+            !original.some((other, j) => j < i && overlaps(rect, other)))) return children.map(child => child.position);
+    }
+    const best = feasible ?? options[0];
+    bounds.width = best.width;
+    bounds.height = best.height;
+    return best.positions;
+}
+
+export function resizeFrame(nodes: CanvasCardNode[], id: string, target: VaultNodeGeometry): VaultGeometry {
+    const frame = nodes.find(node => node.id === id)!;
+    const parent = nodes.find(node => node.id === frame.parentId);
+    const left = target.x !== frame.position.x, top = target.y !== frame.position.y;
+    const right = frame.position.x + frame.width!, bottom = frame.position.y + frame.height!;
+    const bounds = { ...target, width: Math.max(FRAME_MIN.width, target.width), height: Math.max(FRAME_MIN.height, target.height) };
+    if (parent) {
+        bounds.width = Math.min(bounds.width, left ? right - FRAME_PAD : parent.width! - FRAME_PAD - frame.position.x);
+        bounds.height = Math.min(bounds.height, top ? bottom - FRAME_TOP : parent.height! - FRAME_PAD - frame.position.y);
+    }
+    const anchor = () => {
+        bounds.x = left ? right - bounds.width : frame.position.x;
+        bounds.y = top ? bottom - bounds.height : frame.position.y;
+    };
+    const requested = { ...bounds };
+    bounds.width = Math.max(frame.width!, bounds.width);
+    bounds.height = Math.max(frame.height!, bounds.height);
+    anchor();
+    for (const other of nodes) {
+        if (other.id === id || other.parentId !== frame.parentId ||
+            !overlaps(bounds, { ...other.position, width: other.width!, height: other.height! })) continue;
+        const width = left ? right - other.position.x - other.width! - CELL : other.position.x - frame.position.x - CELL;
+        const height = top ? bottom - other.position.y - other.height! - CELL : other.position.y - frame.position.y - CELL;
+        if (width >= frame.width!) bounds.width = Math.min(bounds.width, width);
+        else if (height >= frame.height!) bounds.height = Math.min(bounds.height, height);
+        anchor();
+    }
+    bounds.width = Math.min(bounds.width, requested.width);
+    bounds.height = Math.min(bounds.height, requested.height);
+    anchor();
+    const children = nodes.filter(node => node.parentId === id);
+    const positions = fitChildren(children, bounds, frame);
+    anchor();
+    const edits: VaultGeometry = { [id]: bounds };
+    children.forEach((child, i) => {
+        edits[child.id] = { ...positions[i], width: child.width!, height: child.height! };
+    });
+    return edits;
 }

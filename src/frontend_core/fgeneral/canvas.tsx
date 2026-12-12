@@ -2,10 +2,10 @@ import type { HostProps } from "../fcomponent/runtime-host";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
     Background, BackgroundVariant,
-    ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, type OnNodeDrag, type OnNodesChange,
+    ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, useReactFlowStoreApi, type OnNodeDrag, type OnNodesChange,
 } from "@xyflow/react";
 import type { VaultGeometry, VaultGraph } from "../../contracts/vault-graph";
-import { CANVAS_INTERACTION, CELL, canvasDrop, layoutCanvas, nodeGeometry, projectGraph } from "./flow";
+import { CANVAS_INTERACTION, CELL, canvasDrop, compactFrame, layoutCanvas, nodeGeometry, projectGraph, resizeFrame } from "./flow";
 import { listenForCanvasPaste, type ResolveNodeIdFromText } from "./canvas-paste";
 import { selectedDocumentIds, useDocumentDragExport } from "../fcomponent/document-link-drag";
 import { CanvasDragProvider, canvasSelection } from "./canvas-drag";
@@ -54,6 +54,7 @@ function CanvasSurface({ graph, DocumentEditor, host, subscribeFocus, revealNode
     const currentNodes = useRef(nodes);
     const refreshGraph = useRef<() => Promise<void>>(undefined);
     const flow = useReactFlow<CanvasCardNode>();
+    const { optionsStore } = useReactFlowStoreApi<CanvasCardNode>();
     const transfer = useDocumentDragExport();
     const nodesReady = useNodesInitialized();
     const pendingFocus = useRef<string | undefined>(undefined);
@@ -102,11 +103,17 @@ function CanvasSurface({ graph, DocumentEditor, host, subscribeFocus, revealNode
         return () => onSelectionChange?.([]);
     }, [visible, display.nodes, onSelectionChange]);
 
-    const saveGeometry = useCallback((updates: VaultGeometry) => {
-        const next = layoutCanvas(currentNodes.current, updates);
+    const saveGeometry = useCallback((updates: VaultGeometry, frameOnly = false) => {
+        const current = currentNodes.current;
+        const next = frameOnly ? current.map(node => {
+            const rect = updates[node.id];
+            if (!rect) return node;
+            const { x, y, width, height } = rect;
+            return { ...node, position: { x, y }, width, height };
+        }) : layoutCanvas(current, updates);
         currentNodes.current = next;
         setNodes(next);
-        const geometry = nodeGeometry(next, new Set(next.map(node => node.id)));
+        const geometry = frameOnly ? updates : nodeGeometry(next, new Set(next.map(node => node.id)));
         void graph.saveGeometry(geometry)
             .then(() => { setError(""); }, error => { setError(String(error instanceof Error ? error.message : error)); });
     }, [graph]);
@@ -127,7 +134,13 @@ function CanvasSurface({ graph, DocumentEditor, host, subscribeFocus, revealNode
                 }).map(node => node.id));
                 snapshot.geometry = { ...snapshot.geometry, ...nodeGeometry(currentNodes.current, edited) };
                 const projection = projectGraph(snapshot, {
-                    actions: graph, DocumentEditor, host, resize: (id, geometry) => saveGeometry({ [id]: geometry }),
+                    actions: graph, DocumentEditor, host,
+                    compactFrame: id => saveGeometry(compactFrame(currentNodes.current, id), true),
+                    resize: (id, geometry) => {
+                        const nodes = currentNodes.current;
+                        if (nodes.some(node => node.id === id && node.type === "frame")) saveGeometry(resizeFrame(nodes, id, geometry), true);
+                        else saveGeometry({ [id]: geometry });
+                    },
                 });
                 const missing = new Set(projection.nodes.filter(node => !snapshot.geometry[node.id]).map(node => node.id));
                 if (missing.size) {
@@ -181,7 +194,10 @@ function CanvasSurface({ graph, DocumentEditor, host, subscribeFocus, revealNode
     };
 
     const onNodesChange: OnNodesChange<CanvasCardNode> = changes => {
-        const next = changes.applyTo(currentNodes.current);
+        const resize = changes.getByType("dimensions").find(change => change.resizing !== undefined);
+        const current = currentNodes.current;
+        if (resize && current.some(node => node.id === resize.id && node.type === "frame")) return;
+        const next = changes.applyTo(current);
         currentNodes.current = next;
         setNodes(next);
     };
@@ -208,6 +224,8 @@ function CanvasSurface({ graph, DocumentEditor, host, subscribeFocus, revealNode
                 onNodeClick={(event, node) => {
                     if (!visible) return;
                     setActiveNodeId(node.id);
+                    if (node.data.contentsVisible && (event.target as Element).closest(".ontology-card-header"))
+                        optionsStore.getState().addSelectedNodes([node.id]);
                     if (node.data.record.hasDocument === false ||
                         (event.target as Element).closest("button, a, input, textarea, select, [contenteditable=true], .nodrag")) return;
                     revealNode?.(node.id);
