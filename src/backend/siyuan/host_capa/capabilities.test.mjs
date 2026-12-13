@@ -4,19 +4,26 @@ import test from 'node:test';
 const hooks = registerHooks({ resolve(name, context, next) { return next(name.startsWith('.') && !/\.\w+$/.test(name) ? name + '.ts' : name, context); } });
 const { agentMarkdown, createAgentNotes, BEFORE_AGENT, AGENT_URI } = await import('./notes.ts');
 const { createAgentCapabilities } = await import('./capabilities.ts');
-const { inspectAgentDOM, softLint } = await import('../../../backend_core/host_capa/text.ts');
+const { enforceTextLimit, inspectAgentDOM, softLint } = await import('../../../backend_core/host_capa/text.ts');
 const { planGeometry } = await import('../../../backend_core/geometry.ts');
 hooks.deregister();
 const ROOT = '20261211000000-aaaaaaa', BLOCK = '20261211000000-bbbbbbb', NEW = '20261211000000-ccccccc';
-const URI = 'https://multica.secure.winfred.cc/research/issues/01a265f9-a22e-7677-9f3b-4e8c97ec8b0e';
+const URI = 'https://example.org/session/test';
 const escape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 function fixture() {
     const blocks = new Map([[BLOCK, { text: 'Original & human', attrs: { bookmark: 'human', memo: 'keep\nme', 'custom-canvas': '0,0,60,60' } }]]);
     const calls = [];
+    const storage = {
+        list: async () => storage.settings ? [{ name: 'agent_lint' }] : [],
+        async get(key) { assert.equal(key, 'agent_lint'); return { json: async () => storage.settings }; },
+    };
     let fail = false, failStamp = false;
     async function request(path, data) {
         calls.push({ path, data });
         const block = blocks.get(data.id);
+        if (path === '/api/lute/md2html') return { html: data.markdown };
+        if (path === '/api/lute/html2BlockDOM') return data.dom.split('\n\n').map((text, i) =>
+            `<div data-node-id="${i}" data-type="NodeParagraph"><div contenteditable="true">${escape(text)}</div></div>`).join('');
         if (path.endsWith('/flushTransaction')) return;
         if (path.endsWith('/getBlockInfo')) return { rootID: ROOT };
         if (path.endsWith('/getBlockDOM')) return { dom: [...blocks].filter(([id]) => data.id === ROOT || data.id === id).map(([id, b]) => `<div data-node-id="${id}" data-type="NodeParagraph"><div contenteditable="true">${escape(b.text)}</div><div contenteditable="false">ignored</div></div>`).join('') };
@@ -27,7 +34,7 @@ function fixture() {
         if (path.endsWith('/deleteBlock')) { blocks.delete(data.id); return; }
         throw Error(path);
     }
-    return { blocks, calls, notes: createAgentNotes(request), request, setFail: value => { fail = value; }, setFailStamp: value => { failStamp = value; } };
+    return { blocks, calls, notes: createAgentNotes(request, storage), storage, request, setFail: value => { fail = value; }, setFailStamp: value => { failStamp = value; } };
 }
 
 test('first visible baseline survives repeat edits, human attrs and staged deletion; self revert clears Pending', async () => {
@@ -81,7 +88,7 @@ test('native failure removes only a false pre-audit; post-write inspection/audit
     assert.equal(f.blocks.get(BLOCK).attrs[BEFORE_AGENT], '');
     f.setFail(false);
     const request = async (path, data) => { const reply = await f.request(path, data); if (path.endsWith('/updateBlock')) f.setFailStamp(true); return reply; };
-    const result = await createAgentNotes(request).write({ action: 'update', id: BLOCK, markdown: 'committed', agent_uri: URI });
+    const result = await createAgentNotes(request, f.storage).write({ action: 'update', id: BLOCK, markdown: 'committed', agent_uri: URI });
     assert.equal(result.write_applied, true);
     assert.match(result.error, /audit/);
 });
@@ -99,13 +106,51 @@ test('empty existing baseline self-reverts without being mistaken for NEW; geome
 
 test('soft lint inspects only touched visible leaves and stays advisory; native HTML entities and code are preserved', async () => {
     const f = fixture();
-    const result = await f.notes.write({ action: 'append', id: ROOT, markdown: 'word '.repeat(101) + '\nline', agent_uri: URI, block_limit: 0 });
+    const result = await f.notes.write({ action: 'append', id: ROOT, markdown: 'first\nline', agent_uri: URI, block_limit: 0 });
     assert.equal(result.write_applied, true);
-    assert.deepEqual(result.warnings.map(w => w.kind), ['prose-length', 'multiline-paragraph']);
+    assert.deepEqual(result.warnings.map(w => w.kind), ['multiline-paragraph']);
     assert.equal(result.tagged.length, 1);
     const blocks = inspectAgentDOM('<div data-node-id="a" data-type="NodeList"><div data-node-id="b" data-type="NodeCodeBlock"><div contenteditable="true">&lt;x&gt;&#10;&#x4e2d;</div></div><div data-node-id="c" data-type="NodeCustomBlock" data-info="ontology/openui"><div contenteditable="true">' + 'word '.repeat(200) + '</div></div></div>');
     assert.equal(blocks.get('b').visible, '<x>\n中');
+    enforceTextLimit([...blocks.values()], 1);
     assert.deepEqual(softLint([...blocks.values()], 1), []);
+});
+
+test('both writers reject the entire request before staging, including 47 words and a later oversized block', async () => {
+    const f = fixture(), r = registry();
+    r.api.storage = f.storage;
+    r.api.client.fetch = async (path, { body }) => {
+        const data = await f.request(path, JSON.parse(body));
+        return { ok: true, json: async () => ({ code: 0, data }) };
+    };
+    await createAgentCapabilities(r.api, {}).start();
+    const prose = 'alpha '.repeat(46) + 'representation';
+    assert.equal(prose.length, 290);
+    assert.equal(prose.split(' ').length, 47);
+    for (const [name, input] of [
+        ['note_write', { action: 'update', id: BLOCK }],
+        ['create_node', { notebook: ROOT, path: '/New', near: BLOCK }],
+    ]) {
+        const write = (markdown, extra) => r.tools.get(name).handler({ ...input, markdown, agent_uri: URI, block_limit: 0, ...extra });
+        await assert.rejects(write(prose), /count=290, limit=200/);
+        await assert.rejects(write('first\n\n' + '😀'.repeat(201)), /count=201, limit=200/);
+        await assert.rejects(write(prose, { maxTextChars: 500 }), /maxTextChars/);
+    }
+    assert.ok(f.calls.every(c => c.path.startsWith('/api/lute/')));
+    assert.equal(f.blocks.get(BLOCK).attrs[BEFORE_AGENT], undefined);
+});
+
+test('each request reads the native limit and counts each visible block separately', async () => {
+    const f = fixture();
+    const write = markdown => f.notes.write({ action: 'update', id: BLOCK, markdown, agent_uri: URI });
+    const boundary = '😀字'.repeat(100);
+    await write(boundary + '\n\n' + boundary);
+    f.storage.settings = { maxTextChars: 3 };
+    await assert.rejects(write('😀字ab'), /count=4, limit=3/);
+    await write('😀字a');
+    assert.equal(f.blocks.get(BLOCK).attrs[BEFORE_AGENT], 'Original & human');
+    f.storage.settings = { maxTextChars: 0 };
+    await assert.rejects(write(boundary + 'x'), /count=201, limit=200/);
 });
 
 test('geometry helpers retain relative offsets, align bounds, distribute edges and avoid occupied boxes', () => {
@@ -164,12 +209,15 @@ test('partial registration rolls back and capability unload drains active handle
     assert.equal(f.tools.size, 0);
 });
 
-test('visible baselines handle native escaped attributes, comments, codepoints and CJK lint without Unicode regexp properties', () => {
+test('visible baselines handle native escaped attributes, comments, codepoints and CJK', () => {
     const blocks = inspectAgentDOM('<!-- native --><div data-node-id="a" data-type="NodeParagraph" memo="a &gt; b"><div contenteditable="true">&#x1f600;&lt;a&gt;<br>第二行</div></div>');
     assert.equal(blocks.get('a').visible, '😀<a>\n第二行');
-    const warning = softLint([{id:'b',kind:'NodeParagraph',visible:'字'.repeat(101),excluded:false,media:false}],0);
-    assert.equal(warning[0].kind, 'prose-length');
-    assert.equal(warning[0].count,101);
+    const leaves = inspectAgentDOM('<div data-node-id="list" data-type="NodeList">'
+        + '<div data-node-id="a" data-type="NodeParagraph"><div contenteditable="true"><span data-type="a" data-href="https://host/path">😀</span> <span data-type="code">字&amp;</span></div></div>'
+        + '<div data-node-id="b" data-type="NodeParagraph"><div contenteditable="true">next</div></div></div>');
+    enforceTextLimit([...leaves.values()], 4);
+    assert.throws(() => enforceTextLimit([...leaves.values()], 3), /count=4, limit=3/);
+    assert.deepEqual(softLint([...leaves.values()], 1), [{ kind: 'document-block-count', count: 2, limit: 1 }]);
 });
 
 test('OpenUI display literals fail before any kernel request', async () => {
@@ -197,8 +245,8 @@ test('OpenUI accepts 40-character titles and short multiword actions', () => {
 test('OpenUI limits skip data, references, expressions and non-display arguments', () => {
     const long = 'a literal value longer than forty characters';
     const source = `root = Stack([Text(ref), Text($value), Text("${long}" + ref),
-        Text("https://example.org/a/long/path"), Text("/Users/someone/long/path/to/a/file"),
-        Text("siyuan://blocks/20261211000000-aaaaaaa"), Input("very_long_identifier_for_a_field", "Name", "${long}"),
+        Text("https://example.org/a/long/path"), Text("/example/long/path/to/a/file"),
+        Text("siyuan://blocks/fixture"), Input("very_long_identifier_for_a_field", "Name", "${long}"),
         Diagram("first -> second
 second -> third"), Button("Run", [])])
 ref = "${long}"

@@ -1,5 +1,6 @@
+import type { IStorage } from "siyuan/kernel";
 import { checkMarkdownLinks, isAgentURI } from "../../../backend_core/host_capa/links";
-import { inspectAgentDOM, softLint } from "../../../backend_core/host_capa/text";
+import { enforceTextLimit, inspectAgentDOM, softLint } from "../../../backend_core/host_capa/text";
 import type { createKernelRequest } from "../api";
 import { lintOpenUIBlocks } from "./openui-block-lint";
 
@@ -33,7 +34,19 @@ function writableAttrs(attrs: Record<string, string>) {
         .map(([key, value]) => [key, value.replace(/\n/g, "_esc_newline_")]));
 }
 
-export function createAgentNotes(request: Request) {
+export function createAgentNotes(request: Request, storage: IStorage) {
+    async function validateMarkdown(value: string) {
+        const markdown = agentMarkdown(value);
+        if (!markdown.trim()) return markdown;
+        const settings = (await storage.list("")).some(entry => entry.name === "agent_lint")
+            ? await (await storage.get("agent_lint")).json() as { maxTextChars?: number } : undefined;
+        const limit = settings?.maxTextChars;
+        const { html } = await request<{ html: string }>("/api/lute/md2html", { markdown });
+        const dom = await request<string>("/api/lute/html2BlockDOM", { dom: html });
+        enforceTextLimit([...inspectAgentDOM(dom).values()], limit && Number.isSafeInteger(limit) && limit > 0 ? limit : 200);
+        return markdown;
+    }
+
     const flush = () => request("/api/sqlite/flushTransaction", {});
     const attrs = (id: string) => request<Record<string, string>>("/api/attr/getBlockAttrs", { id: nativeID(id) });
     async function snapshot(id: string) {
@@ -63,7 +76,7 @@ export function createAgentNotes(request: Request) {
         const { action, id, agent_uri: uri, block_limit: blockLimit = 20 } = input;
         agentURI(uri); nativeID(id);
         if (action !== "delete" && input.markdown === undefined) throw new Error("markdown is required.");
-        const markdown = action === "delete" ? "" : agentMarkdown(input.markdown!);
+        const markdown = action === "delete" ? "" : await validateMarkdown(input.markdown!);
         await flush();
         const info = await request<{ rootID: string }>("/api/block/getBlockInfo", { id });
         const root = nativeID(info.rootID);
@@ -112,5 +125,5 @@ export function createAgentNotes(request: Request) {
             return { write_applied: true, tagged, staging, error: String(error), guidance: "Write committed; inspect live blocks and audit attributes before retrying." };
         }
     }
-    return { write, tagNew, metadata, snapshot, flush, attrs };
+    return { write, validateMarkdown, tagNew, metadata, snapshot, flush, attrs };
 }

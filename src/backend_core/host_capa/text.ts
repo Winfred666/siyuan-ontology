@@ -52,22 +52,23 @@ export function inspectAgentDOM(dom: string): Map<string, AgentBlock> {
     return blocks;
 }
 
-export function softLint(blocks: AgentBlock[], blockLimit = 20) {
-    const leaves = blocks.filter(block => !/^(NodeDocument|NodeList|NodeListItem|NodeBlockquote|NodeSuperBlock|NodeTabs|NodeTabItem|NodeMindmap|NodeMindmapItem)$/.test(block.kind)
+function lintLeaves(blocks: AgentBlock[]) {
+    return blocks.filter(block => !/^(NodeDocument|NodeList|NodeListItem|NodeBlockquote|NodeSuperBlock|NodeTabs|NodeTabItem|NodeMindmap|NodeMindmapItem)$/.test(block.kind)
         && (!block.excluded || block.kind === "NodeCodeBlock") && block.kind !== "NodeCustomBlock");
+}
+
+export function enforceTextLimit(blocks: AgentBlock[], limit: number) {
+    for (const block of lintLeaves(blocks)) {
+        if (block.excluded) continue;
+        const count = [...block.visible].length;
+        if (count > limit) throw new Error(`Prose block too long: count=${count}, limit=${limit} visible characters. Split the block before retrying.`);
+    }
+}
+
+export function softLint(blocks: AgentBlock[], blockLimit = 20) {
+    const leaves = lintLeaves(blocks);
     const warnings: { kind: string; block?: string; count?: number; limit?: number }[] = [];
-    for (const block of leaves) if (!block.excluded) {
-        let count = 0, word = false;
-        for (const char of block.visible) {
-            const code = char.codePointAt(0)!;
-            const cjk = code >= 0x3400 && code <= 0x4dbf || code >= 0x4e00 && code <= 0x9fff || code >= 0xf900 && code <= 0xfaff
-                || code >= 0x3040 && code <= 0x30ff || code >= 0xac00 && code <= 0xd7af || code >= 0x20000 && code <= 0x323af;
-            const letter = char.toUpperCase() !== char.toLowerCase() || /[0-9_]/.test(char);
-            if (cjk) { count++; word = false; }
-            else if (letter) { if (!word) count++; word = true; }
-            else word = false;
-        }
-        if (count > 100) warnings.push({ kind: "prose-length", block: block.id, count, limit: 100 });
+    for (const block of leaves) {
         if (block.kind === "NodeParagraph" && block.visible.includes("\n")) warnings.push({ kind: "multiline-paragraph", block: block.id });
     }
     if (blockLimit > 0 && leaves.length > blockLimit) warnings.push({ kind: "document-block-count", count: leaves.length, limit: blockLimit });

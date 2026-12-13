@@ -7,6 +7,7 @@ import type { createPrefabService } from "../prefab-service";
 
 const id = z.string().regex(/^\d{14}-[a-z0-9]{7}$/);
 const uri = z.string().min(1).describe("Real source URI supplied by the outermost agent host; session, issue, thread, comment or run. Never invent one.");
+const proseRule = "Rejects the entire write if any prose block exceeds agent_lint.maxTextChars (default 200 visible Unicode characters, including inline code, excluding Markdown syntax, fenced code and OpenUI). Multiline and block-count warnings are advisory.";
 const note = z.object({ action: z.enum(["append", "prepend", "insert", "update", "delete"]), id,
     markdown: z.string().optional(), agent_uri: uri, block_limit: z.number().int().optional() }).strict();
 const create = z.object({ notebook: id, path: z.string(), markdown: z.string(), near: id, agent_uri: uri,
@@ -24,7 +25,7 @@ export const requiredNativeDeny = ["asset", "attr", "bazaar", "block", "bookmark
 const safeNativeReads = ["sql", "search", "outline", "export", "system", "workspace", "log", "question"].map(name => `native/backend/${name}`);
 
 export function createAgentCapabilities(api: ISiyuan, prefabs: ReturnType<typeof createPrefabService>) {
-    const notes = createAgentNotes(createKernelRequest(api));
+    const notes = createAgentNotes(createKernelRequest(api), api.storage);
     const geometry = createAgentCanvas(createKernelRequest(api), notes);
     const registered = new Map<string, IRegisteredCapability>();
     let stopped = true, pending = Promise.resolve();
@@ -62,8 +63,8 @@ export function createAgentCapabilities(api: ISiyuan, prefabs: ReturnType<typeof
     async function start() {
         stopped = false;
         try {
-            await bind("note_write", note, "Guarded Markdown leaf edits. id is target block, insert places after id, append/prepend use parent id. Read with native SQL/export first. Preserve first-edit visible text and live attrs; delete stages for native review, unaccepted NEW deletes immediately. Soft lint is advisory. No DOM, IAL, raw attrs or document/container replacement.", input => notes.write(input));
-            await bind("create_node", create, "Create a native 60x60 canvas leaf beside a required same-parent near document; no overwrite. Requires saved sibling geometry. Stamp document and all child blocks as NEW with provenance and soft lint.", input => geometry.create(input));
+            await bind("note_write", note, "Guarded Markdown leaf edits. id is target block, insert places after id, append/prepend use parent id. Read with native SQL/export first. Preserve first-edit visible text and live attrs; delete stages for native review, unaccepted NEW deletes immediately. No DOM, IAL, raw attrs or document/container replacement. " + proseRule, input => notes.write(input));
+            await bind("create_node", create, "Create a native 60x60 canvas leaf beside a required same-parent near document; no overwrite. Requires saved sibling geometry. Stamp document and all child blocks as NEW with provenance. " + proseRule, input => geometry.create(input));
             await bind("canvas", canvas, "Read or update parent-relative geometry. Layout pack/stack/align/distribute/move_group on same-parent documents only. Geometry-only changes preserve content review baselines and stamp agent_uri. No hierarchy moves.", async input => {
                 if (input.action === "read") return Object.fromEntries(await Promise.all(input.node_ids.map(async id => [id, await geometry.geometry(id)])));
                 const agent_uri = agentURI(input.agent_uri ?? "");

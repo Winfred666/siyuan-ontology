@@ -1,5 +1,5 @@
 import { freeRectangle, planGeometry, validGeometry, type LayoutOptions, type Rectangle } from "../../../backend_core/geometry";
-import { agentMarkdown, agentURI, nativeID, createAgentNotes } from "./notes";
+import { agentURI, nativeID, createAgentNotes } from "./notes";
 import { createNodeMetadata } from "../node-type";
 import type { createKernelRequest } from "../api";
 
@@ -48,7 +48,7 @@ export function createAgentCanvas(request: ReturnType<typeof createKernelRequest
         return apply(Object.fromEntries(input.node_ids.map((id, i) => [id, planned[i]])), input.agent_uri);
     }
     async function create(input: { notebook: string; path: string; markdown: string; near: string; agent_uri: string; gap?: number; side?: "right" | "below" | "left" | "above"; block_limit?: number }) {
-        const uri = agentURI(input.agent_uri), markdown = agentMarkdown(input.markdown), gap = input.gap ?? 24;
+        const uri = agentURI(input.agent_uri), markdown = await notes.validateMarkdown(input.markdown), gap = input.gap ?? 24;
         if (!Number.isFinite(gap) || gap < 0) throw new Error("gap must be finite and nonnegative.");
         if (!/^\/(?:[^/]+\/)*[^/]+$/.test(input.path) || input.path.split("/").some(part => [".", ".."].includes(part))) throw new Error("Use a canonical absolute native title path.");
         await notes.flush();
