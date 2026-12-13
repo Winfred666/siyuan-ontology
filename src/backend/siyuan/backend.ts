@@ -9,9 +9,9 @@ import { createVaultIndex } from "./vault-index";
 
 export function createPluginBackend(api: ISiyuan) {
     const request = createKernelRequest(api);
-    const { listPendingBatches, getPendingBatch, getPendingBaselines, decidePendingBatch } = pendingBatches(api);
+    const { listPendingBatches, getPendingBatch, getPendingBaselines, getPendingLabels, decidePendingBatch } = pendingBatches(api);
     return {
-        listPendingBatches, getPendingBatch, getPendingBaselines, decidePendingBatch,
+        listPendingBatches, getPendingBatch, getPendingBaselines, getPendingLabels, decidePendingBatch,
         ...createNodeMetadata(request), ...createNodeState(request),
         readVaultIndex: createVaultIndex(request),
         async saveGeometry(updates: VaultGeometry) {

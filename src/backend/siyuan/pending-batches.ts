@@ -1,23 +1,29 @@
 import type { ISiyuan } from "siyuan/kernel";
+import { z } from "zod/v4";
 import { PendingBatch, PendingDecision, PendingId, WriteBatch, type PendingItem, type WriteBatchResult } from "../../contracts/pending-batch";
+import { inspectAgentDOM, softLint } from "../../backend_core/host_capa/text";
 import { createKernelRequest } from "./api";
 import { createAgentCanvas } from "./host_capa/canvas";
-import { AGENT_URI, BEFORE_AGENT, createAgentNotes, DELETE_BLOCK, NEW_BLOCK } from "./host_capa/notes";
+import { AGENT_URI, BEFORE_AGENT, createAgentNotes, NEW_BLOCK } from "./host_capa/notes";
 import { BATCH_ID, createPendingTargets, PRIOR_URI } from "./pending-targets";
 
 const DIRECTORY = "pending-batches";
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 const active = (item: PendingItem) => item.decision.status === "pending";
-type Baseline = { id: string; markdown: string; uri: string };
+const creation = (item: PendingItem) => active(item) && item.target.action === "new_document";
+const notification = (item: PendingItem) => item.item_id.startsWith("tree-");
+const StoredBatch = PendingBatch.safeExtend({ labels: z.record(PendingId, z.string()).optional() });
+type StoredBatch = z.infer<typeof StoredBatch>;
+const publicBatch = ({ labels: _, ...batch }: StoredBatch) => batch;
 type Operation = WriteBatch["operations"][number];
-type Target = PendingItem["target"];
+type Proposal = { target: PendingItem["target"]; attrs?: Record<string, string>; label?: string };
 type Warnings = Awaited<ReturnType<ReturnType<typeof createAgentNotes>["write"]>>["warnings"];
 
 function createPendingBatches(api: ISiyuan) {
     const request = createKernelRequest(api);
     const notes = createAgentNotes(request, api.storage);
-    const canvas = createAgentCanvas(request, notes);
+    const canvas = createAgentCanvas(request, { ...notes, created: async () => {} });
     const native = createPendingTargets(request, notes);
     let running = Promise.resolve();
 
@@ -27,23 +33,28 @@ function createPendingBatches(api: ISiyuan) {
         return result;
     }
 
-    async function read(id: string): Promise<PendingBatch> {
+    async function read(id: string): Promise<StoredBatch> {
         const data = await api.storage.get(`${DIRECTORY}/${PendingId.parse(id)}.json`);
-        const batch = PendingBatch.parse(await data.json());
+        const batch = StoredBatch.parse(await data.json());
         if (batch.batch_id !== id) throw new Error("Pending batch identity mismatch.");
         return batch;
     }
 
-    function save(batch: PendingBatch) {
+    function save(batch: StoredBatch) {
         const path = `${DIRECTORY}/${batch.batch_id}.json`;
         return batch.items.some(active) ? api.storage.put(path, JSON.stringify(batch)) : api.storage.remove(path);
     }
 
-    async function review(id: string) {
-        const batch = await read(id);
+    async function review(batch: StoredBatch) {
+        const id = batch.batch_id;
         const baselines: Record<string, string> = {};
         let changed = false;
         for (const item of batch.items.filter(active)) {
+            if (creation(item) && await request<boolean>("/api/block/checkBlockExist", { id: item.target.id }) === false) {
+                batch.items.splice(batch.items.indexOf(item), 1);
+                changed = true;
+            }
+            if (notification(item)) continue;
             const attrs = await notes.attrs(item.target.id);
             if (attrs[BATCH_ID] === id && attrs[BEFORE_AGENT]) {
                 const before = attrs[BEFORE_AGENT];
@@ -54,117 +65,117 @@ function createPendingBatches(api: ISiyuan) {
             }
         }
         if (changed) await save(batch);
-        return { batch, baselines };
+        return { batch: publicBatch(batch), baselines };
     }
 
-    async function open({ batch_id, agent_uri, reason }: WriteBatch): Promise<PendingBatch> {
-        if (batch_id) {
-            const record = await read(batch_id);
-            if (!record.items.some(active) || record.agent_uri !== agent_uri || record.reason !== reason) {
-                throw new Error("Continue an open batch with its original agent session and reason.");
-            }
-            return record;
-        }
-        const id = newId();
-        return { batch_id: id, batch_uri: `siyuan://plugins/ontology/pending?batch=${id}`, agent_uri, reason, items: [] };
+    async function batches() {
+        if (!(await api.storage.list("")).some(entry => entry.name === DIRECTORY)) return [];
+        const files = (await api.storage.list(DIRECTORY)).filter(file => file.name.endsWith(".json"));
+        return Promise.all(files.sort((a, b) => a.updated - b.updated).map(file => read(file.name.slice(0, -5))));
     }
 
-    async function original(record: PendingBatch, op: Operation) {
-        if (!("id" in op)) return {};
-        const attrs = await notes.attrs(op.id);
-        const id = attrs[BATCH_ID];
-        const structural = op.action === "move_document" || op.action === "delete_document";
-        if (attrs[BEFORE_AGENT] && (!id || structural)) throw new Error("Resolve the pending content on this target first.");
-        const before = structural ? undefined : {
-            id: op.id,
-            markdown: attrs[BEFORE_AGENT] || await native.markdown(op.id) || "\u200b",
-            uri: (id ? attrs[PRIOR_URI] : attrs[AGENT_URI]) ?? "",
-        };
-        if (!id) return { before };
-        if (id !== record.batch_id && !(await api.storage.list(DIRECTORY)).some(file => file.name === id + ".json")) return { before };
-        const previous = id === record.batch_id ? record : await read(id);
-        const item = previous.items.find(item => active(item) && item.target.id === op.id);
-        if (!item) throw new Error("Stale batch link: no matching Pending item.");
-        return { prior: { previous, item }, before };
-    }
-
-    async function propose(op: Operation, agent_uri: string, warn: (warnings: Warnings) => void, before?: Baseline) {
-        const targets: Target[] = [];
-        if (op.action === "move_document" || op.action === "delete_document") {
-            const { target, tree } = await native.preview(op);
-            targets.push(target);
-            return { targets, ids: [op.id], tree };
-        }
-        if (op.action === "create_node") {
+    async function propose(op: Operation, agent_uri: string, warn: (warnings: Warnings) => void): Promise<Proposal[]> {
+        if (op.action === "delete_document") {
+            return [{ target: { ...op, descendant_ids: [] }, label: await native.removeTree(op.id, true) }];
+        } else if (op.action === "move_document") {
+            await canvas.document(op.id);
+            await native.move(op.id, op.destination_id);
+            return [{ target: { ...op, descendant_ids: [] } }];
+        } else if (op.action === "create_node") {
             const created = await canvas.create({ ...op, agent_uri });
-            if (!("tagged" in created) || created.error) {
-                if ("tagged" in created) {
-                    for (const id of created.tagged) await native.patch(id, { [BEFORE_AGENT]: "", [AGENT_URI]: "" });
-                    await notes.flush();
-                }
-                throw new Error(`Document ${created.id} was created. ${created.error} ${created.guidance}`);
-            }
+            if (created.error) throw new Error(`Document ${created.id} was created. ${created.error} ${created.guidance}`);
             warn(created.warnings);
-            for (const id of created.tagged) targets.push(id === created.id
-                ? { action: "new_document", id, descendant_ids: [] } : { action: "new_block", id });
-            return { targets, ids: created.tagged };
+            return [{ target: { action: "new_document", id: created.id, descendant_ids: [] } }];
+        } else if ("parentID" in op || "previousID" in op) {
+            const placement = "parentID" in op ? { parentID: op.parentID } : { previousID: op.previousID };
+            const { rootID } = await request<{ rootID: string }>("/api/block/getBlockInfo", { id: placement.parentID ?? placement.previousID });
+            const before = await notes.snapshot(rootID);
+            await request(`/api/block/${op.action}Block`, { ...placement, dataType: "markdown", data: op.markdown });
+            await notes.flush();
+            const added = [...(await notes.snapshot(rootID)).values()].filter(block => !before.has(block.id));
+            if (!added.length) throw new Error("Native insertion not found.");
+            warn(softLint(added, op.block_limit));
+            const parents = new Set(added.map(block => block.parent));
+            return added.filter(({ parent }) => !parent || before.has(parent) || parent === rootID).map(({ id }) => ({
+                target: { id, action: "new_block" },
+                attrs: parents.has(id) ? undefined : { [BEFORE_AGENT]: NEW_BLOCK, [AGENT_URI]: agent_uri },
+            }));
         }
-        const id = "parentID" in op ? op.parentID : "previousID" in op ? op.previousID : op.id;
-        const result = await notes.write({ ...op, id, agent_uri });
+        const { id } = op;
+        if (op.action === "delete" && (await notes.snapshot(id)).size > 1) {
+            return [{ target: { id, action: "delete_block" }, label: await native.removeTree(id, false) }];
+        }
+        const attrs = await notes.attrs(id);
+        if (attrs[BEFORE_AGENT] && !attrs[BATCH_ID]) throw new Error("Resolve the pending content on this target first.");
+        const before = attrs[BEFORE_AGENT] || (await native.leaf(id)).markdown || "\u200b";
+        const uri = (attrs[BATCH_ID] ? attrs[PRIOR_URI] : attrs[AGENT_URI]) ?? "";
+        const result = await notes.write({ ...op, agent_uri });
         if (result.error) throw new Error(`${result.error} ${result.guidance}`);
         warn(result.warnings);
-        const staging: Record<string, string> = result.staging;
-        for (const id of result.tagged) {
-            let stage = staging[id];
-            if (before?.id === id && before.markdown !== NEW_BLOCK) {
-                if ((await native.markdown(id) || "\u200b") === before.markdown && op.action !== "delete") {
-                    await native.patch(id, { [BATCH_ID]: "", [BEFORE_AGENT]: "", [PRIOR_URI]: "", [AGENT_URI]: before.uri });
-                    continue;
-                }
-                stage = op.action === "delete" ? DELETE_BLOCK : stage || "modified";
-            }
-            if (stage) targets.push({ id, action: stage === NEW_BLOCK ? "new_block" : stage === DELETE_BLOCK ? "delete_block" : "edit_block" });
+        if (result.deleted) return [];
+        if (op.action === "update" && ((await native.leaf(id)).markdown || "\u200b") === before) {
+            await native.patch(id, { [BATCH_ID]: "", [BEFORE_AGENT]: "", [PRIOR_URI]: "", [AGENT_URI]: uri });
+            return [];
         }
-        return { targets, ids: result.deleted ?? result.tagged };
+        const action = before === NEW_BLOCK ? "new_block" : op.action === "delete" || !op.markdown.trim() ? "delete_block" : "edit_block";
+        return [{ target: { id, action }, attrs: { [BEFORE_AGENT]: before.replace(/\n/g, "_esc_newline_"), [PRIOR_URI]: uri } }];
     }
 
-    async function apply(batch: PendingBatch, op: Operation, warn: (warnings: Warnings) => void): Promise<WriteBatchResult["results"][number]> {
+    async function apply(batch: StoredBatch, records: StoredBatch[], op: Operation, warn: (warnings: Warnings) => void): Promise<WriteBatchResult["results"][number]> {
         await notes.flush();
-        const { prior, before } = await original(batch, op);
-        const change = await propose(op, batch.agent_uri, warn, before);
-        for (const { id } of change.targets) {
-            const attrs: Record<string, string> = { [BATCH_ID]: batch.batch_id };
-            if (before?.id === id) {
-                attrs[BEFORE_AGENT] = before.markdown.replace(/\n/g, "_esc_newline_");
-                attrs[PRIOR_URI] = before.uri;
+        const pending = records.flatMap(record => record.items.filter(item => active(item) && !notification(item)));
+        const cancellation = op.action === "delete_document" && records.filter(record => record.agent_uri === batch.agent_uri)
+            .flatMap(record => record.items).find(item => creation(item) && item.target.id === op.id);
+        const prior = cancellation || "id" in op && pending.find(item => item.target.id === op.id);
+        const previous = prior && records.find(record => record.items.includes(prior));
+        if (!cancellation) await native.checkOverlap(op, pending);
+        const roots = await propose(op, batch.agent_uri, warn);
+        const items: PendingItem[] = [];
+        for (const { target, attrs, label } of cancellation ? [] : roots) {
+            let item_id = newId();
+            if (!attrs) {
+                item_id = "tree-" + item_id;
+                if (label) (batch.labels ??= {})[item_id] = label;
+            } else {
+                await native.patch(target.id, { ...attrs, [BATCH_ID]: batch.batch_id });
+                item_id += (await native.leaf(target.id)).version;
             }
-            await native.patch(id, attrs);
+            items.push({ target, item_id, decision: { status: "pending" } });
         }
         await notes.flush();
-        const versions = await native.versions(change.targets.map(target => target.id), change.tree);
-        const items: PendingItem[] = change.targets.map(target => ({
-            target, item_id: newId() + versions.get(target.id), decision: { status: "pending" },
-        }));
-        if (prior) {
-            const { previous, item } = prior;
-            const replacement = items.find(next => next.target.id === item.target.id);
-            if (previous === batch || !replacement) previous.items.splice(previous.items.indexOf(item), 1);
-            else item.decision = { status: "superseded", superseded_by: { batch_id: batch.batch_id, item_id: replacement.item_id } };
+        if (prior && previous) {
+            if (previous === batch || !items.length) previous.items.splice(previous.items.indexOf(prior), 1);
+            else prior.decision = { status: "superseded", superseded_by: { batch_id: batch.batch_id, item_id: items[0].item_id } };
         }
         batch.items.push(...items);
-        if (items.length || prior?.previous === batch) await save(batch);
-        if (prior && prior.previous !== batch) await save(prior.previous);
-        return { status: change.tree !== undefined ? "staged" : "applied", block_ids: change.ids, item_ids: items.map(item => item.item_id) };
+        if (items.length || previous === batch) await save(batch);
+        if (previous && previous !== batch) await save(previous);
+        const block_ids = "id" in op ? [op.id] : roots.map(root => root.target.id);
+        return { status: "applied", block_ids, item_ids: items.map(item => item.item_id) };
     }
 
     function writeBatch(input: WriteBatch, onWarnings?: (index: number, warnings: Warnings) => void): Promise<WriteBatchResult> {
         return serialize(async () => {
             const parsed = WriteBatch.parse(input);
-            for (const op of parsed.operations) if ("markdown" in op) await notes.validateMarkdown(op.markdown);
-            const record = await open(parsed);
+            for (const op of parsed.operations) if ("markdown" in op) {
+                await notes.validateMarkdown(op.markdown);
+                if (op.action !== "update" || !op.markdown.trim()) continue;
+                const { html } = await request<{ html: string }>("/api/lute/md2html", { markdown: op.markdown });
+                const dom = await request<string>("/api/lute/html2BlockDOM", { dom: html });
+                if (inspectAgentDOM(dom).size !== 1) throw new Error("Update one leaf at a time; insert new subtrees separately.");
+            }
+            const records = await batches();
+            const { agent_uri, reason } = parsed;
+            const id = parsed.batch_id ?? newId();
+            let record = records.find(batch => batch.batch_id === id);
+            if (!parsed.batch_id) {
+                record = { batch_id: id, batch_uri: `siyuan://plugins/ontology/pending?batch=${id}`, agent_uri, reason, items: [] };
+                records.push(record);
+            }
+            if (!record || record.agent_uri !== agent_uri || record.reason !== reason) throw new Error("Continue an open batch with its original agent session and reason.");
             const results: WriteBatchResult["results"] = [];
             for (const [index, op] of parsed.operations.entries()) {
-                try { results.push(await apply(record, op, warnings => onWarnings?.(index, warnings))); }
+                try { results.push(await apply(record, records, op, warnings => onWarnings?.(index, warnings))); }
                 catch (error) { results.push({ status: "failed", error: message(error) }); }
             }
             const remaining = new Set(record.items.filter(active).map(item => item.item_id));
@@ -176,14 +187,8 @@ function createPendingBatches(api: ISiyuan) {
 
     function listPendingBatches(): Promise<PendingBatch[]> {
         return serialize(async () => {
-            if (!(await api.storage.list("")).some(entry => entry.name === DIRECTORY)) return [];
-            const files = (await api.storage.list(DIRECTORY)).filter(file => file.name.endsWith(".json"));
-            const batches: PendingBatch[] = [];
-            for (const file of files.sort((a, b) => a.updated - b.updated)) {
-                const { batch } = await review(file.name.slice(0, -5));
-                if (batch.items.some(active)) batches.push(batch);
-            }
-            return batches;
+            const results = await Promise.all((await batches()).map(review));
+            return results.map(result => result.batch).filter(batch => batch.items.some(active));
         });
     }
 
@@ -195,26 +200,25 @@ function createPendingBatches(api: ISiyuan) {
             if (selected.length !== item_ids.length) throw new Error("Stale or duplicate selection. Reload Pending before deciding.");
             const accept = decision === "accept";
             for (const item of selected) {
-                if (!active(item)) continue;
+                if (!accept && notification(item)) continue;
                 try {
-                    const covered = await native.decide(item, accept, record, selected);
-                    for (const resolved of [item, ...covered]) {
-                        resolved.decision = { status: accept ? "accepted" : "rejected" };
-                    }
+                    if (!notification(item)) await native.decide(item, accept, batch_id);
+                    item.decision = { status: accept ? "accepted" : "rejected" };
                 } catch (error) {
                     item.decision = { status: "pending", error: message(error) };
                 }
                 await save(record);
             }
             await notes.flush();
-            return record;
+            return publicBatch(record);
         });
     }
 
     return {
         writeBatch, listPendingBatches, decidePendingBatch,
-        getPendingBatch: (id: string) => serialize(async () => (await review(id)).batch),
-        getPendingBaselines: (id: string) => serialize(async () => (await review(id)).baselines),
+        getPendingBatch: (id: string) => serialize(async () => (await review(await read(id))).batch),
+        getPendingLabels: (id: string) => serialize(async () => (await read(id)).labels ?? {}),
+        getPendingBaselines: (id: string) => serialize(async () => (await review(await read(id))).baselines),
     };
 }
 

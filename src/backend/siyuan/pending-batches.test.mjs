@@ -59,9 +59,11 @@ function fixture(t) {
         const { id } = body;
         switch (route) {
             case "flushTransaction": return null;
-            case "sql": return db.prepare(body.stmt).all();
+            case "sql": return db.prepare(body.stmt).all().map(row =>
+                storage.reverseKeys ? Object.fromEntries(Object.entries(row).reverse()) : row);
             case "md2html": return { html: body.markdown };
             case "html2BlockDOM": return `<div data-node-id="temp"><div contenteditable="true">${body.dom}</div></div>`;
+            case "checkBlockExist": return !!row(id);
             case "getBlockInfo": return { rootID: row(id).root_id };
             case "getBlockDOM": return { dom: db.prepare("SELECT * FROM blocks WHERE type!='d' AND (root_id=? OR id=?)").all(id,id)
                 .map(b => `<div data-node-id="${b.id}" data-type="${b.type === "h" ? "NodeHeading" : "NodeParagraph"}"><div contenteditable="true">${b.content}</div></div>`).join("") };
@@ -86,7 +88,9 @@ function fixture(t) {
                 document(CREATED, null, body.path.slice(1));
                 paragraph(EXTRA, CREATED, body.markdown);
                 return CREATED;
-            case "removeDocByID": case "deleteBlock": case "moveDocsByID": return null;
+            case "removeDocByID": return db.prepare("DELETE FROM blocks WHERE root_id=?").run(id);
+            case "deleteBlock": return db.prepare("DELETE FROM blocks WHERE id=?").run(id);
+            case "moveDocsByID": return null;
             default: throw Error(route);
         }
     }
@@ -133,7 +137,7 @@ test("one stored record, guarded preflight, scoped partial decisions survive rel
     await f.load().decide(r, "reject", r.results[1].item_ids);
     assert.equal(f.row(SECOND).content, "Child text");
     assert.deepEqual(await f.listPendingBatches(), []);
-    await assert.rejects(f.write([move], r.batch_id), /missing file/);
+    await assert.rejects(f.write([move], r.batch_id), /open batch/);
 });
 
 test("repeat writes rotate identity, supersede the previous owner and restore the first baseline", async t => {
@@ -179,46 +183,32 @@ test("serialize overwrite with review; self-revert removes active ownership", as
     assert.deepEqual(await f.listPendingBatches(), []);
 });
 
-test("a document proposal stages one root, previews descendants and applies exactly once", async t => {
+test("document writes run once before review; only the deleted path survives as a label", async t => {
     const f = fixture(t);
     const invalid = await f.write([{ ...move, destination_id: CHILD }]);
     assert.equal(invalid.results[0].status, "failed");
     assert.equal(f.files.size, 0);
-    const staged = await f.write([remove]);
-    const replacement = await f.write([move]);
-    assert.equal(replacement.results[0].status, "staged");
-    assert.deepEqual(replacement.results[0].block_ids, [DOC]);
-    assert(!f.attrs(CHILD)[BATCH]);
-    const { items } = await f.getPendingBatch(replacement.batch_id);
-    assert.deepEqual(items.map(item => item.target), [{ ...move, descendant_ids: [CHILD] }]);
-    await assert.rejects(f.decide(staged, "accept"), /missing file/);
-    assert.deepEqual(f.changes(), []);
-    await f.decide(replacement, "accept");
-    await assert.rejects(f.load().decide(replacement, "accept"), /missing file/);
-    assert.deepEqual(f.changes(), [{ route: "moveDocsByID", body: { fromIDs: [DOC], toID: DEST } }]);
-    assert(!f.attrs(DOC)[BATCH]);
-});
-
-test("changed membership, content or pending descendants block apply; reject never changes the tree", async t => {
-    const f = fixture(t);
-    for (const mutate of [
-        () => f.document(EXTRA, CHILD, "New"),
-        () => f.request("updateBlock", { id: SECOND, data: "Human edit", dataType: "markdown" }),
-        () => f.request("setBlockAttrs", { id: SECOND, attrs: { [BEFORE]: "Legacy pending edit" } }),
-    ]) {
-        const r = await f.write([remove]);
-        mutate();
-        const failed = await f.load().decide(r, "accept");
-        assert.equal(failed.items[0].decision.status, "pending");
-        assert.match(failed.items[0].decision.error, /changed|conflicting/);
-        assert.deepEqual(await f.load().listPendingBatches(), [failed]);
-        await f.decide(r, "reject");
-        assert(!f.attrs(DOC)[BATCH]);
-        assert.deepEqual(f.changes(), []);
-    }
-    f.request("setBlockAttrs", { id: SECOND, attrs: { [BEFORE]: "" } });
-    await f.decide(await f.write([remove]), "accept");
-    assert.deepEqual(f.changes(), [{ route: "removeDocByID", body: { id: DOC } }]);
+    const r = await f.write([move, { ...remove, id: CHILD }, edit(FIRST, "Outside proposal")]);
+    const changes = [
+        { route: "moveDocsByID", body: { fromIDs: [DOC], toID: DEST } },
+        { route: "removeDocByID", body: { id: CHILD } },
+    ];
+    assert.deepEqual(f.changes(), changes);
+    assert.deepEqual(r.results.map(op => [op.status, op.block_ids, op.item_ids.length]), [
+        ["applied", [DOC], 1], ["applied", [CHILD], 1], ["applied", [FIRST], 1],
+    ]);
+    assert.deepEqual(f.attrs(DOC), {});
+    assert.deepEqual(f.attrs(CHILD), {});
+    assert(!f.row(CHILD));
+    assert.doesNotMatch([...f.files.values()][0].value, /Child text|Outside proposal|Original/);
+    const remaining = await f.load().decide(r, "reject");
+    assert.deepEqual(remaining.items.map(i => i.decision.status), ["pending", "pending", "rejected"]);
+    assert.equal(f.row(FIRST).markdown, "Original");
+    assert.deepEqual(await f.load().getPendingLabels(r.batch_id), { [r.results[1].item_ids[0]]: "/Child" });
+    assert.deepEqual(await f.load().listPendingBatches(), [remaining]);
+    await f.decide(r, "accept", r.results.slice(0, 2).flatMap(op => op.item_ids));
+    assert.deepEqual(f.changes(), changes);
+    assert.equal(f.files.size, 0);
 });
 
 function createNode(f) {
@@ -226,16 +216,62 @@ function createNode(f) {
     return f.write([{ action: "create_node", near: DOC, notebook: BOX, path: "/Created", markdown: "New text" }]);
 }
 
-test("rejecting a new document requires all original members and no additional children", async t => {
+const removeCreated = { action: "delete_document", id: CREATED };
+
+test("deleting our unaccepted creation across batches leaves no notification or file", async t => {
+    const f = fixture(t);
+    await createNode(f);
+    const deleted = await f.load().write([removeCreated]);
+    assert.deepEqual(deleted.results, [{ status: "applied", block_ids: [CREATED], item_ids: [] }]);
+    assert(!f.row(CREATED));
+    assert.equal(f.files.size, 0);
+});
+
+test("reconciliation prunes externally deleted creations and preserves unrelated edits", async t => {
+    const f = fixture(t);
+    const { batch_id } = await createNode(f);
+    const editResult = await f.write([edit(FIRST, "Keep")], batch_id);
+    f.request("removeDocByID", { id: CREATED });
+    const remaining = await f.load().getPendingBatch(batch_id);
+    assert.deepEqual(remaining.items.map(item => item.target.id), [FIRST]);
+    assert.deepEqual(await f.load().listPendingBatches(), [remaining]);
+    await f.decide(editResult, "accept");
+    await createNode(f);
+    f.request("removeDocByID", { id: CREATED });
+    assert.deepEqual(await f.load().listPendingBatches(), []);
+    assert.equal(f.files.size, 0);
+});
+
+test("accepted creations and other sessions still produce deletion notifications", async t => {
+    const f = fixture(t);
+    for (const accepted of [true, false]) {
+        const r = await createNode(f);
+        if (accepted) await f.decide(r, "accept");
+        const deleted = await f.write([removeCreated], undefined, accepted ? {} : { agent_uri: agent_uri + "/other" });
+        const [batch] = await f.listPendingBatches();
+        assert.deepEqual(batch.items.map(item => item.target.action), ["delete_document"]);
+        await f.decide(deleted, "accept");
+        assert.equal(f.files.size, 0);
+    }
+});
+
+test("Reject all keeps live creation pending and restores subsequent edits; Accept all clears the file", async t => {
     const f = fixture(t);
     const r = await createNode(f);
-    assert.deepEqual(r.results[0].block_ids, [CREATED, EXTRA]);
-    const partial = await f.decide(r, "reject", [r.results[0].item_ids[0]]);
-    assert.match(partial.items[0].decision.error, /unselected/);
-    f.db.prepare("UPDATE blocks SET path=? WHERE id=?").run("/"+CREATED+"/"+CHILD+".sy",CHILD);
-    const changed = await f.decide(r, "reject");
-    assert.match(changed.items[0].decision.error, /children/);
-    assert(!f.changes().some(c => c.route === "removeDocByID"));
+    assert.deepEqual(r.results[0].block_ids, [CREATED]);
+    for (const id of [CREATED, EXTRA]) for (const key of [BATCH, BEFORE, URI]) assert(!f.attrs(id)[key]);
+    const next = await f.write([edit(EXTRA, "Continued"), edit(FIRST, "Outside proposal")], r.batch_id);
+    f.storage.reverseKeys = true;
+    const pending = await f.load().decide(r, "reject", [...r.results, ...next.results].flatMap(op => op.item_ids));
+    assert.deepEqual(pending.items.map(i => i.decision), [{ status: "pending" }, { status: "rejected" }, { status: "rejected" }]);
+    assert.equal(f.row(EXTRA).markdown, "New text");
+    assert.equal(f.row(FIRST).markdown, "Original");
+    assert.deepEqual(await f.load().listPendingBatches(), [pending]);
+    const final = await f.write([edit(EXTRA, "Keep")], r.batch_id);
+    await f.decide(r, "accept", [...r.results, ...final.results].flatMap(op => op.item_ids));
+    assert.equal(f.row(EXTRA).markdown, "Keep");
+    assert.deepEqual(f.changes(), []);
+    assert.equal(f.files.size, 0);
 });
 
 test("reject preserves the first heading, Markdown and provenance across edit and delete replacements", async t => {
@@ -263,7 +299,7 @@ test("reject preserves the first heading, Markdown and provenance across edit an
 test("reject a heading after a delayed sibling edit changes only its hash", async t => {
     const f = fixture(t);
     f.request("updateBlock", { id: FIRST, dataType: "markdown", data: "## Before" });
-    f.db.prepare("UPDATE blocks SET root_id=?, parent_id=?, path=? WHERE id=?").run(DOC, FIRST, f.row(DOC).path, SECOND);
+    f.db.prepare("UPDATE blocks SET root_id=?, parent_id=?, path=? WHERE id=?").run(DOC, DOC, f.row(DOC).path, SECOND);
     const heading = await f.write([edit(FIRST, "## After")]);
     assert.equal(f.row(FIRST).markdown, "## After");
     await new Promise(resolve => setTimeout(resolve, 1200));
@@ -275,6 +311,18 @@ test("reject a heading after a delayed sibling edit changes only its hash", asyn
     await f.decide(paragraph, "accept");
     assert.equal(f.row(SECOND).markdown, "Next");
     assert.equal(f.files.size, 0);
+});
+
+test("inline ancestor and descendant writes conflict in either order before mutation", async t => {
+    const f = fixture(t);
+    f.db.prepare("UPDATE blocks SET root_id=?, parent_id=?, path=? WHERE id=?").run(DOC, FIRST, f.row(DOC).path, SECOND);
+    for (const [a,b] of [[FIRST, SECOND], [SECOND, FIRST]]) {
+        const r = await f.write([edit(a, "One"), edit(b, "Two")]);
+        assert.match(r.results[1].error, /Overlapping/);
+        assert(!f.attrs(b)[BATCH]);
+        await f.decide(r, "reject", r.results[0].item_ids);
+        assert.equal(f.files.size, 0);
+    }
 });
 
 test("discarding batch metadata loses neither multiline Markdown nor original provenance", async t => {
@@ -316,6 +364,9 @@ for (const decision of ["accept", "reject"]) {
         const f = fixture(t);
         const r = await f.write([edit(FIRST, "Proposal"), { action: "delete", id: SECOND },
             { action: "append", parentID: DOC, markdown: "New" }]);
+        assert.equal(f.attrs(EXTRA)[BEFORE], "__NEW__");
+        assert.equal(f.attrs(EXTRA)[URI], agent_uri);
+        assert.equal(f.attrs(EXTRA)[BATCH], r.batch_id);
         f.db.prepare("UPDATE blocks SET hash=hash+1, markdown='Human text', content='Human text' WHERE type='p'").run();
         const count = f.calls.length;
         const resolved = await f.load().decide(r, decision);
@@ -365,17 +416,6 @@ test("unbatched pending text cannot become a Markdown or provenance baseline", a
     }
     assert.equal(f.files.size, 0);
     assert.equal(f.row(FIRST).content, "Original");
-});
-
-test("reject releases a structural proposal after external deletion without touching the tree", async t => {
-    const f = fixture(t);
-    const staged = await f.write([remove]);
-    f.db.prepare("DELETE FROM blocks WHERE id=?").run(DOC);
-    f.db.prepare("DELETE FROM attributes WHERE block_id=?").run(DOC);
-    const resolved = await f.load().decide(staged, "reject");
-    assert.equal(resolved.items[0].decision.status, "rejected");
-    assert.equal(f.files.size, 0);
-    assert.deepEqual(f.changes(), []);
 });
 
 test("failed geometry after creation leaves no live review items or empty file", async t => {
