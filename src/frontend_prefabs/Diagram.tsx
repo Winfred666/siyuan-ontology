@@ -35,7 +35,7 @@ export default defineComponent({ name: "Diagram", description: "Render a D2 diag
             if (!host) return;
             const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
             root.innerHTML = `<style>
-                :host { all: initial; display: block; }
+                :host { all: initial; display: block; overflow: auto; }
                 svg { user-select: text; }
                 .appendix-icon > svg:first-child { display: none; }
             </style>`;
@@ -48,6 +48,12 @@ export default defineComponent({ name: "Diagram", description: "Render a D2 diag
                 for (const node of template.content.querySelectorAll("*"))
                     for (const attr of [...node.attributes]) if (unsafeAttribute(node.localName, attr.name, attr.value)) node.removeAttributeNode(attr);
                 for (const link of template.content.querySelectorAll("a")) link.setAttribute("target", "_blank");
+                const outer = template.content.firstElementChild;
+                if (outer instanceof SVGSVGElement && outer.matches("[viewBox]:not([width], [height])")) {
+                    const { width, height } = outer.viewBox.baseVal;
+                    outer.setAttribute("width", String(width));
+                    outer.setAttribute("height", String(height));
+                }
                 root.append(template.content);
             }).catch((error: Error) => {
                 if (!active) return;
