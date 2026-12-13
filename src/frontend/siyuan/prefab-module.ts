@@ -3,6 +3,7 @@ import * as React from "react";
 import * as ReactDOM from "react-dom";
 import * as ReactDOMClient from "react-dom/client";
 import * as jsxRuntime from "react/jsx-runtime";
+import * as langCore from "@openuidev/lang-core";
 import * as openui from "@openuidev/react-lang";
 import * as zod from "zod/v4";
 import * as recharts from "recharts";
@@ -39,7 +40,8 @@ const dependencies: Record<string, unknown> = {
     "@lezer/highlight": highlight, "@codemirror/merge": merge,
     "@codemirror/lang-css": css, "@codemirror/lang-javascript": javascript, "@codemirror/lang-json": json,
     "@codemirror/lang-markdown": markdown, "@codemirror/lang-python": python, "@codemirror/lang-yaml": yaml,
-    react: React, "react/jsx-runtime": jsxRuntime, "react-dom": ReactDOM, "react-dom/client": ReactDOMClient, "@openuidev/react-lang": openui, zod, "zod/v4": zod, recharts,
+    react: React, "react/jsx-runtime": jsxRuntime, "react-dom": ReactDOM, "react-dom/client": ReactDOMClient,
+    "@openuidev/lang-core": langCore, "@openuidev/react-lang": openui, zod, "zod/v4": zod, recharts,
     "../frontend_core/fcomponent/runtime-host": runtimeHost,
     "../frontend_core/fcomponent/openui-environment": environment,
     "../frontend_core/fcomponent/document-icon": documentIcon,

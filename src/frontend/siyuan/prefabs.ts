@@ -12,7 +12,7 @@ export async function registerNativePrefabs(plugin: Plugin, openPrefabLink: (url
     const { files, compiled } = await response.json() as { files: { source: string; compiled: string }[]; compiled: Record<string, string> };
     const load = createPrefabLoader(compiled);
     const names = new Set(Object.keys(openuiLibrary.components).map(name => name.toLowerCase()));
-    const entries = files.filter(file => /^[A-Z].*\.tsx?$/.test(file.source))
+    const entries = files.filter(({ source }) => /^[A-Z].*\.tsx?$/.test(source) && !source.endsWith(".schema.ts"))
         .map(file => ({ file, module: load(file.compiled) }))
         .filter(({ module }) => !names.has(module.default.name.toLowerCase()));
     const modules = entries.map(({ module }) => module);
