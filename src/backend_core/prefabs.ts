@@ -69,9 +69,9 @@ export class PrefabDevelopment {
                 (refresh ??= []).push("Diagram.tsx");
             }
             if (refresh) for (const name of refresh) sources[name] = this.defaults[name];
-            const compiled: Record<string, string> = refresh ? { ...saved.compiled } : {};
+            const compiled: Record<string, string> = saved && refresh ? { ...saved.compiled } : {};
             for (const [name, source] of Object.entries(sources)) {
-                if (refresh && !refresh.includes(name) && name in saved.sources) continue;
+                if (saved && refresh && !refresh.includes(name) && name in saved.sources) continue;
                 compiled[name.replace(/\.tsx?$/, ".cjs")] = this.compile(name, source);
             }
             next = { sources, compiled };

@@ -4,11 +4,14 @@ import { validGeometry } from "../../backend_core/geometry";
 import { createKernelRequest } from "./api";
 import { createNodeMetadata } from "./node-type";
 import { createNodeState } from "./node-state";
+import { pendingBatches } from "./pending-batches";
 import { createVaultIndex } from "./vault-index";
 
 export function createPluginBackend(api: ISiyuan) {
     const request = createKernelRequest(api);
+    const { listPendingBatches, getPendingBatch, decidePendingBatch } = pendingBatches(api);
     return {
+        listPendingBatches, getPendingBatch, decidePendingBatch,
         ...createNodeMetadata(request), ...createNodeState(request),
         readVaultIndex: createVaultIndex(request),
         async saveGeometry(updates: VaultGeometry) {
