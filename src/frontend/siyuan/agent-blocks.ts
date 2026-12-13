@@ -65,7 +65,6 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         const loadTitle = async () => {
             const id = protyle.block.rootID;
             if (!id || !protyle.title) return;
-            if (titleAttrs.id !== id) titleAttrs = {};
             try {
                 const response = await fetchSyncPost("/api/attr/getBlockAttrs", { id });
                 if (alive && active && protyle.block.rootID === id && response.code === 0) { titleAttrs = response.data ?? {}; refresh(); }
@@ -93,7 +92,8 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             if (!alive) return;
             const viewport = content.getBoundingClientRect();
             syncDeletedBlocks(editor);
-            editorHighlights.set(editor, highlightChanges(editor));
+            if (titleAttrs.id !== protyle.block.rootID) titleAttrs = {};
+            editorHighlights.set(editor, highlightChanges(editor, protyle.title?.element, titleAttrs[BEFORE_AGENT]));
             syncHighlights(editorHighlights);
 
             const underPointer = point ? doc.elementFromPoint(point.x, point.y) : null;
@@ -182,13 +182,14 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
                 if (icon.classList.contains("ontology-agent-accept")) {
                     for (const child of target.querySelectorAll<HTMLElement>(PENDING_BLOCKS)) if (child.dataset.nodeId) cleared.push(child.dataset.nodeId);
                     await acceptAgentBlock(id, cleared.filter(blockId => blockId !== id));
-                } else await revertAgentBlock(id, extra);
+                } else await revertAgentBlock(id, extra, target === protyle.title?.element ? protyle.title : undefined);
                 if (alive && active) reflect(cleared, "");
             } catch (reason) { if (alive) showMessage(String(reason), 5000, "error"); }
             finally { busy = false; refresh(); }
         };
         const observer = new MutationObserver(refresh);
         observer.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [BEFORE_AGENT, "custom-agent-uri"] });
+        if (protyle.title) observer.observe(protyle.title.element, { subtree: true, childList: true, characterData: true });
         content.addEventListener("pointermove", move);
         content.addEventListener("pointerover", move);
         content.addEventListener("pointerleave", leave);

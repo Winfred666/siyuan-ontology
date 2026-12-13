@@ -105,3 +105,26 @@ test('document reviews clear only the baseline, remove NEW documents, or restore
     responses.delete(route);
   }
 });
+
+test('title Revert flushes pending input and refreshes the same native editor only after success', async () => {
+  const rename = '/api/filetree/renameDocByID';
+  responses.set('/api/attr/getBlockAttrs', { code: 0, data: { type: 'doc', [BEFORE_AGENT]: 'Previous title' } });
+  const title = {
+    element: { dataset: { nodeId: 'doc' } },
+    async flushPendingInput() { calls.push({ route: 'flush input' }); },
+    setTitle(text) { calls.push({ route: 'set title', text }); },
+  };
+  calls.length = 0;
+  await revertAgentBlock('doc', [], title);
+  assert.deepEqual(calls.slice(2).map(c => c.route), ['flush input', rename, '/api/attr/setBlockAttrs', 'set title']);
+  assert.equal(calls.at(-1).text, 'Previous title');
+
+  responses.set(rename, { code: -1, msg: 'rename failed' });
+  await assert.rejects(revertAgentBlock('doc', [], title), /rename failed/);
+  assert.equal(calls.at(-1).route, rename);
+  responses.delete(rename);
+  title.element.dataset.nodeId = 'other';
+  calls.length = 0;
+  await revertAgentBlock('doc', [], title);
+  assert.deepEqual(calls.slice(2).map(c => c.route), [rename, '/api/attr/setBlockAttrs']);
+});

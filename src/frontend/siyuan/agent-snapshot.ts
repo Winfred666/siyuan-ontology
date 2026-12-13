@@ -1,4 +1,4 @@
-import { fetchSyncPost } from "siyuan";
+import { fetchSyncPost, type IProtyle } from "siyuan";
 
 export const BEFORE_AGENT = "custom-ontology-before-agent";
 export const NEW_BLOCK = "__NEW__";
@@ -59,7 +59,9 @@ export async function acceptAgentBlock(id: string, extraClearIds: string[] = [])
     } else await clearBeforeAttr([id, ...extraClearIds]);
 }
 
-export async function revertAgentBlock(id: string, extraClearIds: string[] = []): Promise<{ deleted: boolean }> {
+type NativeTitle = IProtyle["title"] & { flushPendingInput?(): Promise<void> };
+
+export async function revertAgentBlock(id: string, extraClearIds: string[] = [], title?: NativeTitle): Promise<{ deleted: boolean }> {
     const attrs = await freshAttrs(id);
     const before = attrs[BEFORE_AGENT];
     if (!before) throw new Error("Block has no pre-agent text.");
@@ -70,9 +72,11 @@ export async function revertAgentBlock(id: string, extraClearIds: string[] = [])
         return { deleted: true };
     }
     if (attrs.type === "doc") {
+        if (title?.element.dataset.nodeId === id) await title.flushPendingInput?.();
         const renamed = await fetchSyncPost("/api/filetree/renameDocByID", { id, title: before });
         if (renamed.code !== 0) throw new Error(renamed.msg || "Could not revert document title.");
         await clearBeforeAttr([id, ...extraClearIds]);
+        if (title?.element.dataset.nodeId === id) title.setTitle(before);
         return { deleted: false };
     }
     const domResp = await fetchSyncPost("/api/block/getBlockDOM", { id });

@@ -53,3 +53,34 @@ test('deletion placeholder is read-only, prefix-only and removed when live conte
   text = ''; syncDeletedBlocks(editor); syncDeletedBlocks(editor, false);
   assert(!attrs.has('data-ontology-deleted-label'), 'unload restores the native editor');
 });
+
+test('native title highlights use the nested input once and clear independently of body edits', async t => {
+  const { collectEditableText, highlightChanges } = await import(native);
+  const original = globalThis.Element;
+  t.after(() => { if (original === undefined) delete globalThis.Element; else globalThis.Element = original; });
+  globalThis.Element = class {};
+  const titleText = { nodeType: 3, data: 'Gallery revised title' };
+  const title = {
+    matches: selector => selector === '.protyle-title',
+    querySelectorAll: selector => selector === '.protyle-title__input' ? [titleText] : [titleText, titleText],
+  };
+  const body = {
+    matches: () => false, getAttribute: () => 'Body original text', querySelector: () => null,
+    querySelectorAll: () => [{ nodeType: 3, data: 'Body fresh text' }],
+  };
+  const editor = {
+    querySelectorAll: () => [body],
+    ownerDocument: { createRange: () => ({
+      setStart(node, offset) { this.start = offset; },
+      setEnd(node, offset) { this.text = node.data.slice(this.start, offset); },
+    }) },
+  };
+  const highlights = before => highlightChanges(editor, title, before).map(range => range.text);
+  assert.equal(collectEditableText(title).text, titleText.data);
+  assert.deepEqual(highlights('__NEW__'), ['Gallery revised title', 'fresh']);
+  assert.deepEqual(highlights('Gallery previous title'), ['revised', 'fresh']);
+  titleText.data = 'Gallery final title';
+  assert.deepEqual(highlights('Gallery previous title'), ['final', 'fresh']);
+  assert.deepEqual(highlights(titleText.data), ['fresh']);
+  assert.deepEqual(highlights(''), ['fresh']);
+});

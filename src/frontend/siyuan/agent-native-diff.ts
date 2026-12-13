@@ -40,7 +40,8 @@ export function placeInContent(content: HTMLElement, element: HTMLElement, x: nu
 }
 
 export function collectEditableText(block: HTMLElement) {
-    const editables = [...block.querySelectorAll<HTMLElement>('[contenteditable="true"]')];
+    const selector = block.matches(".protyle-title") ? ".protyle-title__input" : '[contenteditable="true"]';
+    const editables = block.querySelectorAll<HTMLElement>(selector);
     const segments: TextSegment[] = [];
     const parts: string[] = [];
     let length = 0;
@@ -116,18 +117,25 @@ export function syncHighlights(editorHighlights: Map<HTMLElement, Range[]>) {
     const registry = host.CSS?.highlights;
     const HighlightCtor = host.Highlight;
     if (!registry || !HighlightCtor) return;
-    const all = [...editorHighlights.values()].flat();
+    const all = [...editorHighlights.values()].flat().filter(range =>
+        range.startContainer.parentElement?.closest(".protyle-title")?.getClientRects().length !== 0,
+    );
     if (all.length) registry.set("ontology-agent-added", new HighlightCtor(...all));
     else registry.delete("ontology-agent-added");
 }
 
-export function highlightChanges(editor: HTMLElement) {
+export function highlightChanges(editor: HTMLElement, title?: HTMLElement, titleBefore?: string) {
     const ranges: Range[] = [];
+    const add = (block: HTMLElement, before: string) => {
+        const { text, segments } = collectEditableText(block);
+        const added: CharRange[] = before === NEW_BLOCK ? [[0, text.length]] : diffText(before, text).added;
+        ranges.push(...buildRanges(editor.ownerDocument, segments, added));
+    };
+    if (title && titleBefore) add(title, titleBefore);
     for (const block of editor.querySelectorAll<HTMLElement>(PENDING_BLOCKS)) {
         const before = block.getAttribute(BEFORE_AGENT);
         if (!before || before === NEW_BLOCK || block.querySelector(MODIFIED_BLOCKS)) continue;
-        const { text, segments } = collectEditableText(block);
-        ranges.push(...buildRanges(editor.ownerDocument, segments, diffText(before, text).added));
+        add(block, before);
     }
     return ranges;
 }
