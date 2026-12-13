@@ -1,16 +1,15 @@
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, showMessage, type Plugin, type Tab } from "siyuan";
 import type { ActionEvent } from "@openuidev/react-lang";
-import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
+import type { OpenUIHost } from "../../frontend_core/fcomponent/runtime-host";
 import { parseOpenUiUri } from "../../frontend_core/fgeneral/openui-uri";
 import { OpenUIPrefab } from "../../frontend_core/fcomponent/openui-prefab";
 
 const TAB_TYPE = "ontology_openui_uri";
 
-const components = Object.values(openuiLibrary.components);
-const parseUri = (href: string) => parseOpenUiUri(href, components);
-
-export function registerOpenUiUriTabs(plugin: Plugin) {
+export function registerOpenUiUriTabs(plugin: Plugin, host: OpenUIHost) {
+    const components = Object.values(host.library.components);
+    const parseUri = (href: string) => parseOpenUiUri(href, components);
     let active = true;
     const views = new Map<Element, { uri: string; tab: Tab; root: Root; container: HTMLElement }>();
     const pending = new Set<string>();
@@ -42,7 +41,7 @@ export function registerOpenUiUriTabs(plugin: Plugin) {
                 const root = createRoot(container);
                 views.set(this.element, { uri: binding.uri, tab: this.tab, root, container });
                 this.data = binding;
-                root.render(<OpenUIPrefab {...binding} onAction={onAction}
+                root.render(<OpenUIPrefab host={host} {...binding} onAction={onAction}
                     onError={errors => errors.forEach(item => error(item.message))} />);
             } catch (reason) { error(reason); this.tab.close(); }
         },

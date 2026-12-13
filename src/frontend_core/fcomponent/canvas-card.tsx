@@ -6,14 +6,14 @@ import { canOpenPrefabView, prefabIconView, type PrefabActions, type PrefabProps
 import { CardHeader } from "./card-header";
 import { CanvasBody, useNodeVisible } from "./canvas-body";
 import { FrameSummary } from "./frame-summary";
-import type { HostCapabilities } from "../../contracts/host-capabilities";
+import type { OpenUIHost } from "./runtime-host";
 import { CARD_MIN, FRAME_MIN } from "../fgeneral/flow";
 
 export type CanvasCardNode = Node<{
     record: VaultNode;
     actions: PrefabActions;
     DocumentEditor: PrefabProps["DocumentEditor"];
-    host: HostCapabilities;
+    host: OpenUIHost;
     resize: (id: string, geometry: VaultNodeGeometry) => void;
     compactFrame: (id: string) => void;
     masked?: boolean;

@@ -58,7 +58,7 @@ function environment(t) {
   };
   stubs.roots.length = stubs.calls.length = stubs.messages.length = 0;
   const plugin = { name: 'ontology', app: {}, addTab: stubs.configure };
-  const service = registerOpenUiUriTabs(plugin);
+  const service = registerOpenUiUriTabs(plugin, { library: openuiLibrary });
   t.after(() => { service.dispose(); Object.assign(globalThis, original); });
   return { service, Element, click, removed: () => removed };
 }

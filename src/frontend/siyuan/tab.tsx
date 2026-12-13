@@ -5,7 +5,7 @@ import { DocumentLinkDrag } from "../../frontend_core/fcomponent/document-link-d
 import { dragDocumentLinks } from "./document-links";
 import { createRoot, type Root } from "react-dom/client";
 import { getActiveTab, getAllModels, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
-import type { HostCapabilities } from "../../contracts/host-capabilities";
+import type { OpenUIHost } from "../../frontend_core/fcomponent/runtime-host";
 import { Canvas } from "../../frontend_core/fgeneral/canvas";
 
 import { createVaultGraph } from "./vault-graph";
@@ -22,7 +22,7 @@ import { createDocumentFocus } from "./document-focus";
 const TAB_TYPE = "ontology_canvas";
 const GRAPH_ID = "graph_base";
 
-export function registerCanvasTab(plugin: Plugin, host: HostCapabilities) {
+export function registerCanvasTab(plugin: Plugin, host: OpenUIHost) {
     const backend = pluginBackend(plugin);
     let active = true;
     const roots = new Map<Element, { root: Root; observer: MutationObserver; resize: ResizeObserver }>();

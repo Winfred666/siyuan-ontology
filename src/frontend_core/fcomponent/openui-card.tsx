@@ -1,19 +1,13 @@
-import { Renderer, type OpenUIError, type RendererProps } from "@openuidev/react-lang";
-import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
+import type { OpenUIError } from "@openuidev/react-lang";
+import { OpenUIRenderer } from "./openui-library";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { PrefabProps } from "./prefab-registry";
 import { CardHeader } from "./card-header";
 import { ViewError } from "./view-error";
 import { useNodeState } from "./use-node-state";
-import type { HostCapabilities } from "../../contracts/host-capabilities";
 import "./openui.scss";
 
-export interface OpenUIHost extends HostCapabilities {
-    readonly toolsForSource?: (source: string) => RendererProps["toolProvider"];
-    readonly onAction?: RendererProps["onAction"];
-}
-
-type ContentProps = Pick<PrefabProps, "node" | "mode" | "interactive"> & { host: OpenUIHost };
+type ContentProps = Pick<PrefabProps, "node" | "mode" | "interactive" | "host">;
 
 export function OpenUIContent(props: ContentProps) {
     return <PersistentContent key={props.node.prefab?.blockId ?? props.node.id} {...props} />;
@@ -38,7 +32,7 @@ function PersistentContent({ node, mode, host, interactive = mode === "tab" }: C
     return <div className="ontology-openui-content nodrag nopan nowheel" inert={!interactive}>
         {state.error && <ViewError error={state.error} />}
         {errors.map((error, index) => <ViewError key={index} error={error.message} />)}
-        {state.initial ? <Renderer key={session.key} library={openuiLibrary} toolProvider={toolProvider} response={source}
+        {state.initial ? <OpenUIRenderer key={session.key} host={host} toolProvider={toolProvider} response={source}
             initialState={session.initial} onStateUpdate={interactive ? update : undefined} onError={onError} onAction={interactive ? onAction : undefined} />
             : !state.error && <div role="status">Loading saved state…</div>}
     </div>;

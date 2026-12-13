@@ -1,12 +1,12 @@
 import { createRoot } from "react-dom/client";
 import type { Plugin } from "siyuan";
-import type { HostCapabilities } from "../../contracts/host-capabilities";
+import type { OpenUIHost } from "../../frontend_core/fcomponent/runtime-host";
 import { OpenUIInline } from "../../frontend_core/fcomponent/openui-inline";
 import { ViewError } from "../../frontend_core/fcomponent/view-error";
 
 const INITIAL_CONTENT = 'root = Stack([Text("text", "OpenUI"), Input("text", "Text", "text", null, $text)])\n$text = ""';
 
-export function registerOpenUIBlocks(plugin: Plugin, host: HostCapabilities, openInTab: (id: string) => void) {
+export function registerOpenUIBlocks(plugin: Plugin, host: OpenUIHost, openInTab: (id: string) => void) {
     plugin.customBlockRenders.openui = {
         render({ element, content, setContent }) {
             element.classList.add("ontology-root");

@@ -1,11 +1,10 @@
-import type { HostProps } from "../../frontend_core/fcomponent/runtime-host";
+import type { HostProps, OpenUIHost } from "../../frontend_core/fcomponent/runtime-host";
 import type { VaultGraphPort } from "../../frontend_core/fgeneral/canvas";
 import { DocumentIconRenderer } from "../../frontend_core/fcomponent/document-icon";
 import { NativeDocumentIcon } from "./document-icon";
 import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { openTab, showMessage, type Plugin, type Tab } from "siyuan";
-import type { HostCapabilities } from "../../contracts/host-capabilities";
 import type { VaultNode } from "../../contracts/vault-graph";
 import { Prefab, canOpenPrefabView, type PrefabProps } from "../../frontend_core/fcomponent/prefab-registry";
 
@@ -37,7 +36,7 @@ function NativeCardTab({ nodeId, graph, close, host, DocumentEditor }: HostProps
         DocumentEditor={DocumentEditor} interactive /></div> : null;
 }
 
-export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: HostCapabilities, DocumentEditor: PrefabProps["DocumentEditor"], activateDocument: (id: string) => void) {
+export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: OpenUIHost, DocumentEditor: PrefabProps["DocumentEditor"], activateDocument: (id: string) => void) {
     let active = true;
     const views = new Map<Element, { nodeId: string; tab: Tab; root: Root; container: HTMLElement; disposeFocus: () => void }>();
     const pending = new Set<string>();

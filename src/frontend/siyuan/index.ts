@@ -2,7 +2,7 @@ import openuiStyles from "@openuidev/react-ui/components.css?raw";
 import { pluginBackend } from "./backend";
 import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { createHttpProvider } from "./openui-http";
-import type { OpenUIHost } from "../../frontend_core/fcomponent/openui-card";
+import { loadOpenUI } from "./prefab-bundle";
 import { Plugin, showMessage } from "siyuan";
 import { registerOpenUIBlocks } from "./openui-block";
 import { registerCanvasTab } from "./tab";
@@ -18,6 +18,7 @@ import { registerPendingCapabilities } from "./pending-capabilities";
 import { registerPendingDock } from "./pending";
 
 export default class OntologyCanvasPlugin extends Plugin {
+    private bundle?: AbortController;
     private readonly openuiStyle = document.createElement("style");
     private setup?: ReturnType<typeof createSetup>;
     private canvas?: ReturnType<typeof registerCanvasTab>;
@@ -27,8 +28,15 @@ export default class OntologyCanvasPlugin extends Plugin {
     private disposePending?: () => void;
     private uriTabs?: ReturnType<typeof registerOpenUiUriTabs>;
 
-    onload() {
+    async onload() {
         const error = (message: string) => showMessage(message, 5000, "error");
+        this.bundle = new AbortController();
+        const { signal } = this.bundle;
+        const { library, frontCss } = await loadOpenUI(signal).catch(reason => {
+            if (!signal.aborted) error(`Could not load OpenUI bundle: ${String(reason)}`);
+            return { library: openuiLibrary, frontCss: "" };
+        });
+        if (signal.aborted) return;
         const debounceSettings = createDebounceSettings(this);
         void debounceSettings.loaded.catch(reason => error(String(reason)));
         this.setting = createNativeSettings(debounceSettings);
@@ -37,17 +45,14 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.disposeDrag = registerDocumentDrag();
         const styles = openuiStyles.replace(/:root(?:\[data-openui-theme=dark\]|:not\(\[data-openui-theme=light\]\))/g, ":where([data-theme-mode=dark] :scope)")
             .replace(/:root/g, ":where(:scope)");
-        this.openuiStyle.textContent = `@scope (.ontology-root, body > [class^="openui-"], [data-radix-popper-content-wrapper] > [class^="openui-"]) { ${styles} }`;
+        this.openuiStyle.textContent = `@scope (.ontology-root, body > [class^="openui-"], [data-radix-popper-content-wrapper] > [class^="openui-"]) { ${styles} }\n${frontCss}`;
         document.head.append(this.openuiStyle);
         const backend = pluginBackend(this);
         registerPendingCapabilities(this);
         this.disposePending = registerPendingDock(this);
-        this.uriTabs = registerOpenUiUriTabs(this);
-        const host = Object.freeze({
-            ...createHostCapabilities(backend),
-            toolsForSource: createHttpProvider(openuiLibrary),
-            onAction: this.uriTabs.onAction,
-        } satisfies OpenUIHost);
+        const runtime = { ...createHostCapabilities(backend), library };
+        this.uriTabs = registerOpenUiUriTabs(this, runtime);
+        const host = Object.freeze({ ...runtime, toolsForSource: createHttpProvider(library), onAction: this.uriTabs.onAction });
         this.disposeAgentBlocks = registerAgentBlocks(this, this.uriTabs.openOpenUiUri);
         this.canvas = registerCanvasTab(this, host);
         registerOpenUIBlocks(this, host, this.canvas.openInTab);
@@ -59,6 +64,7 @@ export default class OntologyCanvasPlugin extends Plugin {
     }
 
     onunload() {
+        this.bundle?.abort();
         this.openuiStyle.remove();
         this.disposePending?.();
         this.disposePending = undefined;
