@@ -62,7 +62,7 @@ export function createAgentCapabilities(api: ISiyuan) {
     async function start() {
         stopped = false;
         try {
-            await bind("write_batch", WriteBatch, "Batch Markdown leaf edits, canvas creations or staged document moves/deletes. Reuse batch_id only with the same agent_uri and reason. Fence OpenUI with ;;;ontology/openui and ;;; on separate lines, not backticks. Written blocks: id, type, content. SiYuan blocks.type: d/p/h/c/custom (document/paragraph/heading/code/custom). " + proseRule, async input => {
+            await bind("write_batch", WriteBatch, "Batch Markdown leaf edits, canvas creations and document changes. Document moves and deletions execute immediately. Confirm acknowledges them; Reject cannot undo them. Reuse batch_id only with the same agent_uri and reason. Fence OpenUI with ;;;ontology/openui and ;;; on separate lines, not backticks. Written blocks: id, type, content. SiYuan blocks.type: d/p/h/c/custom (document/paragraph/heading/code/custom). " + proseRule, async input => {
                 const warnings: Record<number, unknown> = {};
                 for (const op of input.operations) if (op.action === "create_node") validatePath(op.path);
                 const sources = input.operations.flatMap(op => "markdown" in op ? openUISources(op.markdown) : []);
