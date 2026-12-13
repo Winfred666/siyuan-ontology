@@ -3,16 +3,17 @@ import { useEffect, useState } from "react";
 import { StarterPackage } from "./starter-package-view";
 import { configureSetupAgents, readSetupContext, setupRequest, readSetupInstallation, type SetupInstallation } from "./setup-api";
 import { execHandoff, installerPath, type SetupPlatform } from "./setup-policy";
-import { agentHandoff } from "./setup-prompts";
+import { agentHandoff, prefabHandoff } from "./setup-prompts";
 import { openInstallerInTerminal } from "./desktop";
 import { CopyBlock } from "./setup-copy";
 
 export type SetupState = { complete: boolean };
 
-type StepId = "vault" | "agents" | "exec";
+type StepId = "vault" | "prefabs" | "agents" | "exec";
 
 const STEPS: readonly { id: StepId; label: string }[] = [
     { id: "vault", label: "Vault" },
+    { id: "prefabs", label: "Frontend Prefabs" },
     { id: "agents", label: "Agent Setup" },
     { id: "exec", label: "/exec" },
 ];
@@ -30,6 +31,8 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
     const [installation, setInstallation] = useState<SetupInstallation | null>(null);
     const [executionConsent, setExecutionConsent] = useState(false);
     const [notebooks, setNotebooks] = useState<{ id: string; name: string }[] | null>();
+    const [prefabCommand, setPrefabCommand] = useState(() => prefabHandoff(window.location.origin));
+    const [noteWriter, setNoteWriter] = useState<string>();
     const [agentsReady, setAgentsReady] = useState(false);
     const [execCommand, setExecCommand] = useState<string | null>(null);
     const [installer, setInstaller] = useState("");
@@ -47,6 +50,7 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
         void readSetupContext(signal).then(
             context => { if (!signal.aborted) {
                 if (context.applied) setAgentsReady(true);
+                setNoteWriter(context.noteWriter);
                 setPlatform(context.platform);
                 setAgentCommand(agentHandoff(context.endpoint));
                 setStopCommand(execHandoff(context.workspace, context.platform, "stop"));
@@ -87,7 +91,7 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
         }
     };
 
-    const done = { vault: !!notebooks, agents: agentsReady, exec: installation?.exec };
+    const done = { vault: !!notebooks, prefabs: false, agents: agentsReady, exec: installation?.exec };
     const currentIndex = STEPS.findIndex(item => item.id === step);
     const nextStep = STEPS[currentIndex + 1]?.id;
     const prevStep = STEPS[currentIndex - 1]?.id;
@@ -98,7 +102,7 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
                 key={item.id}
                 type="button"
                 className={`ontology-setup__step${step === item.id ? " is-active" : ""}`}
-                aria-label={`${item.label}: ${done[item.id] ? "Done" : "Pending"}`}
+                aria-label={`${item.label}: ${item.id === "prefabs" ? "Optional" : done[item.id] ? "Done" : "Pending"}`}
                 aria-current={step === item.id ? "step" : undefined}
                 disabled={busy}
                 onClick={() => goTo(item.id)}
@@ -112,14 +116,27 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
             {step === "vault" && notebooks === null && <p role="alert">Could not load notebooks.</p>}
             {step === "vault" && notebooks && <StarterPackage notebooks={notebooks} signal={signal} open={openStarter} />}
 
+            {step === "prefabs" && <>
+                <p className="ontology-setup__hint">
+                    Optional. Built-in OpenUI widgets need no setup. Run this command in Bash outside SiYuan to install <code>Diagram</code>,
+                    a sample widget you can edit in <code>prefab-starter</code>. Reload SiYuan to try it.
+                    Only the last custom project you install is active.
+                </p>
+                <CopyBlock title="prefab command" code={prefabCommand} onChange={setPrefabCommand} />
+            </>}
+
             {step === "agents" && <>
+                <p className="ontology-setup__hint">Apply enables Ontology tools for Agent and exposes them over MCP. It blocks direct native writes in both and updates the Ontology instructions.
+                    {noteWriter && <> Guarded note writer: <code>{noteWriter}</code>.</>}</p>
                 <button type="button" className="b3-button" disabled={busy} onClick={() => {
                     setBusy(true);
                     setMessage("");
                     void configureSetupAgents(signal).then(context => {
                         if (!signal.aborted) {
                             setAgentCommand(agentHandoff(context.endpoint));
-                            setAgentsReady(true);
+                            setNoteWriter(context.noteWriter);
+                            setAgentsReady(context.applied);
+                            if (!context.applied) setMessage("Could not verify Agent and MCP settings. Try applying again.");
                         }
                     }).catch(() => {
                         if (!signal.aborted) setMessage("Could not complete Agent Setup. Check the plugin is enabled, then try again.");

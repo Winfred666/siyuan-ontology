@@ -35,7 +35,9 @@ export async function readSetupContext(signal: AbortSignal) {
     const applied = content === instructions.content
         && matches(ai.agent.capabilityPolicy, patch.ai.agent.capabilityPolicy)
         && matches(ai.mcp.exposurePolicy, patch.ai.mcp.exposurePolicy);
-    return { patch, applied, instructions, content, endpoint: new URL(contract.endpoint, window.location.origin).href, workspace: workspace.workspaceDir, platform: platform as SetupPlatform };
+    const noteWriter = contract.capabilities.map(({ id }) => id.split("/").pop())
+        .find(name => name?.split("_").includes("write"));
+    return { patch, applied, instructions, content, noteWriter, endpoint: new URL(contract.endpoint, window.location.origin).href, workspace: workspace.workspaceDir, platform: platform as SetupPlatform };
 }
 
 export async function configureSetupAgents(signal: AbortSignal) {
@@ -45,7 +47,7 @@ export async function configureSetupAgents(signal: AbortSignal) {
         await setupRequest("/api/ai/agent/setInstructions", { content, revision: instructions.revision }, signal);
     }
     await setupRequest("/api/setting/patch", context.patch, signal);
-    return context;
+    return readSetupContext(signal);
 }
 
 export type SetupInstallation = { exec: boolean };

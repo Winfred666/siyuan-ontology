@@ -26,7 +26,7 @@ export function createSetup(plugin: Pick<Plugin, "loadData" | "saveData" | "sett
         const container = document.createElement("div");
         const root = createRoot(container);
         dialog = new Dialog({
-            title: "Ontology Setup", hideCloseIcon: false, width: "560px", content: '<div data-ontology-setup></div>',
+            title: "Ontology Setup", hideCloseIcon: false, width: "min(740px, 94vw)", content: '<div data-ontology-setup></div>',
             destroyCallback() {
                 controller.abort();
                 root.unmount();
@@ -39,7 +39,7 @@ export function createSetup(plugin: Pick<Plugin, "loadData" | "saveData" | "sett
             openStarter={id => { void openTab({ app: plugin.app, doc: { id } }); dialog?.destroy(); }} />);
     };
     plugin.setting.addItem({
-        title: "Setup", description: "Set up your vault, CLI, agents and optional /exec engine.", direction: "row",
+        title: "Setup", description: "Set up your vault and agents, with optional frontend prefabs and /exec.", direction: "row",
         createActionElement() {
             const button = document.createElement("button");
             button.className = "b3-button b3-button--outline";

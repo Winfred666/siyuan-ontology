@@ -9,13 +9,25 @@ const moduleURL = source => `data:text/javascript;base64,${Buffer.from(ts.transp
 }).outputText).toString("base64")}`;
 const promptURL = moduleURL(await readFile(new URL("./setup-prompts.ts", import.meta.url), "utf8"));
 const policyURL = moduleURL(await readFile(new URL("./setup-policy.ts", import.meta.url), "utf8"));
-const { instructionMarker, siyuanInstructions, setupInstructions, agentHandoff } = await import(promptURL);
+const { instructionMarker, siyuanInstructions, setupInstructions, agentHandoff, prefabHandoff } = await import(promptURL);
 const { setupPolicyPatch, execHandoff, installerPath } = await import(policyURL);
 const apiURL = moduleURL((await readFile(new URL("./setup-api.ts", import.meta.url), "utf8"))
     .replace('"./setup-policy"', JSON.stringify(policyURL)).replace('"./setup-prompts"', JSON.stringify(promptURL)));
 const { readSetupContext, readSetupInstallation, configureSetupAgents } = await import(apiURL);
-const contract = { endpoint: "/mcp", capabilities: [{ id: "plugin/backend/ontology/note_write", name: "note_write" }],
+const contract = { endpoint: "/mcp", capabilities: [{ id: "plugin/live/write_batch", name: "plugin__ontology__write_batch__abc123" }],
     requiredNativeDeny: ["native/backend/block"] };
+
+test("prefab command creates a fresh external starter and runs its deploy script against the current host", () => {
+    const command = prefabHandoff("https://example.test:7443");
+    assert.equal(spawnSync("bash", ["-n", "-c", command]).status, 0);
+    assert.match(command, /mkdir prefab-starter && cd prefab-starter &&/);
+    assert.ok(command.includes("github.com/Winfred666/siyuan-ontology/"));
+    assert.ok(command.includes("templates/prefab-starter"));
+    assert.ok(command.includes("PREFAB_BASE_URL='https://example.test:7443/plugin/private/ontology'"));
+    assert.match(command, /PREFAB_SOURCE_URI=.*pathToFileURL\(process.cwd\(\)\)/);
+    assert.match(command, /pnpm install &&[^]*pnpm run deploy/);
+    assert.doesNotMatch(command, /token|authorization|git clone|pnpm (run )?build/i);
+});
 
 test("published policy overrides both scopes without replacing unrelated choices, defaults or servers", () => {
     const previous = { default: "allow", overrides: { "plugin/keep": "allow", "native/frontend/open_search": "deny", "native/backend/search": "deny", "native/backend/block": "allow" } };
@@ -54,9 +66,10 @@ test("Apply and rerun read fresh native settings and instructions without adding
     const ai = { providers: [{ id: "keep" }], agent: { temperature: 0.5, capabilityPolicy: { default: "deny", overrides: { "plugin/keep": "allow" } } },
         mcp: { exposurePolicy: { default: "allow", overrides: {} }, servers: [{ id: "keep", headers: { private: "unchanged" } }] } };
     let instructions = { content: "My prompt", revision: "first" }, reads = 0, writes = 0;
+    let capabilities = contract.capabilities;
     t.mock.method(globalThis, "fetch", async (path, options) => {
         assert.equal(options.credentials, "same-origin");
-        if (path === "/plugin/private/ontology/agent/capabilities") return Response.json(contract);
+        if (path === "/plugin/private/ontology/agent/capabilities") return Response.json({ ...contract, capabilities });
         const data = JSON.parse(options.body);
         if (path === "/api/system/getConf") { reads++; return Response.json({ code: 0, data: { conf: { ai, system: { os: "windows" } } } }); }
         if (path === "/api/system/getWorkspaceInfo") return Response.json({ code: 0, data: { workspaceDir: "C:/owned/notes" } });
@@ -71,21 +84,34 @@ test("Apply and rerun read fresh native settings and instructions without adding
         } else assert.fail(path);
         return Response.json({ code: 0, data: null });
     });
-    const context = await configureSetupAgents(new AbortController().signal);
+    const signal = new AbortController().signal;
+    const context = await configureSetupAgents(signal);
     assert.equal(context.platform, "win32");
     assert.equal(context.endpoint, "http://localhost:1234/mcp");
+    assert.equal(context.noteWriter, "write_batch");
+    assert.equal(context.applied, true);
+    for (const policy of [ai.agent.capabilityPolicy, ai.mcp.exposurePolicy]) {
+        assert.equal(policy.overrides[contract.capabilities[0].id], "allow");
+        assert.equal(policy.overrides[contract.requiredNativeDeny[0]], "deny");
+    }
     ai.agent.capabilityPolicy.overrides["plugin/added-between-runs"] = "deny";
     instructions.content += "\n\nNew user paragraph.";
-    await configureSetupAgents(new AbortController().signal);
-    assert.equal(reads, 2);
+    await configureSetupAgents(signal);
+    assert.equal(reads, 4);
     assert.equal(writes, 1);
     assert.equal(instructions.content, `${instructionMarker}\n${siyuanInstructions}\n\nMy prompt\n\nNew user paragraph.`);
     assert.equal(ai.agent.capabilityPolicy.overrides["plugin/added-between-runs"], "deny");
     assert.deepEqual(ai.mcp.servers, [{ id: "keep", headers: { private: "unchanged" } }]);
-    const signal = new AbortController().signal;
     assert.equal((await readSetupContext(signal)).applied, true);
     ai.mcp.exposurePolicy.overrides["native/backend/block"] = "allow";
     assert.equal((await readSetupContext(signal)).applied, false);
+    ai.mcp.exposurePolicy.overrides["native/backend/block"] = "deny";
+    delete ai.agent.capabilityPolicy.overrides[contract.capabilities[0].id];
+    assert.equal((await readSetupContext(signal)).applied, false);
+    capabilities = [{ id: "plugin/live/guarded_write", name: "plugin__ontology__guarded_write__def456" }];
+    assert.equal((await readSetupContext(signal)).noteWriter, "guarded_write");
+    capabilities = [];
+    assert.equal((await readSetupContext(signal)).noteWriter, undefined);
     assert.equal(ai.agent.temperature, 0.5);
     assert.deepEqual(ai.providers, [{ id: "keep" }]);
 });
