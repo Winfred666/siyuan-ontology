@@ -28,6 +28,9 @@ console.log("outputDir=>", outputDir);
 console.log("buildTarget=>", buildTarget);
 
 export default defineConfig(buildTarget === "kernel" ? {
+    define: {
+        __OPENUI_COMPONENT_NAMES__: JSON.stringify(Object.keys((await import("@openuidev/react-ui/genui-lib")).openuiLibrary.components)),
+    },
     build: {
         outDir: outputDir,
         emptyOutDir: false,
