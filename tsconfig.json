@@ -39,9 +39,7 @@
         "src/frontend/**/*.ts",
         "src/frontend/**/*.tsx",
         "src/frontend_core/**/*.ts",
-        "src/frontend_core/**/*.tsx",
-        "src/frontend_prefabs/**/*.ts",
-        "src/frontend_prefabs/**/*.tsx"
+        "src/frontend_core/**/*.tsx"
     ],
     "references": [
         {

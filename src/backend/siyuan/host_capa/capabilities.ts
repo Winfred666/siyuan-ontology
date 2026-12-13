@@ -3,7 +3,6 @@ import { z } from "zod/v4";
 import { createKernelRequest } from "../api";
 import { createAgentNotes, agentURI } from "./notes";
 import { createAgentCanvas } from "./canvas";
-import type { createPrefabService } from "../prefab-service";
 
 const id = z.string().regex(/^\d{14}-[a-z0-9]{7}$/);
 const uri = z.string().min(1).describe("Real source URI supplied by the outermost agent host; session, issue, thread, comment or run. Never invent one.");
@@ -16,15 +15,13 @@ const rectangle = z.object({ x: z.number(), y: z.number(), width: z.number().pos
 const canvas = z.object({ action: z.enum(["read", "update", "pack", "stack", "align", "distribute", "move_group"]),
     node_ids: z.array(id).min(1), rect: rectangle.optional(), near: id.optional(), agent_uri: uri.optional(),
     gap: z.number().nonnegative().optional(), axis: z.string().optional(), edge: z.string().optional(), dx: z.number().optional(), dy: z.number().optional() }).strict();
-const prefab = z.object({ action: z.enum(["list", "read", "search", "develop"]),
-    name: z.string().regex(/^[\w-][\w.-]*\.(?:tsx?|css)$/).optional(), query: z.string().optional(), source: z.string().optional(), agent_uri: uri.optional() }).strict();
 
 export const requiredNativeDeny = ["asset", "attr", "bazaar", "block", "bookmark", "dailynote", "database", "document", "file", "history",
     "http_request", "image", "import", "inbox", "mcp", "memory", "notebook", "pdf", "ref", "repo", "skill", "snippet", "sync", "tag", "template", "unzip", "web_fetch"]
     .map(name => `native/backend/${name}`);
 const safeNativeReads = ["sql", "search", "outline", "export", "system", "workspace", "log", "question"].map(name => `native/backend/${name}`);
 
-export function createAgentCapabilities(api: ISiyuan, prefabs: ReturnType<typeof createPrefabService>) {
+export function createAgentCapabilities(api: ISiyuan) {
     const notes = createAgentNotes(createKernelRequest(api), api.storage);
     const geometry = createAgentCanvas(createKernelRequest(api), notes);
     const registered = new Map<string, IRegisteredCapability>();
@@ -44,7 +41,7 @@ export function createAgentCapabilities(api: ISiyuan, prefabs: ReturnType<typeof
             policy: { default: "deny", overrides }, policyTargets: ["ai.agent.capabilityPolicy", "ai.mcp.exposurePolicy"],
             nativeRequirements: ["Initialize the native data repo key before sidechat write tools; SiYuan snapshots localWrite capabilities before dispatch.", "Enable native access authentication for unauthenticated HTTP 401."],
             readGuidance: "Use native sql, search, outline and export reads. SiYuan policies operate per capability, not per action; raw block/document/attr read actions are disabled with their writes.",
-            review: "Note __DELETE__ is an empty paragraph plus its original before-agent text, not a replacement baseline sentinel. Geometry preserves content baselines. Prefab development uses the existing validated source publication and a separate agent-prefabs audit record." };
+            review: "Note __DELETE__ is an empty paragraph plus its original before-agent text, not a replacement baseline sentinel. Geometry preserves content baselines." };
     }
     async function bind<T extends z.ZodRawShape>(name: string, schema: z.ZodObject<T>, description: string,
         handler: (input: z.infer<z.ZodObject<T>>) => unknown | Promise<unknown>, writes = true, actionEffects?: Record<string, { localRead?: boolean; localWrite?: boolean }>) {
@@ -75,21 +72,6 @@ export function createAgentCapabilities(api: ISiyuan, prefabs: ReturnType<typeof
                 }
                 return geometry.layout({ ...input, action: input.action, agent_uri });
             }, false, Object.fromEntries(["update", "pack", "stack", "align", "distribute", "move_group"].map(action => [action, { localRead: true, localWrite: true }])));
-            await bind("prefab", prefab, "Discover active OpenUI TS/TSX/CSS sources: list/read/search. develop reuses the native shared validator and compiler, publishes accepted CJS 1:1, and records provenance plus immutable original source in plugin storage. No arbitrary HTTP/run passthrough.", async input => {
-                if (input.action === "list") return { files: prefabs.files() };
-                if (input.action === "search") {
-                    if (!input.query) throw new Error("query is required.");
-                    return { files: prefabs.files().filter(file => prefabs.source(file.source)?.includes(input.query!)) };
-                }
-                if (!input.name) throw new Error("name is required.");
-                if (input.action === "read") {
-                    const source = prefabs.source(input.name);
-                    if (source === undefined) throw new Error("Prefab source not found.");
-                    return { name: input.name, source };
-                }
-                if (input.source === undefined) throw new Error("source is required.");
-                return prefabs.develop(input.name, input.source, agentURI(input.agent_uri ?? ""));
-            }, false, { develop: { localRead: true, localWrite: true } });
             await bind("agent_contract", z.object({}).strict(), "Read registered capability IDs and the required native Agent/MCP policy. Setup must apply it to both Agent and MCP scopes; the plugin never changes user policy automatically.", contract, false);
         } catch (error) { await stop(); throw error; }
     }

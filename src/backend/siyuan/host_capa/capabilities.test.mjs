@@ -123,7 +123,7 @@ test('both writers reject the entire request before staging, including 47 words 
         const data = await f.request(path, JSON.parse(body));
         return { ok: true, json: async () => ({ code: 0, data }) };
     };
-    await createAgentCapabilities(r.api, {}).start();
+    await createAgentCapabilities(r.api).start();
     const prose = 'alpha '.repeat(46) + 'representation';
     assert.equal(prose.length, 290);
     assert.equal(prose.split(' ').length, 47);
@@ -174,38 +174,38 @@ function registry(failAt) {
     return { api, tools, removed };
 }
 test('registers one native table with strict schemas/effects, publishes host IDs/policy, unregisters on unload', async () => {
-    const f = registry(), caps = createAgentCapabilities(f.api, { files: () => [] });
+    const f = registry(), caps = createAgentCapabilities(f.api);
     await caps.start();
-    assert.deepEqual([...f.tools.keys()], ['note_write','create_node','canvas','prefab','agent_contract']);
+    assert.deepEqual([...f.tools.keys()], ['note_write','create_node','canvas','agent_contract']);
     const contract = await f.tools.get('agent_contract').handler({});
     assert.equal(contract.endpoint, '/mcp');
-    assert.equal(contract.capabilities.length, 5);
-    assert.deepEqual(await f.tools.get('prefab').handler({action:'list'}), {files:[]});
+    assert.equal(contract.capabilities.length, 4);
     assert.equal(contract.policy.default, 'deny');
     assert.equal(contract.policy.overrides['native/backend/block'], 'deny');
     assert.equal(contract.policy.overrides['native/backend/http_request'], 'deny');
     assert.equal(contract.policy.overrides['native/backend/sql'], 'allow');
     for (const tool of contract.capabilities) assert.equal(contract.policy.overrides[tool.id], 'allow');
-    assert.deepEqual(f.tools.get('prefab').record.actionEffects.develop, { localRead: true, localWrite: true });
     await assert.rejects(f.tools.get('note_write').handler({ action:'update', id:BLOCK, markdown:'x', agent_uri:URI, attrs:{} }));
-    const handler = f.tools.get('prefab').handler;
+    const handler = f.tools.get('agent_contract').handler;
     await caps.stop();
     assert.equal(f.tools.size, 0);
-    await assert.rejects(handler({action:'list'}), /unloading/);
+    await assert.rejects(handler({}), /unloading/);
 });
 
 test('partial registration rolls back and capability unload drains active handlers', async () => {
     const failed = registry('canvas');
-    await assert.rejects(createAgentCapabilities(failed.api, {}).start(), /registration failed/);
+    await assert.rejects(createAgentCapabilities(failed.api).start(), /registration failed/);
     assert.equal(failed.tools.size, 0);
-    const f = registry(); let release;
-    const gate = new Promise(resolve => { release = resolve; });
-    const caps = createAgentCapabilities(f.api, { develop: () => gate }); await caps.start();
-    const running = f.tools.get('prefab').handler({action:'develop',name:'helper.ts',source:'export const value = 1;',agent_uri:URI});
+    const f = registry();
+    const gate = Promise.withResolvers();
+    f.api.client.fetch = () => gate.promise;
+    const caps = createAgentCapabilities(f.api); await caps.start();
+    const running = f.tools.get('canvas').handler({ action: 'read', node_ids: [BLOCK] });
     await new Promise(resolve => setTimeout(resolve,0));
     const stop = caps.stop();
-    assert.equal(f.tools.size, 5);
-    release([]); await running; await stop;
+    assert.equal(f.tools.size, 4);
+    gate.resolve(Response.json({ code: 0, data: { 'custom-canvas': '0,0,60,60' } }));
+    await running; await stop;
     assert.equal(f.tools.size, 0);
 });
 
@@ -271,7 +271,7 @@ test('underscore-prefixed identifiers are not prose', () => {
 
 test('both native writers reject bad links before kernel access and suggest a URI', async () => {
     const f = registry();
-    await createAgentCapabilities(f.api, { files: () => [] }).start();
+    await createAgentCapabilities(f.api).start();
     const target = '/assets/vr-generation-research/BIG_PICTURE.md';
     const invalid = error => error.message.includes(target) && error.message.includes('https://host/path');
     const write = { action: 'update', id: BLOCK, agent_uri: URI, markdown: '[index](' + target + ')' };
