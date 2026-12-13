@@ -1,7 +1,13 @@
+import type { WriteBatch } from "../../../contracts/pending-batch";
+import { softLint } from "../../../backend_core/host_capa/text";
 import { freeRectangle, planGeometry, validGeometry, type LayoutOptions, type Rectangle } from "../../../backend_core/geometry";
 import { agentURI, nativeID, createAgentNotes } from "./notes";
 import { createNodeMetadata } from "../node-type";
 import type { createKernelRequest } from "../api";
+
+export function validatePath(path: string) {
+    if (!/^\/(?:[^/]+\/)*[^/]+$/.test(path) || path.split("/").some(part => [".", ".."].includes(part))) throw new Error("Use a canonical absolute native title path.");
+}
 
 interface Document { id: string; box: string; path: string; hpath: string }
 export function createAgentCanvas(request: ReturnType<typeof createKernelRequest>, notes: ReturnType<typeof createAgentNotes>) {
@@ -21,12 +27,13 @@ export function createAgentCanvas(request: ReturnType<typeof createKernelRequest
         const docs = await request<Document[]>("/api/query/sql", { stmt: `SELECT id, box, path, hpath FROM blocks WHERE type='d' AND box='${nativeID(doc.box)}' LIMIT -1` });
         return docs.filter(other => parent(doc) === parent(other));
     }
-    async function apply(updates: Record<string, Rectangle>, uri: string) {
+    async function apply(updates: Record<string, Rectangle>) {
         const applied: string[] = [];
         try {
             for (const [id, rect] of Object.entries(updates)) {
                 if (!validGeometry(rect)) throw new Error("Canvas coordinates must be finite and sizes positive.");
-                await notes.metadata(id, { "custom-canvas": `${rect.x},${rect.y},${rect.width},${rect.height}` }, uri);
+                const attrs: Record<string, string> = { "custom-canvas": `${rect.x},${rect.y},${rect.width},${rect.height}` };
+                await request("/api/attr/setBlockAttrs", { id, attrs });
                 applied.push(id);
                 await notes.flush();
                 if (JSON.stringify(await geometry(id)) !== JSON.stringify(rect)) throw new Error("Native geometry read-back differs.");
@@ -45,26 +52,26 @@ export function createAgentCanvas(request: ReturnType<typeof createKernelRequest
         const obstacles = ["pack", "stack"].includes(input.action)
             ? await Promise.all((await peers(docs[0])).filter(doc => !input.node_ids.includes(doc.id)).map(doc => geometry(doc.id))) : [];
         const planned = planGeometry(rects, input, obstacles, anchor);
-        return apply(Object.fromEntries(input.node_ids.map((id, i) => [id, planned[i]])), input.agent_uri);
+        return apply(Object.fromEntries(input.node_ids.map((id, i) => [id, planned[i]])));
     }
-    async function create(input: { notebook: string; path: string; markdown: string; near: string; agent_uri: string; gap?: number; side?: "right" | "below" | "left" | "above"; block_limit?: number }) {
-        const uri = agentURI(input.agent_uri), markdown = await notes.validateMarkdown(input.markdown), gap = input.gap ?? 24;
-        if (!Number.isFinite(gap) || gap < 0) throw new Error("gap must be finite and nonnegative.");
-        if (!/^\/(?:[^/]+\/)*[^/]+$/.test(input.path) || input.path.split("/").some(part => [".", ".."].includes(part))) throw new Error("Use a canonical absolute native title path.");
-        await notes.flush();
+    async function create(input: Extract<WriteBatch["operations"][number], { action: "create_node" }> & { agent_uri: string }) {
+        const { markdown, gap = 24 } = input;
         const anchor = await document(input.near), siblings = await peers(anchor);
         if (input.notebook !== anchor.box || input.path.slice(0, input.path.lastIndexOf("/")) !== anchor.hpath.slice(0, anchor.hpath.lastIndexOf("/"))) throw new Error("New document must share the anchor notebook and title parent.");
-        if (siblings.some(doc => doc.hpath === input.path)) throw new Error("Document already exists; use note_write.");
+        if (siblings.some(doc => doc.hpath === input.path)) throw new Error("Document already exists; edit its blocks instead.");
         const near = await geometry(anchor.id), obstacles = await Promise.all(siblings.map(doc => geometry(doc.id)));
         const side = input.side ?? "right";
         const x = side === "right" ? near.x + near.width + gap : side === "left" ? near.x - 60 - gap : near.x;
         const y = side === "below" ? near.y + near.height + gap : side === "above" ? near.y - 60 - gap : near.y;
         const rect = freeRectangle({ x, y, width: 60, height: 60 }, obstacles, gap, side);
         const id = await request<string>("/api/filetree/createDocWithMd", { notebook: input.notebook, path: input.path, markdown });
-        try {
-            const audit = await notes.tagNew(id, uri, input.block_limit);
-            return { id, write_applied: true, ...await apply({ [id]: rect }, uri), ...audit };
-        } catch (error) { return { id, write_applied: true, error: String(error), guidance: "Document created; inspect provenance before retrying." }; }
+        await notes.flush();
+        const result = await apply({ [id]: rect });
+        if (result.error) return { id, tagged: [], warnings: [], error: result.error, guidance: result.guidance };
+        const blocks = await notes.snapshot(id);
+        const tagged = [...new Set([id, ...blocks.keys()])];
+        await notes.created(tagged, input.agent_uri);
+        return { id, tagged, warnings: softLint([...blocks.values()], input.block_limit) };
     }
     return { geometry, apply, layout, create, document };
 }
