@@ -24,7 +24,7 @@ export const WriteOperation = z.discriminatedUnion("action", [
     MoveDocument, DeleteDocument,
 ]);
 export const WriteBatch = z.strictObject({
-    agent_uri: AgentUri, reason: BatchReason, operations: z.array(WriteOperation).min(1).describe("Document moves and deletions await review."),
+    agent_uri: AgentUri, reason: BatchReason, operations: z.array(WriteOperation).min(1).describe("Document moves and deletions execute immediately. Confirm acknowledges them; Reject cannot undo them."),
     batch_id: PendingId.optional().describe("Continue an open batch; omit to start one."),
 });
 export type WriteBatch = z.infer<typeof WriteBatch>;
@@ -32,7 +32,7 @@ export type WriteBatch = z.infer<typeof WriteBatch>;
 export const PendingBatchLink = z.strictObject({
     batch_id: PendingId, batch_uri: z.templateLiteral(["siyuan://plugins/ontology/pending?batch=", PendingId]),
 }).refine(({ batch_id, batch_uri }) => batch_uri.endsWith(`=${batch_id}`), "Batch link must match batch_id.");
-export const AffectedBlocks = z.array(TargetId).min(1).describe("Affected block IDs, not placement anchors. For staged document changes, only the root ID.");
+export const AffectedBlocks = z.array(TargetId).min(1).describe("Affected block IDs, not placement anchors. Document moves and deletions execute immediately. Confirm acknowledges them; Reject cannot undo them. Only the root ID is returned for these actions.");
 export const WriteBatchResult = PendingBatchLink.safeExtend({
     results: z.array(z.discriminatedUnion("status", [
         z.strictObject({ status: z.enum(["applied", "staged"]), block_ids: AffectedBlocks, item_ids: z.array(PendingId).describe("Pending review item IDs.") }),
