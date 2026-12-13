@@ -14,7 +14,6 @@ import { createHostCapabilities } from "./desktop";
 import { registerOpenUiUriTabs } from "./openui-uri";
 import { registerAgentBlocks } from "./agent-blocks";
 import { createSetup } from "./setup";
-import { registerPendingCapabilities } from "./pending-capabilities";
 import { registerPendingDock } from "./pending";
 
 export default class OntologyCanvasPlugin extends Plugin {
@@ -48,12 +47,12 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.openuiStyle.textContent = `@scope (.ontology-root, body > [class^="openui-"], [data-radix-popper-content-wrapper] > [class^="openui-"]) { ${styles} }\n${frontCss}`;
         document.head.append(this.openuiStyle);
         const backend = pluginBackend(this);
-        registerPendingCapabilities(this);
-        this.disposePending = registerPendingDock(this);
         const runtime = { ...createHostCapabilities(backend), library };
         this.uriTabs = registerOpenUiUriTabs(this, runtime);
         const host = Object.freeze({ ...runtime, toolsForSource: createHttpProvider(library), onAction: this.uriTabs.onAction });
-        this.disposeAgentBlocks = registerAgentBlocks(this, this.uriTabs.openOpenUiUri);
+        const pending = registerPendingDock(this, this.uriTabs.openOpenUiUri);
+        this.disposePending = pending.dispose;
+        this.disposeAgentBlocks = registerAgentBlocks(this, this.uriTabs.openOpenUiUri, pending);
         this.canvas = registerCanvasTab(this, host);
         registerOpenUIBlocks(this, host, this.canvas.openInTab);
         this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));

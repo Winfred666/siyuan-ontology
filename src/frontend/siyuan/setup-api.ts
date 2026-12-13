@@ -13,7 +13,7 @@ export async function setupRequest<T>(path: string, data: object, signal: AbortS
     return result.data;
 }
 
-export async function readSetupContext(signal: AbortSignal) {
+export async function readSetupContext(signal: AbortSignal, restore?: string[]) {
     const [contract, config, workspace, instructions] = await Promise.all([
         fetch("/plugin/private/ontology/agent/capabilities", { credentials: "same-origin", cache: "no-store", signal }).then(async response => {
             if (!response.ok) throw new Error("Plugin capabilities are unavailable.");
@@ -28,20 +28,20 @@ export async function readSetupContext(signal: AbortSignal) {
     const platform = os === "windows" ? "win32" : os;
     if (platform !== "darwin" && platform !== "linux" && platform !== "win32") throw new Error("Setup requires a supported desktop operating system.");
     const { ai } = config.conf;
-    const patch = setupPolicyPatch(contract, ai);
+    const { patch, denied } = setupPolicyPatch(contract, ai, restore);
     const content = setupInstructions(instructions.content);
-    const matches = (current: Config.ICapabilityPolicy, expected: Config.ICapabilityPolicy) =>
+    const matches = (current: Config.ICapabilityPolicy, expected: { overrides: Record<string, string | null> }) =>
         Object.entries(expected.overrides).every(([id, value]) => current.overrides?.[id] === value);
     const applied = content === instructions.content
         && matches(ai.agent.capabilityPolicy, patch.ai.agent.capabilityPolicy)
         && matches(ai.mcp.exposurePolicy, patch.ai.mcp.exposurePolicy);
     const noteWriter = contract.capabilities.map(({ id }) => id.split("/").pop())
         .find(name => name?.split("_").includes("write"));
-    return { patch, applied, instructions, content, noteWriter, endpoint: new URL(contract.endpoint, window.location.origin).href, workspace: workspace.workspaceDir, platform: platform as SetupPlatform };
+    return { patch, denied, applied, instructions, content, noteWriter, endpoint: new URL(contract.endpoint, window.location.origin).href, workspace: workspace.workspaceDir, platform: platform as SetupPlatform };
 }
 
-export async function configureSetupAgents(signal: AbortSignal) {
-    const context = await readSetupContext(signal);
+export async function configureSetupAgents(signal: AbortSignal, restore?: string[]) {
+    const context = await readSetupContext(signal, restore);
     const { instructions, content } = context;
     if (content !== instructions.content) {
         await setupRequest("/api/ai/agent/setInstructions", { content, revision: instructions.revision }, signal);

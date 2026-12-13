@@ -1,5 +1,6 @@
 import { fetchSyncPost, type IProtyle } from "siyuan";
 
+export const BATCH_ID = "custom-ontology-batch-id";
 export const BEFORE_AGENT = "custom-ontology-before-agent";
 export const NEW_BLOCK = "__NEW__";
 
@@ -34,7 +35,9 @@ async function freshAttrs(id: string) {
     if (attrResp.code !== 0 || !attrResp.data || typeof attrResp.data !== "object") {
         throw new Error(attrResp.msg || "Could not read block attributes.");
     }
-    return attrResp.data as Record<string, string>;
+    const attrs = attrResp.data as Record<string, string>;
+    if (attrs[BATCH_ID]) throw new Error("Review this change in its Pending batch.");
+    return attrs;
 }
 
 export async function readAgentBlock(id: string) {

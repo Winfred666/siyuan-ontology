@@ -1,11 +1,12 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { Check, Link, Undo2 } from "lucide-react";
+import { Check, ListChecks, Link, Undo2 } from "lucide-react";
 import { fetchSyncPost, getAllModels, showMessage, type IEventBusMap, type IProtyle, type Plugin } from "siyuan";
 
 import { collectEditableText, highlightChanges, MODIFIED_BLOCKS, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights, syncDeletedBlocks } from "./agent-native-diff";
-import { BEFORE_AGENT, NEW_BLOCK, acceptAgentBlock, isDeletedBlock, revertAgentBlock } from "./agent-snapshot";
+import { BATCH_ID, BEFORE_AGENT, NEW_BLOCK, acceptAgentBlock, isDeletedBlock, revertAgentBlock } from "./agent-snapshot";
 import { diffText } from "./agent-text-diff";
+import type { registerPendingDock } from "./pending";
 
 const uriFor = (block: Element, attrs?: Record<string, string>) => {
     const uri = (attrs ? attrs["custom-agent-uri"] : block.getAttribute("custom-agent-uri"))?.trim() ?? "";
@@ -20,7 +21,7 @@ export function openAgentUri(uri: string, openOpenUiUri: (uri: string) => boolea
     } else window.open(uri, "_blank", "noopener,noreferrer");
 }
 
-export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string) => boolean) {
+export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string) => boolean, pending: ReturnType<typeof registerPendingDock>) {
     let active = true;
     const editors = new Map<HTMLElement, { refresh: () => void; clearTitle: (ids: string[]) => void; dispose: () => void }>();
     const editorHighlights = new Map<HTMLElement, Range[]>();
@@ -48,6 +49,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         actions.className = "ontology-agent-actions";
         const icons = createRoot(actions);
         icons.render([
+            createElement(ListChecks, { key: "batch", className: "ontology-agent-batch", size: 16, role: "button", tabIndex: 0, "aria-label": "Review Pending batch" }, createElement("title", null, "Review Pending batch")),
             createElement(Check, { key: "accept", className: "ontology-agent-accept", size: 16, role: "button", tabIndex: 0, "aria-label": "Accept changes" }, createElement("title", null, "Accept changes")),
             createElement(Undo2, { key: "revert", className: "ontology-agent-revert", size: 16, role: "button", tabIndex: 0, "aria-label": "Revert changes" }, createElement("title", null, "Revert changes")),
             createElement(Link, { key: "source", className: "ontology-agent-source", size: 16, role: "button", tabIndex: 0, "aria-label": "Open agent source" }, createElement("title", null, "Open agent source")),
@@ -58,9 +60,11 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         let alive = true, frame = 0, busy = false, signature = "";
         let point: { x: number; y: number } | undefined, target: HTMLElement | undefined;
 
+        let inline: ReturnType<typeof pending.inline> | undefined;
         let titleAttrs: Record<string, string> = {};
         const idFor = (block: HTMLElement) => block === protyle.title?.element ? protyle.block.rootID : block.dataset.nodeId;
         const beforeFor = (block: HTMLElement) => block === protyle.title?.element ? titleAttrs[BEFORE_AGENT] : block.getAttribute(BEFORE_AGENT);
+        const batchFor = (block: HTMLElement) => block === protyle.title?.element ? titleAttrs[BATCH_ID] : block.getAttribute(BATCH_ID);
         const sourceFor = (block: HTMLElement) => uriFor(block, block === protyle.title?.element ? titleAttrs : undefined);
         const loadTitle = async () => {
             const id = protyle.block.rootID;
@@ -74,7 +78,9 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         const find = (node: Node | null): HTMLElement | undefined => {
             const element = node instanceof Element ? node : node?.parentElement;
             const title = protyle.title?.element;
-            if (element && title?.contains(element)) return beforeFor(title) || sourceFor(title) ? title : undefined;
+            if (element && title?.contains(element)) return batchFor(title) || beforeFor(title) || sourceFor(title) ? title : undefined;
+            const owned = element?.closest<HTMLElement>(`[data-node-id][${BATCH_ID}]:not([${BATCH_ID}=""]):not(.protyle-wysiwyg__embed *)`);
+            if (owned?.closest(".protyle-wysiwyg") === editor) return owned;
             let block = element?.closest<HTMLElement>(PENDING_BLOCKS);
             let ancestor = block;
             while (ancestor?.closest(".protyle-wysiwyg") === editor) {
@@ -113,9 +119,13 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             actions.hidden = false;
             const before = beforeFor(target) ?? "";
             const uri = sourceFor(target);
-            actions.toggleAttribute("data-pending", !!before);
-            actions.toggleAttribute("data-source", !!uri);
-            actions.title = uri;
+            const batch = batchFor(target);
+            const id = idFor(target);
+            if (inline?.id !== id) inline = batch && id ? pending.inline(batch, id) : undefined;
+            actions.toggleAttribute("data-batch", !!batch);
+            actions.toggleAttribute("data-pending", !!batch || !!before);
+            actions.toggleAttribute("data-source", !batch && !!uri);
+            actions.title = batch ? "Review Pending batch" : uri;
             const modified = !!before && before !== NEW_BLOCK && !isDeletedBlock(target);
             controls.hidden = !modified;
             if (!modified) preview.remove();
@@ -169,26 +179,35 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
 
         const onAction = async (event: MouseEvent | KeyboardEvent) => {
             if ("key" in event && event.key !== "Enter" && event.key !== " ") return;
-            const icon = (event.target as Element).closest(".ontology-agent-accept, .ontology-agent-revert, .ontology-agent-source");
+            const icon = (event.target as Element).closest(".ontology-agent-batch, .ontology-agent-accept, .ontology-agent-revert, .ontology-agent-source");
             if (!icon || !target || !active) return;
             preserveSelection(event);
+            const batch = batchFor(target);
+            if (icon.classList.contains("ontology-agent-batch")) { if (batch) pending.open(batch); return; }
             if (icon.classList.contains("ontology-agent-source")) { const uri = sourceFor(target); if (uri) openAgentUri(uri, openOpenUiUri); return; }
             const id = idFor(target);
-            if (!id || busy || !beforeFor(target)) return;
+            if (!id || busy || (!batch && !beforeFor(target))) return;
             busy = true;
             try {
+                const accept = icon.classList.contains("ontology-agent-accept");
+                if (batch || inline) {
+                    if (!inline || inline.batch !== batch || inline.id !== id) throw new Error("Selection changed. Review the remaining items.");
+                    await inline.apply(accept ? "accept" : "reject");
+                    if (alive && active) void loadTitle();
+                    return;
+                }
                 const extra = pendingAncestorsToClear(target);
                 const cleared = [id, ...extra];
-                if (icon.classList.contains("ontology-agent-accept")) {
+                if (accept) {
                     for (const child of target.querySelectorAll<HTMLElement>(PENDING_BLOCKS)) if (child.dataset.nodeId) cleared.push(child.dataset.nodeId);
                     await acceptAgentBlock(id, cleared.filter(blockId => blockId !== id));
                 } else await revertAgentBlock(id, extra, target === protyle.title?.element ? protyle.title : undefined);
                 if (alive && active) reflect(cleared, "");
             } catch (reason) { if (alive) showMessage(String(reason), 5000, "error"); }
-            finally { busy = false; refresh(); }
+            finally { inline = undefined; busy = false; refresh(); }
         };
         const observer = new MutationObserver(refresh);
-        observer.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [BEFORE_AGENT, "custom-agent-uri"] });
+        observer.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [BATCH_ID, BEFORE_AGENT, "custom-agent-uri"] });
         if (protyle.title) observer.observe(protyle.title.element, { subtree: true, childList: true, characterData: true });
         content.addEventListener("pointermove", move);
         content.addEventListener("pointerover", move);
@@ -243,6 +262,11 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
     };
     const menu = ({ detail }: CustomEvent<IEventBusMap["click-blockicon"]>) => {
         if (detail.blockElements.length !== 1) return;
+        const batch = detail.blockElements[0].getAttribute(BATCH_ID);
+        if (batch) {
+            detail.menu.addItem({ icon: "iconCheck", label: "Review Pending batch", click() { if (active) pending.open(batch); } });
+            return;
+        }
         const uri = uriFor(detail.blockElements[0]);
         if (uri) detail.menu.addItem({ icon: "iconLink", label: "Open agent source", click() { if (active) openAgentUri(uri, openOpenUiUri); } });
     };

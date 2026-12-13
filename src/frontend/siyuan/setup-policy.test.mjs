@@ -14,9 +14,6 @@ const { setupPolicyPatch, execHandoff, installerPath } = await import(policyURL)
 const apiURL = moduleURL((await readFile(new URL("./setup-api.ts", import.meta.url), "utf8"))
     .replace('"./setup-policy"', JSON.stringify(policyURL)).replace('"./setup-prompts"', JSON.stringify(promptURL)));
 const { readSetupContext, readSetupInstallation, configureSetupAgents } = await import(apiURL);
-const contract = { endpoint: "/mcp", capabilities: [{ id: "plugin/live/write_batch", name: "plugin__ontology__write_batch__abc123" }],
-    requiredNativeDeny: ["native/backend/block"] };
-
 test("prefab command creates a fresh external starter and runs its deploy script against the current host", () => {
     const command = prefabHandoff("https://example.test:7443");
     assert.equal(spawnSync("bash", ["-n", "-c", command]).status, 0);
@@ -29,22 +26,34 @@ test("prefab command creates a fresh external starter and runs its deploy script
     assert.doesNotMatch(command, /token|authorization|git clone|pnpm (run )?build/i);
 });
 
-test("published policy overrides both scopes without replacing unrelated choices, defaults or servers", () => {
-    const previous = { default: "allow", overrides: { "plugin/keep": "allow", "native/frontend/open_search": "deny", "native/backend/search": "deny", "native/backend/block": "allow" } };
+const guarded = ["block", "document", "attr", "asset", "file", "http_request", "dailynote", "database", "import"];
+const independent = ["pdf", "memory", "image", "template", "ref", "skill", "web_fetch", "mcp"];
+const contract = { endpoint: "/mcp", capabilities: [{ id: "plugin/live/write_batch", name: "plugin__ontology__write_batch__abc123" }],
+    requiredNativeDeny: [...guarded, ...independent].map(name => "native/backend/" + name) };
+
+test("Setup blocks raw writers in both scopes without touching unrelated tools, defaults or servers", () => {
+    const previous = { default: "allow", overrides: { "plugin/keep": "allow", "native/frontend/open_search": "deny",
+        "native/backend/search": "deny", "native/backend/block": "allow", "native/backend/pdf": "deny", "native/backend/image": "allow" } };
     const ai = { agent: { capabilityPolicy: previous, approvalPolicy: { default: "risk" } },
         mcp: { exposurePolicy: previous, servers: [{ id: "keep", url: "https://example.test/mcp" }] } };
-    const patch = setupPolicyPatch(contract, ai);
+    const { patch, denied } = setupPolicyPatch(contract, ai);
+    assert.deepEqual(denied, ["Agent: pdf", "MCP: pdf"]);
     assert.deepEqual(Object.keys(patch.ai.agent), ["capabilityPolicy"]);
     assert.deepEqual(Object.keys(patch.ai.mcp), ["exposurePolicy"]);
     for (const policy of [patch.ai.agent.capabilityPolicy, patch.ai.mcp.exposurePolicy]) {
-        assert.equal(policy.default, "allow");
-        assert.equal(policy.overrides["plugin/keep"], "allow");
-        assert.equal(policy.overrides["native/frontend/open_search"], "deny");
-        assert.equal(policy.overrides["native/backend/search"], "deny");
+        assert.deepEqual(Object.keys(policy), ["overrides"]);
+        for (const id of ["plugin/keep", "native/frontend/open_search", "native/backend/search",
+            ...independent.map(name => "native/backend/" + name)]) assert.equal(id in policy.overrides, false);
         assert.equal(policy.overrides[contract.capabilities[0].id], "allow");
-        assert.equal(policy.overrides[contract.requiredNativeDeny[0]], "deny");
+        for (const name of guarded) assert.equal(policy.overrides["native/backend/" + name], "deny");
     }
     assert.equal(previous.overrides["native/backend/block"], "allow");
+    const restored = setupPolicyPatch(contract, ai, ["Agent: pdf", "Agent: block", "MCP: image"]);
+    assert.deepEqual(restored.denied, ["MCP: pdf"]);
+    assert.equal(restored.patch.ai.agent.capabilityPolicy.overrides["native/backend/pdf"], null);
+    assert.equal(restored.patch.ai.agent.capabilityPolicy.overrides["native/backend/block"], "deny");
+    assert.equal(restored.patch.ai.mcp.exposurePolicy.overrides["native/backend/pdf"], undefined);
+    assert.equal(restored.patch.ai.mcp.exposurePolicy.overrides["native/backend/image"], undefined);
 });
 
 test("only the owned paragraph changes, once, with the exact shared prompt", () => {
@@ -79,8 +88,8 @@ test("Apply and rerun read fresh native settings and instructions without adding
             instructions = { content: data.content, revision: "next" };
         } else if (path === "/api/setting/patch") {
             assert.deepEqual(Object.keys(data.ai.mcp), ["exposurePolicy"]);
-            ai.agent.capabilityPolicy = data.ai.agent.capabilityPolicy;
-            ai.mcp.exposurePolicy = data.ai.mcp.exposurePolicy;
+            Object.assign(ai.agent.capabilityPolicy.overrides, data.ai.agent.capabilityPolicy.overrides);
+            Object.assign(ai.mcp.exposurePolicy.overrides, data.ai.mcp.exposurePolicy.overrides);
         } else assert.fail(path);
         return Response.json({ code: 0, data: null });
     });
@@ -112,6 +121,8 @@ test("Apply and rerun read fresh native settings and instructions without adding
     assert.equal((await readSetupContext(signal)).noteWriter, "guarded_write");
     capabilities = [];
     assert.equal((await readSetupContext(signal)).noteWriter, undefined);
+    assert.equal(ai.agent.capabilityPolicy.default, "deny");
+    assert.equal(ai.mcp.exposurePolicy.default, "allow");
     assert.equal(ai.agent.temperature, 0.5);
     assert.deepEqual(ai.providers, [{ id: "keep" }]);
 });

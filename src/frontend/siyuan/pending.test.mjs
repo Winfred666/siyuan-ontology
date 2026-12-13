@@ -1,222 +1,177 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
 
-const url = source => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
-const sdk = url(`export const calls = [], tabs = [];
-    export const state = { result: {code: 0, data: []} };
-    export async function fetchSyncPost(route, data) { calls.push({route, data}); return state.reply ? state.reply(route, data) : state.result; }
-    export const openTab = options => tabs.push(options);`);
-const native = await import(sdk);
-const hooks = registerHooks({ resolve(name, context, next) {
-    if (name === "siyuan") return next(sdk, context);
-    return next(name.startsWith(".") && !name.endsWith(".ts") ? name + ".ts" : name, context);
-} });
-const { collectPending, registerPendingDock } = await import("./pending.ts");
+const sdk = `data:text/javascript;base64,${Buffer.from(`
+    export const state = { rows: [] };
+    export const fetchSyncPost = async (route, body) => {
+        if (route !== "/api/query/sql") throw Error(route);
+        state.query = body.stmt;
+        return { code: 0, data: state.rows };
+    };
+    export const showMessage = () => {}, getAllModels = () => ({editor: []}), openTab = () => {};
+`).toString("base64")}`;
+const { state } = await import(sdk);
+const hooks = registerHooks({
+    resolve(name, context, next) {
+        if (name === "siyuan") return next(sdk, context);
+        return next(name.startsWith(".") && !/\.\w+$/.test(name) ? name + ".ts" : name, context);
+    },
+    load(url, context, next) {
+        if (!url.endsWith(".tsx")) return next(url, context);
+        const { outputText } = ts.transpileModule(readFileSync(new URL(url), "utf8"), {
+            compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX },
+        });
+        return { shortCircuit: true, format: "module", source: outputText };
+    },
+});
+const { Preview, DecisionButtons } = await import("./pending.tsx");
+const { canReject, listActive, reviewChanges, decide, inlineReview } = await import("./pending-review.ts");
 const { registerPendingCapabilities } = await import("./pending-capabilities.ts");
 hooks.deregister();
-const tools = {};
-registerPendingCapabilities({ addAgentCapability({ name, handler }) { tools[name] = handler; } });
-const row = { id: "20261210000000-abcdefg", content: "Agent edited text <safe>", document_title: "Review file", updated: "20261210010000" };
-const label = `${row.document_title} · ${row.content}`;
 
-test("review_pending returns only compact metadata at or below the requested path", async () => {
-    native.calls.length = 0;
-    const changes = [
-        { id: "a", kind: "new", root_id: "a", hpath: "/Work" },
-        { id: "b", kind: "edit", root_id: "doc", hpath: "/Work/Plan" },
-    ];
-    native.state.result = { code: 0, data: [...changes, { ...changes[0], id: "c", hpath: "/Workshop" }] };
-    const review = await tools.review_pending({ hpath_prefix: "/Work" });
-    assert.deepEqual(review.structuredContent, { total: 2, changes });
-    assert.equal(native.calls.length, 1);
-    assert.match(native.calls[0].data.stmt, /b.id, b.root_id, b.hpath/);
+const [a, b, c, root, child, dest] = [..."abcdef"].map(ch => "20261213000000-" + ch.repeat(7));
+const edit = { item_id: "edit", target: { id: a, action: "edit_block" }, decision: { status: "pending" } };
+const add = { item_id: "add", target: { id: b, action: "new_block" }, decision: { status: "pending" } };
+const drop = { item_id: "drop", target: { id: c, action: "delete_block" }, decision: { status: "pending" } };
+const move = { item_id: "tree-move", target: { id: root, action: "move_document", descendant_ids: [], destination_id: dest }, decision: { status: "pending" } };
+const notice = { item_id: "tree-created", target: { id: child, action: "new_document", descendant_ids: [] }, decision: { status: "pending" } };
+const removed = { item_id: "tree-removed", target: { id: dest, action: "delete_document", descendant_ids: [] }, decision: { status: "pending" } };
+const subtree = { ...add, item_id: "tree-subtree" };
+const removedTree = { ...drop, item_id: "tree-drop" };
+const batch = { batch_id: "batch", batch_uri: "siyuan://plugins/ontology/pending?batch=batch", reason: "Plan", agent_uri: "https://example.org/test", items: [edit, add, drop, move] };
+const render = change => renderToStaticMarkup(createElement(Preview, { change }));
+
+test("one active batch contains only current members, with superseded edits on their new owner", async () => {
+    const superseded = { ...edit, decision: { status: "superseded" } };
+    const next = { ...batch, batch_id: "next", items: [{ ...edit, item_id: "next-edit" }] };
+    const call = { listPendingBatches: async () => [
+        { ...batch, items: [superseded, { ...drop, decision: { status: "rejected" } }, add] },
+        { ...batch, batch_id: "gone", items: [superseded] }, next,
+    ] };
+    assert.deepEqual(await listActive({ kernel: { rpc: { call } } }), [{ ...batch, items: [add] }, next]);
 });
 
-test("both batch decisions continue past a failed ID and report the remaining count", async t => {
-    t.after(() => { delete native.state.reply; });
-    native.state.reply = (route, { id }) => {
-        if (route.endsWith("/sql")) return { code: 0, data: [{ remaining: 4 }] };
-        if (route.endsWith("/getBlockAttrs")) return { code: 0, data: id === "gone" ? {} : { type: "doc", "custom-ontology-before-agent": "__NEW__" } };
-        return { code: 0 };
+test("expanded members have isolated Markdown diffs and one structural preview, not a diff per descendant", async () => {
+    state.rows = [[a, "## New heading"], [b, "<safe>"], [c, ""], [root, ""], [child, ""], [dest, ""]]
+        .map(([id, markdown]) => ({ id, markdown, hpath: "/" + id, owner: batch.batch_id }));
+    const plugin = { kernel: { rpc: { call: { async getPendingBaselines(id) {
+        assert.equal(id, batch.batch_id);
+        return { edit: "## Old heading", drop: "Gone" };
+    } } } } };
+    const changes = await reviewChanges(plugin, batch);
+    assert.equal(changes.length, 4);
+    const [edited, created, deleted, tree] = changes.map(render);
+    assert.match(edited, /## <del>Old<\/del> heading/);
+    assert.match(edited, /## <ins>New<\/ins> heading/);
+    assert.doesNotMatch(edited, /Gone|safe/);
+    assert.match(created, /<ins>&lt;safe&gt;<\/ins>/);
+    assert.doesNotMatch(created, /Before/);
+    assert.match(deleted, /<del>Gone<\/del>/);
+    assert.doesNotMatch(deleted, /After/);
+    assert.match(tree, /Moved · /);
+    assert(tree.includes(root));
+    assert(!tree.includes(child) && !state.query.includes(child));
+    assert.doesNotMatch(tree, /<details>|<summary>/);
+    state.rows[0].owner = "other";
+    assert.match(render((await reviewChanges(plugin, batch))[0]), /Target replaced/);
+});
+
+test("built-in decisions stay scoped to reviewed item IDs, preserve failures and reject stale selections", async () => {
+    const tools = {}, requests = [];
+    const failure = { ...add, decision: { status: "pending", error: "conflict" } };
+    const call = {
+        getPendingBatch: async id => { assert.equal(id, "batch"); return batch; },
+        decidePendingBatch: async input => {
+            requests.push(input);
+            return { ...batch, items: [{ ...edit, decision: { status: "accepted" } }, failure] };
+        },
     };
-    for (const [tool, key, route] of [[tools.accept_pending, "accepted", "/api/attr/setBlockAttrs"], [tools.reject_pending, "rejected", "/api/filetree/removeDocByID"]]) {
-        native.calls.length = 0;
-        const result = await tool({ ids: ["a", "gone", "b"] });
-        assert.deepEqual(result.structuredContent, { [key]: ["a", "b"], failed: [{ id: "gone", reason: "Block has no pre-agent text." }], remaining: 4 });
-        assert.deepEqual(native.calls.filter(call => call.route === route).map(call => call.data.id), ["a", "b"]);
+    const plugin = { kernel: { rpc: { call } }, addAgentCapability({ name, handler }) { tools[name] = handler; } };
+    registerPendingCapabilities(plugin, () => {});
+    assert.deepEqual(Object.keys(tools), ["review_pending", "accept_pending", "reject_pending"]);
+    assert.match((await tools.accept_pending({ ids: [a] })).error, /batch/);
+    assert.match((await tools.reject_pending({ batch_id: "batch", item_ids: ["old"] })).error, /changed/);
+    assert.match((await tools.reject_pending({ batch_id: "batch", item_ids: ["edit", "edit"] })).error, /changed/);
+    assert.equal(requests.length, 0);
+    const selection = { batch_id: "batch", item_ids: ["edit", "add"] };
+    const result = await tools.accept_pending(selection);
+    assert.deepEqual(requests, [{ ...selection, decision: "accept" }]);
+    assert.deepEqual(result.structuredContent.remaining, [failure]);
+});
+
+test("only live roots open; deletion and missing targets do not navigate or report errors", async () => {
+    const items = [move, notice, subtree, removed, removedTree];
+    state.rows = items.slice(0, 3).map(({ target }) => ({ id: target.id, hpath: "/Now/" + target.id }));
+    const plugin = { kernel: { rpc: { call: {
+        getPendingLabels: async id => {
+            assert.equal(id, batch.batch_id);
+            return { [removed.item_id]: "/Old folder", [removedTree.item_id]: "/Other document" };
+        },
+        getPendingBaselines: async () => ({}),
+    } } } };
+    const changes = await reviewChanges(plugin, { ...batch, items });
+    for (const change of changes.slice(0, 3)) {
+        assert.match(render(change), /Now/);
+        assert.doesNotMatch(render(change), /disabled|role="alert"|<details>|aria-label="Before"/);
+    }
+    assert.match(render(changes[3]), /Deleted · \/Old folder.*disabled/);
+    assert.match(render(changes[4]), /Deleted subtree · \/Other document.*disabled/);
+    state.rows = [];
+    for (const change of await reviewChanges(plugin, { ...batch, items: [...items, edit, drop] })) {
+        assert.match(render(change), /disabled/);
+        assert.doesNotMatch(render(change), /role="alert"/);
     }
 });
 
-test("one collector provides a Diff tag, stored update timestamp and only the decision target", async () => {
-    native.calls.length = 0;
-    native.state.result = { code: 0, data: [row, { ...row, id: "second", content: "" }] };
-    const items = await collectPending();
-    assert.deepEqual(native.calls.map(call => call.route), ["/api/query/sql"]);
-    assert.match(native.calls[0].data.stmt, /ORDER BY b.updated ASC, b.id ASC LIMIT -1/);
-    assert.deepEqual(items[0], { tag_title: "Diff", timestamp: row.updated, kind: "agent-edit", title: label, uri: `siyuan://blocks/${row.id}` });
-    assert.deepEqual(items[1], { tag_title: "Diff", timestamp: row.updated, kind: "agent-edit", title: "Review file · second", uri: "siyuan://blocks/second" });
-    native.state.result = { code: 0, data: null };
-    assert.deepEqual(await collectPending(), []);
-    native.state.result = { code: 1, msg: "Query failed" };
-    await assert.rejects(collectPending(), /Query failed/);
-    native.state.result = { code: 0, data: [row], limit: 64, truncated: true };
-    await assert.rejects(collectPending(), /incomplete.*64 rows/);
+test("only leaf edits offer Reject; live notifications keep Confirm, including when missing", () => {
+    const buttons = (items, all) => renderToStaticMarkup(createElement(DecisionButtons, { all, rejectable: items.some(canReject) }));
+    for (const item of [edit, add, drop]) {
+        assert.match(buttons([item], false), /aria-label="Accept".*aria-label="Reject"/);
+    }
+    const notices = [move, notice, removed, subtree, removedTree];
+    assert.match(buttons([edit, ...notices], true), /aria-label="Accept all".*aria-label="Reject all"/);
+    assert.match(buttons(notices, true), /aria-label="Accept all"/);
+    assert.doesNotMatch(buttons(notices, true), /Reject/);
+    for (const item of notices) {
+        assert.match(buttons([item], false), /aria-label="Confirm"/);
+        assert.doesNotMatch(buttons([item], false), /Reject|disabled/);
+    }
 });
 
-test("100 collected items retain oldest-first server order with the latest at the bottom", async () => {
-    const rows = Array.from({ length: 100 }, (_, i) => ({ ...row, id: `block-${i}`, content: `Edit ${i}`, updated: `2026121001${String(Math.floor(i / 60)).padStart(2, "0")}${String(i % 60).padStart(2, "0")}` }));
-    native.state.result = { code: 0, data: rows, limit: 0, truncated: false };
-    const items = await collectPending();
-    assert.deepEqual(items.map(item => item.uri), rows.map(row => `siyuan://blocks/${row.id}`));
-    assert.equal(items.at(-1).timestamp, rows.at(-1).updated);
+test("Reject all leaves live notifications pending and Accept all includes them", async () => {
+    const requests = [];
+    const notices = [move, notice, removed, subtree, removedTree];
+    const mixed = { ...batch, items: [edit, ...notices] };
+    const call = { getPendingBatch: async () => mixed, decidePendingBatch: async input => { requests.push(input); return mixed; } };
+    const plugin = { kernel: { rpc: { call } } };
+    const apply = (decision, item_ids) => decide(plugin, { batch_id: "batch", item_ids, decision });
+    const ids = mixed.items.map(item => item.item_id);
+    await apply("accept", [removed.item_id]);
+    await apply("reject", ids);
+    await apply("accept", ids);
+    for (const item of notices) {
+        await assert.rejects(apply("reject", [item.item_id]), /Accept to dismiss/);
+        await assert.rejects(inlineReview(plugin, "batch", item.target.id, () => {}).apply("accept"), /Selection changed/);
+    }
+    assert.deepEqual(requests.map(row => row.item_ids), [[removed.item_id], ["edit"], ids]);
 });
 
-class Element {
-    children = []; attrs = {}; style = {};
-    constructor(ownerDocument) { this.ownerDocument = ownerDocument; }
-    append(...children) { for (const child of children) this.insertBefore(child, null); }
-    replaceChildren(...children) { for (const child of [...this.children]) child.remove(); this.append(...children); }
-    remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
-    insertBefore(child, next) { child.remove(); child.parent = this; this.children.splice(next ? this.children.indexOf(next) : this.children.length, 0, child); }
-    setAttribute(key, value) { this.attrs[key] = value; }
-    querySelector() { return this.button ??= new Element(this.ownerDocument); }
-}
-
-function setup(t) {
-    const oldTimeout = globalThis.setTimeout, oldClear = globalThis.clearTimeout;
-    const timers = new Map(); let timer = 0;
-    globalThis.setTimeout = (callback, ms) => { assert.equal(ms, 200); timers.set(++timer, callback); return timer; };
-    globalThis.clearTimeout = id => timers.delete(id);
-    t.after(() => { globalThis.setTimeout = oldTimeout; globalThis.clearTimeout = oldClear; });
-    native.calls.length = 0;
-    native.state.result = { code: 0, data: [] };
-    native.tabs.length = 0;
-    const doc = { createElement: () => new Element(doc) }, element = new Element(doc);
-    const events = new Map();
-    const eventBus = { on: (name, fn) => events.set(name, fn), off(name, fn) { assert.equal(events.get(name), fn); events.delete(name); } };
-    let options;
-    const app = {};
-    const dispose = registerPendingDock({ app, eventBus, addDock(value) { options = value; } });
-    t.after(dispose);
-    const model = { element };
-    options.init.call(model);
-    const flush = async () => { await new Promise(resolve => setImmediate(resolve)); };
-    const debounce = async () => { const callbacks = [...timers.values()]; timers.clear(); callbacks.forEach(fn => fn()); await flush(); };
-    const emit = (name, detail = {}) => events.get(name)?.({ detail });
-    const wrapper = element.children[0], list = wrapper.children[0], refresh = wrapper.button;
-    return { options, app, model, element, wrapper, list, refresh, timers, events, emit, flush, debounce, dispose };
-}
-
-test("native events coalesce one refresh, preserve navigation, and drive 100 to 99 to empty", async t => {
-    const s = setup(t), { list, refresh, timers, events, emit, flush, debounce } = s;
-    await flush();
-    assert.equal(s.options.type, "ontology_pending");
-    assert.equal(s.options.config.title, "Pending");
-    assert.equal(events.size, 2);
-    assert.equal(native.calls.length, 1);
-    assert.equal(timers.size, 0);
-    assert.equal(s.wrapper.style.height, "100%");
-    assert.equal(list.className, "b3-list fn__flex-1");
-    assert.equal(list.children[0].textContent, "No pending decisions");
-    native.state.result = { code: 0, data: [row] };
-    await refresh.onclick();
-    const pending = list.children[0], [header, title] = pending.children;
-    const [tag, space, timestamp] = header.children;
-    assert.equal(pending.className, "b3-list-item b3-list-item--two ontology-pending-item");
-    assert.equal(header.className, "b3-list-item__first b3-button b3-button--text");
-    assert.equal(header.style.width, "100%");
-    assert.equal(header.style.justifyContent, "flex-start");
-    assert.equal(space.className, "fn__space");
-    assert.equal(tag.className, "b3-chip b3-chip--small");
-    assert.equal(tag.textContent, "Diff");
-    assert.equal(timestamp.textContent, "2026-12-10 01:00:00");
-    assert.equal(timestamp.dateTime, "2026-12-10T01:00:00");
-    assert.equal(header.type, "button");
-    assert.equal(header.attrs["aria-label"], "Go to decide");
-    assert.equal(header.attrs["data-uri"], `siyuan://blocks/${row.id}`);
-    assert.equal(title.textContent, label);
-    assert.equal(pending.children.length, 2);
-    assert.equal(header.children.length, 3);
-    header.onclick();
-    assert.deepEqual(native.tabs, [{ app: s.app, doc: { id: row.id, action: ["cb-get-hl", "cb-get-focus"] } }]);
-    emit("ws-main", { cmd: "unrelated" }); assert.equal(timers.size, 0);
-    emit("sync-end"); await debounce();
-    assert.equal(list.children[0], pending, "unchanged results preserve keyboard focus");
-    const rows = Array.from({ length: 100 }, (_, i) => ({ ...row, id: `block-${i}` }));
-    native.state.result = { code: 0, data: rows, limit: 0, truncated: false };
-    const before = native.calls.length;
-    emit("ws-main", { cmd: "transactions" }); emit("ws-main", { cmd: "databaseIndexCommit" }); emit("sync-end");
-    assert.equal(timers.size, 1); assert.equal(native.calls.length, before);
-    await debounce(); assert.equal(native.calls.length, before + 1);
-    assert.equal(list.children.length, 100);
-    native.state.result = { code: 0, data: rows.slice(0, 50).concat(rows.slice(51)), limit: 0, truncated: false };
-    emit("ws-main", { cmd: "databaseIndexCommit" }); await debounce();
-    assert.equal(list.children.length, 99);
-    assert(!list.children.some(row => row.children[0].title === "siyuan://blocks/block-50"));
-    native.state.result = { code: 0, data: [] };
-    emit("ws-main", { cmd: "transactions" }); await debounce();
-    assert.equal(list.children[0].textContent, "No pending decisions");
-    native.state.result = { code: 1, msg: "Offline" };
-    await refresh.onclick(); assert.match(list.children[0].textContent, /Offline/);
-    native.state.result = { code: 0, data: [] };
-    s.options.init.call(s.model); await flush(); assert.equal(s.element.children.length, 1); assert.equal(events.size, 2);
-    const staleEvent = events.get("ws-main");
-    emit("sync-end"); assert.equal(timers.size, 1);
-    s.dispose(); s.dispose();
-    assert.equal(s.element.children.length, 0); assert.equal(timers.size, 0); assert.equal(events.size, 0);
-    header.onclick();
-    staleEvent({ detail: { cmd: "transactions" } }); assert.equal(timers.size, 0);
-    s.options.init.call(s.model); s.options.destroy.call(s.model);
-    assert.equal(native.tabs.length, 1); assert.equal(s.element.children.length, 0);
-});
-
-test("events during a request queue one newer read; stale results and unloaded requests never render", async t => {
-    const s = setup(t); await s.flush();
-    let finishOld, finishNew;
-    native.state.result = new Promise(resolve => { finishOld = resolve; });
-    s.emit("ws-main", { cmd: "transactions" }); await s.debounce();
-    native.state.result = new Promise(resolve => { finishNew = resolve; });
-    s.emit("ws-main", { cmd: "databaseIndexCommit" }); await s.debounce();
-    assert.equal(native.calls.length, 2, "one read in flight");
-    finishOld({ code: 0, data: [{ ...row, content: "stale" }] }); await s.flush();
-    assert.equal(native.calls.length, 3);
-    assert.equal(s.list.children[0].textContent, "No pending decisions");
-    finishNew({ code: 0, data: [row] }); await s.flush();
-    assert.equal(s.list.children[0].children[1].textContent, label);
-    let finish;
-    native.state.result = new Promise(resolve => { finish = resolve; });
-    const pending = s.refresh.onclick(); s.dispose();
-    finish({ code: 0, data: [row] }); await pending; await s.flush();
-    assert.equal(s.element.children.length, 0); assert.equal(s.events.size, 0); assert.equal(s.timers.size, 0);
-});
-
-
-test("repeated edits upsert the same block row, never a title or intermediate entry", async t => {
-    const s = setup(t); await s.flush();
-    native.state.result = { code: 0, data: [row, { ...row, id: "other" }] };
-    await s.refresh.onclick();
-    const [original, other] = s.list.children, header = original.children[0];
-    const second = { ...row, content: "V2 with latest human edits", updated: "20261211010000" };
-    native.state.result = { code: 0, data: [{ ...row, id: "other" }, second] };
-    await s.refresh.onclick();
-    assert.deepEqual(s.list.children, [other, original]);
-    assert.equal(original.children[0], header);
-    assert.equal(original.children[1].textContent, `${row.document_title} · ${second.content}`);
-    assert.equal(header.children[2].textContent, "2026-12-11 01:00:00");
-    native.state.result = { code: 0, data: [{ ...row, id: "other" }] };
-    await s.refresh.onclick();
-    assert.deepEqual(s.list.children, [other]);
-    native.state.result = { code: 0, data: [row] };
-    await s.refresh.onclick();
-    assert.equal(s.list.children.length, 1);
-    assert.notEqual(s.list.children[0], original, "a cleared review cycle creates a fresh row");
-});
-
-
-test("empty deletion entries show the original prefix instead of a block ID", async () => {
-    native.state.result = { code: 0, data: [{ ...row, type: "p", markdown: "", content: "", before_agent: "The original several words should identify this deletion clearly" }] };
-    const [item] = await collectPending();
-    assert.equal(item.title, 'Review file · “The original several words should identify…” is deleted');
-    assert.equal(item.uri, `siyuan://blocks/${row.id}`);
+test("inline controls pin the reviewed item even if another edit replaces it in the same batch", async () => {
+    const requests = [];
+    let current = batch;
+    const plugin = { kernel: { rpc: { call: {
+        getPendingBatch: async () => current,
+        decidePendingBatch: async request => { requests.push(request); return current; },
+    } } } };
+    const inline = () => inlineReview(plugin, batch.batch_id, a, () => {});
+    const stale = inline();
+    current = { ...batch, items: [{ ...edit, item_id: "replacement" }, add] };
+    await assert.rejects(stale.apply("accept"), /Selection changed/);
+    await inline().apply("reject");
+    assert.deepEqual(requests, [{ batch_id: "batch", item_ids: ["replacement"], decision: "reject" }]);
 });

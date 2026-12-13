@@ -1,0 +1,219 @@
+import { useEffect, useRef, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { Check, ChevronDown, ChevronRight, FilePlus2, FolderInput, FolderMinus, Minus, Pencil, Plus, Undo2 } from "lucide-react";
+import { fetchSyncPost, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
+import type { PendingBatch, PendingDecision } from "../../contracts/pending-batch";
+import { openAgentUri } from "./agent-blocks";
+import type { CharRange } from "./agent-text-diff";
+import { registerPendingCapabilities } from "./pending-capabilities";
+import { canReject, decide, inlineReview, listActive, reviewChanges, type Change } from "./pending-review";
+
+const actions = {
+    new_block: [Plus, "Added subtree"], edit_block: [Pencil, "Updated subtree"], delete_block: [Minus, "Deleted subtree"],
+    new_document: [FilePlus2, "Created"], move_document: [FolderInput, "Moved"], delete_document: [FolderMinus, "Deleted"],
+} as const;
+
+function marked(text: string, ranges: CharRange[], Mark: "ins" | "del") {
+    let offset = 0;
+    const parts = ranges.flatMap(([start, end]) => {
+        const plain = text.slice(offset, start);
+        offset = end;
+        return [plain, <Mark key={start}>{text.slice(start, end)}</Mark>];
+    });
+    return [...parts, text.slice(offset)];
+}
+
+type Apply = (decision: PendingDecision["decision"]) => void;
+
+export function DecisionButtons({ all = false, rejectable, busy, apply }: {
+    all?: boolean; rejectable: boolean; busy: boolean; apply: Apply;
+}) {
+    const accept = all ? "Accept all" : rejectable ? "Accept" : "Confirm";
+    const reject = all ? "Reject all" : "Reject";
+    return <div className="ontology-pending-actions">
+        <button type="button" disabled={busy} aria-label={accept} title={accept}
+            onClick={() => apply("accept")}><Check size={15} /></button>
+        {rejectable && <button type="button" disabled={busy} aria-label={reject} title={reject}
+            onClick={() => apply("reject")}><Undo2 size={15} /></button>}
+    </div>;
+}
+
+export function Preview({ change, open }: { change: Change; open: () => void }) {
+    const { action } = change.target;
+    const [Icon, notification] = actions[action];
+    const description = canReject(change) ? action.replace("_", " ") : notification;
+    const title = `${description} · ${change.label}`;
+    return <>
+        <button type="button" className="ontology-pending-target" title={title} disabled={!change.navigable} onClick={open}>
+            <Icon size={14} aria-label={action.replace("_", " ")} />
+            {"diff" in change ? <span className="ontology-pending-diff">
+                {change.before && <span aria-label="Before">{marked(change.before, change.diff.removed, "del")}</span>}
+                {change.after && <span aria-label="After">{marked(change.after, change.diff.added, "ins")}</span>}
+                {!change.before && !change.after && "Empty block"}
+            </span> : <span>{title}</span>}
+        </button>
+        {"error" in change && <div role="alert">{change.error}</div>}
+    </>;
+}
+
+interface CardProps {
+    batch: PendingBatch;
+    plugin: Plugin;
+    focus?: object;
+    openOpenUiUri: (uri: string) => boolean;
+    refresh: () => void;
+}
+
+function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) {
+    const [expanded, expand] = useState(false);
+    const [changes, setChanges] = useState<Map<string, Change>>();
+    const [loadError, setLoadError] = useState("");
+    const [error, setError] = useState("");
+    const [busy, setBusy] = useState(false);
+    const toggle = useRef<HTMLButtonElement>(null);
+    const { batch_id, reason, agent_uri, items } = batch;
+    useEffect(() => {
+        if (!focus) return;
+        expand(true);
+        toggle.current?.focus();
+        toggle.current?.scrollIntoView({ block: "nearest" });
+    }, [focus]);
+    useEffect(() => {
+        if (!expanded) return;
+        let alive = true;
+        void reviewChanges(plugin, batch).then(value => {
+            if (alive) { setChanges(new Map(value.map(change => [change.item_id, change]))); setLoadError(""); }
+        }, reason => { if (alive) { setChanges(undefined); setLoadError(String(reason)); } });
+        return () => { alive = false; };
+    }, [plugin, batch, expanded]);
+
+    async function inspect(id: string) {
+        const result = await fetchSyncPost("/api/block/checkBlockExist", { id });
+        if (result.code !== 0 || !result.data) return refresh();
+        await openTab({ app: plugin.app, doc: { id, action: ["cb-get-hl", "cb-get-focus"] } });
+    }
+
+    async function apply(decision: PendingDecision["decision"], item_ids = items.map(item => item.item_id)) {
+        setBusy(true);
+        setError("");
+        try {
+            await decide(plugin, { batch_id, decision, item_ids });
+            expand(true);
+        } catch (reason) {
+            setError(String(reason));
+        } finally {
+            setBusy(false);
+            refresh();
+        }
+    }
+    const failed = items.filter(({ decision }) => decision.status === "pending" && decision.error);
+    return <article className="ontology-pending-card" data-batch={batch_id} aria-label={reason} aria-busy={busy}>
+        <header>
+            <button className="ontology-pending-toggle" type="button" aria-expanded={expanded}
+                ref={toggle} onClick={() => expand(!expanded)}>
+                {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <span title={reason}>{reason}</span><small>{items.length} pending</small>
+            </button>
+            <DecisionButtons all rejectable={items.some(canReject)} busy={busy} apply={apply} />
+            <button className="ontology-pending-source" type="button" title={agent_uri}
+                onClick={() => openAgentUri(agent_uri, openOpenUiUri)}>{agent_uri}</button>
+        </header>
+        {error && <div role="alert">{error}</div>}
+        {expanded && loadError && <div role="alert">{loadError}</div>}
+        {!expanded && failed.length > 0 && <div role="alert">{failed.length} decision{failed.length === 1 ? "" : "s"} failed</div>}
+        {expanded && !changes && !loadError && "Loading changes…"}
+        {expanded && items.map(item => {
+            const change = changes?.get(item.item_id);
+            return <section key={item.item_id} data-item={item.item_id}>
+                {change && <Preview change={change} open={() => void inspect(item.target.id)} />}
+                {change && <DecisionButtons rejectable={canReject(item)} busy={busy}
+                    apply={decision => apply(decision, [item.item_id])} />}
+                {item.decision.status === "pending" && item.decision.error && <div role="alert">{item.decision.error}</div>}
+            </section>;
+        })}
+    </article>;
+}
+
+export function registerPendingDock(plugin: Plugin, openOpenUiUri: CardProps["openOpenUiUri"]) {
+    let active = true, request = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let focusId: string | undefined;
+    const views = new Map<Element, Root>();
+    const destroy = (element: Element) => {
+        views.get(element)?.unmount();
+        views.delete(element);
+        element.querySelector(".ontology-pending")?.remove();
+    };
+
+    const refresh = async () => {
+        if (!active || !views.size) return;
+        const version = ++request;
+        try {
+            const batches = await listActive(plugin);
+            if (!active || version !== request) return;
+            if (focusId && !batches.some(batch => batch.batch_id === focusId)) showMessage("This batch is no longer pending.");
+            for (const root of views.values()) root.render(batches.length ? batches.map(batch =>
+                <BatchCard key={batch.batch_id} batch={batch} plugin={plugin} refresh={refresh}
+                    focus={batch.batch_id === focusId ? {} : undefined} openOpenUiUri={openOpenUiUri} />) : "No pending decisions");
+            focusId = undefined;
+        } catch (reason) {
+            if (active && version === request) for (const root of views.values()) root.render(<div role="alert">{String(reason)}</div>);
+        }
+    };
+    const schedule = () => {
+        clearTimeout(timer);
+        timer = setTimeout(refresh, 200);
+    };
+    const changed = ({ detail }: CustomEvent<IEventBusMap["ws-main"]>) => {
+        if (detail.cmd === "databaseIndexCommit" || detail.cmd === "transactions") schedule();
+    };
+    const open = (id: string) => {
+        if (!active) return;
+        focusId = id;
+        if (![...views.keys()].some(element => element.getClientRects().length)) {
+            document.querySelector<HTMLElement>(`.dock__item[data-type="${plugin.name}${dock.id}"]`)?.click();
+        }
+        void refresh();
+    };
+    const link = (event: CustomEvent<IEventBusMap["open-siyuan-url-plugin"]>) => {
+        const id = /^siyuan:\/\/plugins\/ontology\/pending\?batch=([\w-]+)$/.exec(event.detail.url)?.[1];
+        if (id) { event.preventDefault(); open(id); }
+    };
+    registerPendingCapabilities(plugin, refresh);
+    plugin.eventBus.on("open-siyuan-url-plugin", link);
+    plugin.eventBus.on("ws-main", changed);
+    plugin.eventBus.on("sync-end", schedule);
+    const dock = plugin.addDock({
+        type: "ontology_pending",
+        config: { position: "RightBottom", size: { width: 320, height: 0 }, icon: "iconCheck", title: "Pending", show: true },
+        data: {},
+        init() {
+            if (!active) return;
+            destroy(this.element);
+            this.element.innerHTML = `<div class="fn__flex-column ontology-pending">
+                <div class="block__icons">
+                    <div class="block__logo"><svg class="block__logoicon"><use href="#iconCheck"></use></svg>Pending</div>
+                    <span class="fn__flex-1 fn__space"></span>
+                    <button type="button" class="block__icon ariaLabel" aria-label="Refresh Pending"><svg><use href="#iconRefresh"></use></svg></button>
+                    <span data-type="min" class="block__icon ariaLabel" aria-label="Hide Pending"><svg><use href="#iconMin"></use></svg></span>
+                </div>
+                <div class="fn__flex-1 ontology-pending-list" aria-label="Pending decisions"></div>
+            </div>`;
+            this.element.querySelector("button")!.onclick = refresh;
+            const root = createRoot(this.element.querySelector(".ontology-pending-list")!);
+            views.set(this.element, root);
+            root.render("Loading Pending…");
+            void refresh();
+        },
+        destroy() { destroy(this.element); },
+    });
+    const inline = (batch: string, id: string) => inlineReview(plugin, batch, id, refresh);
+    return { open, inline, dispose() {
+        active = false;
+        clearTimeout(timer);
+        plugin.eventBus.off("open-siyuan-url-plugin", link);
+        plugin.eventBus.off("ws-main", changed);
+        plugin.eventBus.off("sync-end", schedule);
+        for (const element of views.keys()) destroy(element);
+    } };
+}

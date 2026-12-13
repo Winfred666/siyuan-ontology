@@ -6,19 +6,32 @@ export type AgentSetupContract = {
     requiredNativeDeny: string[];
 };
 
-export function setupPolicyPatch(contract: AgentSetupContract, ai: Pick<Config.IAI, "agent" | "mcp">) {
+const independent = new Set(["image", "mcp", "memory", "pdf", "ref", "skill", "template", "web_fetch"]
+    .map(name => "native/backend/" + name));
+
+type SetupAI = Pick<Config.IAI, "agent" | "mcp">;
+
+export function setupPolicyPatch(contract: AgentSetupContract, ai: SetupAI, restore: string[] = []) {
     const overrides = Object.fromEntries<string>([
-        ...contract.requiredNativeDeny.map(id => [id, "deny"] as const),
+        ...contract.requiredNativeDeny.filter(id => !independent.has(id)).map(id => [id, "deny"] as const),
         ...contract.capabilities.map(({ id }) => [id, "allow"] as const),
     ]);
-    const policy = (current: Config.ICapabilityPolicy) => ({
-        ...current,
-        overrides: { ...current.overrides, ...overrides },
-    });
-    return { ai: {
-        agent: { capabilityPolicy: policy(ai.agent.capabilityPolicy) },
-        mcp: { exposurePolicy: policy(ai.mcp.exposurePolicy) },
+    const denied: string[] = [];
+    const policy = (scope: string, current: Config.ICapabilityPolicy) => {
+        const patch: Record<string, string | null> = { ...overrides };
+        for (const id of independent) {
+            if (current.default !== "allow" || current.overrides?.[id] !== "deny") continue;
+            const key = scope + ": " + id.slice("native/backend/".length);
+            if (restore.includes(key)) patch[id] = null;
+            else denied.push(key);
+        }
+        return { overrides: patch };
+    };
+    const patch = { ai: {
+        agent: { capabilityPolicy: policy("Agent", ai.agent.capabilityPolicy) },
+        mcp: { exposurePolicy: policy("MCP", ai.mcp.exposurePolicy) },
     } };
+    return { patch, denied };
 }
 
 export type SetupPlatform = "darwin" | "linux" | "win32";
