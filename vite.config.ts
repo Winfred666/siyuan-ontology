@@ -28,6 +28,7 @@ console.log("outputDir=>", outputDir);
 console.log("buildTarget=>", buildTarget);
 
 export default defineConfig(buildTarget === "kernel" ? {
+    plugins: [kernelOpenUI()],
     build: {
         outDir: outputDir,
         emptyOutDir: false,
@@ -124,6 +125,40 @@ export default defineConfig(buildTarget === "kernel" ? {
         },
     }
 });
+
+function kernelOpenUI(): Plugin {
+    return {
+        name: "kernel-openui",
+        transform(code, id) {
+            if (!id.endsWith("/@openuidev/react-ui/dist/genui-lib/index.mjs")) return;
+            const headless = [
+                'import { action, createLibrary, defineComponent, markReactive } from "@openuidev/lang-core";',
+                'import { z } from "zod/v4";',
+                'function reactive(schema) { markReactive(schema); return schema; }',
+            ];
+            for (const node of this.parse(code).body) {
+                if (node.type === "FunctionDeclaration" && node.id?.name.endsWith("Schema")) {
+                    headless.push(code.slice(node.start, node.end));
+                }
+                if (node.type !== "VariableDeclaration") continue;
+                const { id: name, init } = node.declarations[0];
+                if (name.type !== "Identifier" || !init) continue;
+                if (init.type === "CallExpression" && init.callee.type === "Identifier" && init.callee.name === "defineComponent") {
+                    const config = init.arguments[0];
+                    if (config.type !== "ObjectExpression") throw new Error("Expected an OpenUI definition");
+                    const renderer = config.properties.find(prop => prop.type === "Property" && prop.key.type === "Identifier" && prop.key.name === "component");
+                    if (renderer?.type !== "Property") throw new Error("Missing OpenUI renderer");
+                    headless.push(code.slice(node.start, renderer.value.start) + "null" + code.slice(renderer.value.end, node.end));
+                } else if (code.startsWith("z.", init.start) || code.startsWith("action()", init.start) ||
+                    name.name === "openuiComponentGroups" || name.name === "openuiLibrary") {
+                    headless.push(code.slice(node.start, node.end));
+                }
+                if (name.name === "openuiLibrary") break;
+            }
+            return headless.join("\n") + "\nexport { openuiLibrary };";
+        },
+    };
+}
 
 function watchExternalFiles(patterns: string[]): Plugin {
     return {

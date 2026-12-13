@@ -1,6 +1,8 @@
 import type * as kernel from "siyuan/kernel";
 import { createPluginBackend } from "./backend";
 import { createKernelRequest } from "./api";
+import { PrefabBundleMethod, PrefabBundlePath } from "../../contracts/prefab-bundle";
+import { prefabSlot } from "./prefabs";
 import { CommandConfiguration } from "./command-config";
 import { createAgentCapabilities } from "./host_capa/capabilities";
 import type {
@@ -26,16 +28,19 @@ export class CaptureService {
     private stopped = false;
     private readonly boundMethods: string[] = [];
 
+    private readonly prefabs;
     private readonly commands: CommandConfiguration;
     private readonly capabilities: ReturnType<typeof createAgentCapabilities>;
 
     constructor(private readonly api: kernel.ISiyuan) {
+        this.prefabs = prefabSlot(api);
         this.commands = new CommandConfiguration(api);
         this.capabilities = createAgentCapabilities(api);
     }
 
     async start(): Promise<void> {
         this.stopped = false;
+        await this.prefabs.load();
         await this.commands.load();
         this.config = await this.readJson(CONFIG_FILE, this.config);
         this.recentCaptures = await this.readJson(HISTORY_FILE, []);
@@ -78,6 +83,16 @@ export class CaptureService {
         const { path } = request.context;
 
         try {
+            if (path === PrefabBundlePath.value) {
+                const verb = PrefabBundleMethod.parse(method);
+                if (verb === "GET") {
+                    const bundle = this.prefabs.snapshot();
+                    return bundle ? jsonResponse(200, bundle) : jsonResponse(404, { error: "No prefab bundle" });
+                }
+                if (verb === "PUT") await this.prefabs.put(await readJsonBody(request));
+                else await this.prefabs.delete();
+                return { statusCode: 204 };
+            }
             if (path === "/agent/capabilities" && method === "GET") return jsonResponse(200, this.capabilities.contract());
             if (path === "/command/config" && method === "GET") {
                 return jsonResponse(200, this.commands.snapshot());
