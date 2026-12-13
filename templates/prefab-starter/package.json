@@ -1,0 +1,22 @@
+{
+    "name": "prefab-starter",
+    "private": true,
+    "packageManager": "pnpm@11.4.0",
+    "scripts": {
+        "build": "tsc --noEmit && tsc --noEmit -p tsconfig.schemas.json && node build.mjs",
+        "deploy": "pnpm run build && node deploy.mjs"
+    },
+    "dependencies": {
+        "@d2lang/d2": "0.4.0",
+        "@openuidev/lang-core": "1.2.1",
+        "@openuidev/react-lang": "1.2.1",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "zod": "4.6.7"
+    },
+    "devDependencies": {
+        "@types/react": "19.3.0",
+        "esbuild": "0.28.2",
+        "typescript": "6.0.3"
+    }
+}
