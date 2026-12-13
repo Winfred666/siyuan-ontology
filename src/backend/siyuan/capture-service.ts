@@ -1,3 +1,4 @@
+import officialSource from "@openuidev/react-ui/genui-lib?raw";
 import type * as kernel from "siyuan/kernel";
 import { createPluginBackend } from "./backend";
 import { createKernelRequest } from "./api";
@@ -35,7 +36,7 @@ export class CaptureService {
 
     constructor(private readonly api: kernel.ISiyuan) {
         this.commands = new CommandConfiguration(api);
-        this.prefabs = createPrefabService(api, prefabDefaults);
+        this.prefabs = createPrefabService(api, prefabDefaults, officialSource);
         this.capabilities = createAgentCapabilities(api, this.prefabs);
     }
 

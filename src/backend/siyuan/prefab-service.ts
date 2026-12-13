@@ -1,11 +1,13 @@
 import type { IHttpResponse, IServerRequest, ISiyuan } from "siyuan/kernel";
 import { PrefabDevelopment, type PrefabSnapshot } from "../../backend_core/prefabs";
+import { createValidationLibrary } from "./prefab-schemas";
+import { createRefinementFetch } from "./refinement-fetch";
 import { compilePrefab } from "./prefab-compiler";
 import { agentURI, BEFORE_AGENT, AGENT_URI, NEW_BLOCK } from "./host_capa/notes";
 
 const FILE = "prefab-development/accepted.json";
 
-export function createPrefabService(api: ISiyuan, defaults: Record<string, string>) {
+export function createPrefabService(api: ISiyuan, defaults: Record<string, string>, officialSource: string) {
     const prefabs = new PrefabDevelopment(defaults, {
         async read() {
             const entries = await api.storage.list("");
@@ -42,6 +44,7 @@ export function createPrefabService(api: ISiyuan, defaults: Record<string, strin
         return operation;
     }
     return {
+        library: createValidationLibrary(prefabs, officialSource, createRefinementFetch(api)),
         files: () => prefabs.files(),
         source: (name: string) => prefabs.source(name),
         develop,
