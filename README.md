@@ -1,6 +1,6 @@
 # Siyuan ontology
 
-Map nested SiYuan notes on a canvas, review agent edits and adjust charts in place.
+Map nested SiYuan notes on a canvas, review agent edits and edit OpenUI blocks in place.
 
 **[Quick install](https://github.com/Winfred666/siyuan-ontology/blob/main/README.md#quick-install)**
 
@@ -13,10 +13,6 @@ Map nested SiYuan notes on a canvas, review agent edits and adjust charts in pla
 ![Survey plan shows sunrise replacing noon beside its Pending entry](asset/diff-pending.png)
 
 *Open a change from Pending to compare, accept or revert it.*
-
-![Weekly sightings note with an editable OpenUI bar chart and Bar, Line and Pie controls](asset/openui-chart.png)
-
-*Drag a bar to change its value or switch chart styles in the note.*
 
 ## Quick install
 

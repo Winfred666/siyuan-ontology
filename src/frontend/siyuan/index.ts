@@ -1,6 +1,8 @@
 import openuiStyles from "@openuidev/react-ui/components.css?raw";
 import { pluginBackend } from "./backend";
-import { prefabModules, registerNativePrefabs } from "./prefabs";
+import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
+import { createHttpProvider } from "./openui-http";
+import type { OpenUIHost } from "../../frontend_core/fcomponent/openui-card";
 import { Plugin, showMessage } from "siyuan";
 import { registerOpenUIBlocks } from "./openui-block";
 import { registerCanvasTab } from "./tab";
@@ -25,7 +27,7 @@ export default class OntologyCanvasPlugin extends Plugin {
     private disposePending?: () => void;
     private uriTabs?: ReturnType<typeof registerOpenUiUriTabs>;
 
-    async onload() {
+    onload() {
         const error = (message: string) => showMessage(message, 5000, "error");
         const debounceSettings = createDebounceSettings(this);
         void debounceSettings.loaded.catch(reason => error(String(reason)));
@@ -33,17 +35,19 @@ export default class OntologyCanvasPlugin extends Plugin {
         addAgentLintSetting(this);
         this.setup = createSetup(this);
         this.disposeDrag = registerDocumentDrag();
-        await registerNativePrefabs(this, url => this.uriTabs?.openPrefabLink(url) ?? false);
-        if (!this.setup) return;
         const styles = openuiStyles.replace(/:root(?:\[data-openui-theme=dark\]|:not\(\[data-openui-theme=light\]\))/g, ":where([data-theme-mode=dark] :scope)")
             .replace(/:root/g, ":where(:scope)");
         this.openuiStyle.textContent = `@scope (.ontology-root, body > [class^="openui-"], [data-radix-popper-content-wrapper] > [class^="openui-"]) { ${styles} }`;
         document.head.append(this.openuiStyle);
         const backend = pluginBackend(this);
-        const host = createHostCapabilities(backend);
         registerPendingCapabilities(this);
         this.disposePending = registerPendingDock(this);
-        this.uriTabs = registerOpenUiUriTabs(this, host);
+        this.uriTabs = registerOpenUiUriTabs(this);
+        const host = Object.freeze({
+            ...createHostCapabilities(backend),
+            toolsForSource: createHttpProvider(openuiLibrary),
+            onAction: this.uriTabs.onAction,
+        } satisfies OpenUIHost);
         this.disposeAgentBlocks = registerAgentBlocks(this, this.uriTabs.openOpenUiUri);
         this.canvas = registerCanvasTab(this, host);
         registerOpenUIBlocks(this, host, this.canvas.openInTab);
@@ -63,7 +67,6 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.disposeAgentBlocks?.();
         this.disposeAgentBlocks = undefined;
         this.uriTabs?.dispose();
-        for (const module of Object.values(prefabModules)) module.dispose?.();
         this.uriTabs = undefined;
         this.disposeDrag?.();
         this.disposeDrag = undefined;

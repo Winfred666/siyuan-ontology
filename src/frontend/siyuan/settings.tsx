@@ -1,6 +1,5 @@
 import { type Plugin, Setting, showMessage } from "siyuan";
 import type { createDebounceSettings } from "./debounce-settings";
-import { prefabModules } from "./prefabs";
 
 export function createNativeSettings(debounce: ReturnType<typeof createDebounceSettings>) {
     const setting = new Setting({});
@@ -20,22 +19,6 @@ export function createNativeSettings(debounce: ReturnType<typeof createDebounceS
                 });
             });
             return input;
-        },
-    });
-    setting.addItem({
-        title: "Prefabs", description: "Accepted runtime prefab sources. GET to read, PUT to validate and save.", direction: "column",
-        createActionElement() {
-            const list = document.createElement("ul");
-            list.className = "b3-typography";
-            for (const [path, module] of Object.entries(prefabModules)) {
-                const item = document.createElement("li");
-                const link = document.createElement("a");
-                link.textContent = module.default.name;
-                link.href = `/plugin/private/ontology/prefabs/source/${path.slice(path.lastIndexOf("/") + 1)}`;
-                link.target = "_blank"; link.rel = "noopener noreferrer";
-                item.append(link); list.append(item);
-            }
-            return list;
         },
     });
     return setting;
