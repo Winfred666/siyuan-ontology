@@ -3,28 +3,28 @@ import type { createKernelRequest } from "./api";
 import { AGENT_URI, BEFORE_AGENT, NEW_BLOCK, nativeID, type createAgentNotes } from "./host_capa/notes";
 
 export const BATCH_ID = "custom-ontology-batch-id";
+export const PRIOR_URI = "custom-ontology-before-agent-uri";
 type Structural = Extract<WriteBatch["operations"][number], { action: "move_document" | "delete_document" }>;
 type Notes = ReturnType<typeof createAgentNotes>;
-interface Row { id: string; type: string; box: string; path: string; parent_id: string; hash: string; conflict: number }
-export interface Version {
-    revision: string;
-    tree?: string;
-    destination?: string;
-    before?: { markdown: string; agentUri: string };
-}
+interface Row { id: string; type: string; box: string; path: string; parent_id: string; hash: string; markdown: string; content: string; conflict: number }
 
-function revision(row: Row) {
-    return [row.box, row.path, row.parent_id, row.hash].join(":");
+function revision(row: Row, tree?: string) {
+    const content = row.type === "d" ? row.content : row.markdown;
+    const value = JSON.stringify([row.box, row.path, row.parent_id, row.type, tree ? [row.hash, tree] : content]);
+    let hash = 0xcbf29ce484222325n;
+    for (let i = 0; i < value.length; i++) hash = BigInt.asUintN(64, (hash ^ BigInt(value.charCodeAt(i))) * 0x100000001b3n);
+    return "-" + hash.toString(36);
 }
 
 export function createPendingTargets(request: ReturnType<typeof createKernelRequest>, notes: Notes) {
     const query = async (stmt: string) => await request<Row[]>("/api/query/sql", { stmt }) ?? [];
     const patch = (id: string, attrs: Record<string, string>) => request("/api/attr/setBlockAttrs", { id, attrs });
 
-    async function versions(ids: string[]) {
-        const rows = await query(`SELECT id, type, box, path, parent_id, hash FROM blocks WHERE id IN (${ids.map(id => `'${nativeID(id)}'`).join(",")}) LIMIT -1`);
+    async function versions(ids: string[], tree?: string) {
+        if (!ids.length) return new Map<string, string>();
+        const rows = await query(`SELECT id, type, box, path, parent_id, ${tree ? "hash" : "markdown, content"} FROM blocks WHERE id IN (${ids.map(id => `'${nativeID(id)}'`).join(",")}) LIMIT -1`);
         if (rows.length !== ids.length) throw new Error("A reviewed block is missing.");
-        return new Map(rows.map(row => [row.id, revision(row)]));
+        return new Map(rows.map(row => [row.id, revision(row, tree)]));
     }
 
     async function subtree(id: string) {
@@ -54,8 +54,8 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
                 destination = id;
             }
         }
-        const tree = JSON.stringify(rows.map(row => [row.id, row.parent_id, row.hash, row.type === "d" ? row.path : undefined]));
-        return { target: { ...operation, descendant_ids }, tree, destination };
+        const tree = JSON.stringify([destination, rows.map(row => [row.id, row.parent_id, row.hash, row.type === "d" ? row.path : undefined])]);
+        return { target: { ...operation, descendant_ids }, tree };
     }
 
     async function markdown(id: string) {
@@ -66,12 +66,13 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
         return row.markdown;
     }
 
-    async function resolveContent(id: string, attrs: Record<string, string>, accept: boolean, expected: Version, unchanged: boolean) {
-        const clear: Record<string, string> = { [BEFORE_AGENT]: "", [BATCH_ID]: "" };
+    async function resolveContent(id: string, attrs: Record<string, string>, accept: boolean, unchanged: boolean) {
+        const clear: Record<string, string> = { [BEFORE_AGENT]: "", [BATCH_ID]: "", [PRIOR_URI]: "" };
         if (!accept) {
-            clear[AGENT_URI] = expected.before?.agentUri ?? "";
-            if (unchanged && expected.before && await markdown(id) !== expected.before.markdown) {
-                await request("/api/block/updateBlock", { id, dataType: "markdown", data: expected.before.markdown });
+            clear[AGENT_URI] = attrs[PRIOR_URI] ?? "";
+            const before = attrs[BEFORE_AGENT] === "\u200b" ? "" : attrs[BEFORE_AGENT];
+            if (unchanged && await markdown(id) !== before) {
+                await request("/api/block/updateBlock", { id, dataType: "markdown", data: before });
                 for (const [key, value] of Object.entries(attrs)) {
                     if (!(key in clear) && !["id", "updated", "tabs-active-id"].includes(key)) clear[key] = value.replace(/\n/g, "_esc_newline_");
                 }
@@ -80,7 +81,7 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
         await patch(id, clear);
     }
 
-    async function rejectNew(item: PendingItem, selected: PendingItem[], guards: Record<string, Version>) {
+    async function rejectNew(item: PendingItem, selected: PendingItem[], batchId: string) {
         const { id, action } = item.target;
         const document = action === "new_document";
         const children = document ? (await subtree(id)).map(row => row.id) : [...(await notes.snapshot(id)).keys()].filter(child => child !== id);
@@ -89,7 +90,7 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
             const current = await versions(children);
             for (const child of children) {
                 const owned = selected.find(other => other.target.id === child && other.target.action === "new_block" && other.decision.status === "pending");
-                if (!owned || guards[owned.item_id]?.revision !== current.get(child)) {
+                if (!owned || !owned.item_id.endsWith(current.get(child)!) || (await notes.attrs(child))[BATCH_ID] !== batchId) {
                     throw new Error("New parent contains changed or unselected children. Review them before rejecting the parent.");
                 }
                 covered.push(owned);
@@ -100,7 +101,7 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
     }
 
     async function decide(item: PendingItem, accept: boolean, batch: { batch_id: string; agent_uri: string },
-        selected: PendingItem[], guards: Record<string, Version>): Promise<PendingItem[]> {
+        selected: PendingItem[]): Promise<PendingItem[]> {
         const { target } = item;
         const { id } = target;
         await notes.flush();
@@ -112,12 +113,10 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
             await patch(id, { [BATCH_ID]: "" });
             return [];
         }
-        const expected = guards[item.item_id];
-        const unchanged = (await versions([id])).get(id) === expected.revision;
+        const tree = structural ? (await preview(target)).tree : undefined;
+        const unchanged = item.item_id.endsWith((await versions([id], tree)).get(id)!);
         if (structural) {
-            if (!unchanged) throw new Error("Stale decision: target changed since review.");
-            const current = await preview(target);
-            if (attrs[BEFORE_AGENT] || current.tree !== expected.tree || current.destination !== expected.destination) {
+            if (attrs[BEFORE_AGENT] || !unchanged) {
                 throw new Error("Document subtree or destination changed. Review a new proposal.");
             }
             if (target.action === "delete_document") await request("/api/filetree/removeDocByID", { id });
@@ -128,9 +127,9 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
         } else {
             const created = target.action === "new_document" || target.action === "new_block";
             if (unchanged && (!attrs[BEFORE_AGENT] || created !== (attrs[BEFORE_AGENT] === NEW_BLOCK))) throw new Error("Missing or replaced review baseline.");
-            if (unchanged && !accept && created) return rejectNew(item, selected, guards);
+            if (unchanged && !accept && created) return rejectNew(item, selected, batch.batch_id);
             if (unchanged && accept && target.action === "delete_block") await request("/api/block/deleteBlock", { id });
-            else await resolveContent(id, attrs, accept, expected, unchanged);
+            else await resolveContent(id, attrs, accept, unchanged);
         }
         return [];
     }

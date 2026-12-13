@@ -13,6 +13,7 @@ hooks.deregister();
 
 const [BOX, DOC, CHILD, DEST, FIRST, SECOND, CREATED, EXTRA] = [..."abcdefgh"].map(c => "20261213000000-" + c.repeat(7));
 const BATCH = "custom-ontology-batch-id", BEFORE = "custom-ontology-before-agent", URI = "custom-agent-uri";
+const PRIOR = "custom-ontology-before-agent-uri";
 const agent_uri = "https://example.org/session/review", reason = "Archive experiments";
 const move = { action: "move_document", id: DOC, destination_id: DEST };
 const remove = { action: "delete_document", id: DOC };
@@ -67,7 +68,7 @@ function fixture(t) {
             case "getBlockAttrs": return attrs(id);
             case "setBlockAttrs":
                 if (id === CREATED && body.attrs["custom-canvas"] && storage.failGeometry) throw Error("geometry failed");
-                for (const [key, value] of Object.entries(body.attrs)) db.prepare("INSERT OR REPLACE INTO attributes VALUES(?,?,?)").run(id,key,value);
+                for (const [key, value] of Object.entries(body.attrs)) db.prepare("INSERT OR REPLACE INTO attributes VALUES(?,?,?)").run(id,key,value.replaceAll("_esc_newline_", "\n"));
                 db.prepare("UPDATE blocks SET hash=hash+1 WHERE id=?").run(id);
                 return null;
             case "appendBlock":
@@ -245,14 +246,69 @@ test("reject preserves the first heading, Markdown and provenance across edit an
     const a = await f.write([edit(FIRST, "Proposed")]);
     await f.write([edit(FIRST, "Revised")], a.batch_id);
     const b = await f.write([{ action: "delete", id: FIRST }], undefined, { agent_uri: agent_uri + "/other" });
+    assert.equal(f.attrs(FIRST)[BEFORE], markdown);
+    assert.equal(f.attrs(FIRST)[PRIOR], "https://example.org/previous");
     await f.load().decide(b, "reject");
     assert.equal(f.row(FIRST).type, "h");
     assert.equal(f.row(FIRST).markdown, markdown);
     assert.equal(f.attrs(FIRST).memo, "keep");
     assert.equal(f.attrs(FIRST)[URI], "https://example.org/previous");
+    assert(!f.attrs(FIRST)[PRIOR]);
     assert(!f.attrs(FIRST)[BEFORE] && !f.attrs(FIRST)[BATCH]);
     await f.decide(await f.write([edit(FIRST, "Accepted")]), "accept");
     assert.equal(f.attrs(FIRST)[URI], agent_uri);
+    assert(!f.attrs(FIRST)[PRIOR]);
+});
+
+test("reject a heading after a delayed sibling edit changes only its hash", async t => {
+    const f = fixture(t);
+    f.request("updateBlock", { id: FIRST, dataType: "markdown", data: "## Before" });
+    f.db.prepare("UPDATE blocks SET root_id=?, parent_id=?, path=? WHERE id=?").run(DOC, FIRST, f.row(DOC).path, SECOND);
+    const heading = await f.write([edit(FIRST, "## After")]);
+    assert.equal(f.row(FIRST).markdown, "## After");
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    const paragraph = await f.write([edit(SECOND, "Next")], heading.batch_id);
+    f.db.prepare("UPDATE blocks SET hash=hash+1 WHERE id=?").run(FIRST);
+    await f.load().decide(heading, "reject");
+    assert.equal(f.row(FIRST).markdown, "## Before");
+    assert.equal(f.attrs(SECOND)[BATCH], heading.batch_id);
+    await f.decide(paragraph, "accept");
+    assert.equal(f.row(SECOND).markdown, "Next");
+    assert.equal(f.files.size, 0);
+});
+
+test("discarding batch metadata loses neither multiline Markdown nor original provenance", async t => {
+    const f = fixture(t);
+    const code = '```js\nconst x = "secret";\n```';
+    const uri = "https://example.org/prior";
+    f.request("updateBlock", { id: FIRST, dataType: "markdown", data: code });
+    f.request("setBlockAttrs", { id: FIRST, attrs: { [URI]: uri } });
+    const first = await f.write([edit(FIRST, "Proposal")]);
+    const file = "pending-batches/" + first.batch_id + ".json";
+    const { value } = f.files.get(file);
+    assert.deepEqual(PendingBatch.parse(JSON.parse(value)), await f.getPendingBatch(first.batch_id));
+    assert.doesNotMatch(value, /secret|Proposal|prior|markdown/);
+    assert.deepEqual(await f.load().getPendingBaselines(first.batch_id), { [first.results[0].item_ids[0]]: code });
+    await f.storage.remove(file);
+    assert.equal(f.attrs(FIRST)[BEFORE], code);
+    assert.equal(f.attrs(FIRST)[PRIOR], uri);
+    const next = await f.load().write([edit(FIRST, "New proposal")], undefined, { agent_uri: agent_uri + "/next" });
+    await f.load().decide(next, "reject");
+    assert.equal(f.row(FIRST).markdown, code);
+    assert.equal(f.attrs(FIRST)[URI], uri);
+    assert.equal(f.files.size, 0);
+});
+
+test("live baseline and attribute removal govern rollback and resolution", async t => {
+    const f = fixture(t);
+    const batch = await f.write([edit(FIRST, "Changed"), edit(SECOND, "Changed")]);
+    f.request("setBlockAttrs", { id: FIRST, attrs: { [BEFORE]: "**Live**" } });
+    assert.equal((await f.load().getPendingBaselines(batch.batch_id))[batch.results[0].item_ids[0]], "**Live**");
+    await f.load().decide(batch, "reject", batch.results[0].item_ids);
+    assert.equal(f.row(FIRST).markdown, "**Live**");
+    f.request("setBlockAttrs", { id: SECOND, attrs: { [BEFORE]: "", [BATCH]: "" } });
+    assert.deepEqual(await f.load().listPendingBatches(), []);
+    assert.equal(f.files.size, 0);
 });
 
 for (const decision of ["accept", "reject"]) {
