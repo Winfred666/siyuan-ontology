@@ -3,13 +3,11 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import ts from "typescript";
-import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
 
 const moduleURL = source => `data:text/javascript;base64,${Buffer.from(ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
 }).outputText).toString("base64")}`;
-const promptURL = moduleURL((await readFile(new URL("./setup-prompts.ts", import.meta.url), "utf8"))
-    .replace('"@openuidev/react-ui/genui-lib"', JSON.stringify(import.meta.resolve("@openuidev/react-ui/genui-lib"))));
+const promptURL = moduleURL(await readFile(new URL("./setup-prompts.ts", import.meta.url), "utf8"));
 const policyURL = moduleURL(await readFile(new URL("./setup-policy.ts", import.meta.url), "utf8"));
 const { instructionMarker, siyuanInstructions, setupInstructions, agentHandoff } = await import(promptURL);
 const { setupPolicyPatch, execHandoff, installerPath } = await import(policyURL);
@@ -40,10 +38,7 @@ test("published policy overrides both scopes without replacing unrelated choices
 test("only the owned paragraph changes, once, with the exact shared prompt", () => {
     const user = "User instructions.\nKeep this line.\n\nAnother paragraph.\n";
     const old = `${instructionMarker}\nOld guidance.\nOld continuation.`;
-    const expected = `${instructionMarker}\n${siyuanInstructions}\n\n${user}`;
-    const signatures = siyuanInstructions.split("\n").at(-1).split("; ");
-    assert.deepEqual(signatures.map(signature => signature.split("(")[0]), Object.keys(openuiLibrary.components));
-    assert.ok(signatures.includes("Button(label, action, variant, type, size)"));
+    const expected = `${instructionMarker}\nUse SiYuan MCP as a knowledge index. Record one durable takeaway per block. Link to details; never paste logs or transcripts. Write only through Ontology with the agent session URI for audit. Before structural edits, read index and follow meta/.\n\n${user}`;
     assert.equal(setupInstructions(`${user}\n\n${old}`), `${user}\n\n${instructionMarker}\n${siyuanInstructions}`);
     assert.equal(setupInstructions(`${old}\n\n${user}\n\n${old}`), expected);
     assert.equal(setupInstructions(expected), expected);
@@ -120,7 +115,7 @@ test("install/reinstall and stop use the shipped installer and local.py service 
         assert.equal(parse(stop).stdout, `sh\n${installerPath(workspace, platform)}\n${process.env.HOME}/.local/share/siyuan-cli/runtime/local.py\nservice\nstop\n`);
         assert.doesNotMatch(stop, /bin[\\/]siyuan-cli|SIYUAN_TOKEN|https?:|python3/i);
     }
-    const windows = String.raw`C:\Users\CEO's vault #1`;
+    const windows = String.raw`C:\Workspaces\CEO's vault #1`;
     assert.match(execHandoff(windows, "win32"), /^powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.*CEO''s vault #1.*install.ps1'$/);
     assert.ok(execHandoff(windows, "win32", "stop").endsWith('local.py" service stop'));
     assert.equal(installerPath(windows + "\\", "win32"), installerPath(windows, "win32"));

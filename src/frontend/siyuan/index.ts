@@ -7,7 +7,7 @@ import { registerCanvasTab } from "./tab";
 import { registerDocumentMenu } from "./documents";
 import { registerDocumentDrag } from "./document-drag";
 import { createDebounceSettings } from "./debounce-settings";
-import { createNativeSettings } from "./settings";
+import { addAgentLintSetting, createNativeSettings } from "./settings";
 import { createHostCapabilities } from "./desktop";
 import { registerOpenUiUriTabs } from "./openui-uri";
 import { registerAgentBlocks } from "./agent-blocks";
@@ -30,6 +30,7 @@ export default class OntologyCanvasPlugin extends Plugin {
         const debounceSettings = createDebounceSettings(this);
         void debounceSettings.loaded.catch(reason => error(String(reason)));
         this.setting = createNativeSettings(debounceSettings);
+        addAgentLintSetting(this);
         this.setup = createSetup(this);
         this.disposeDrag = registerDocumentDrag();
         await registerNativePrefabs(this, url => this.uriTabs?.openPrefabLink(url) ?? false);
