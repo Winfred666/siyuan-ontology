@@ -35,6 +35,26 @@ export const requiredNativeDeny = Object.keys(nativeWritePaths).map(name => `nat
 const manualReview = ["plugin/frontend/ontology/accept_pending", "plugin/frontend/ontology/reject_pending"];
 const review = "Use write_batch for one or many edits. Put all operations for one logical change in one batch with a short reason and your real agent_uri. Continue with its batch_id, the same agent_uri and reason. Check each result; retry only failed operations. Leave decisions to the user in Pending.";
 
+const prefabManifest = z.object({
+    catalog: z.record(z.string(), z.unknown()),
+    openuiUsageGuidance: z.string(),
+    editGuidance: z.string(),
+});
+
+function livePrefabs(api: ISiyuan) {
+    const bundle = prefabSlot(api).snapshot();
+    if (!bundle) return;
+    const { sourceUri, schemasCjs } = bundle;
+    const repo = sourceUri ? { sourceUri } : undefined;
+    const banner = /^\/\/ Prefab manifest: (.+)/.exec(schemasCjs);
+    if (!banner) return repo;
+    try {
+        return { ...repo, ...prefabManifest.parse(JSON.parse(banner[1])) };
+    } catch {
+        return repo;
+    }
+}
+
 // TODO: Make these warnings configurable so they can point to each vault’s meta/ schema as links change.
 const warningMessages: Record<string, string> = {
     "missing-predicate": "See meta/ to choose a predicate for this relationship.",
@@ -71,8 +91,10 @@ export function createAgentCapabilities(api: ISiyuan) {
         const overrides: Record<string, string> = {};
         for (const id of requiredNativeDeny) overrides[id] = "deny";
         for (const tool of registered.values()) overrides[tool.id] = "allow";
+        const prefabs = livePrefabs(api);
         return { endpoint: "/mcp", authentication: "Native SiYuan API token (Authorization: Token <token>); enable native access authentication for unauthenticated 401.",
             capabilities: [...registered.values()].map(({ id, name }) => ({ id, name })), requiredNativeDeny, nativeWritePaths,
+            ...(prefabs && { prefabs }),
             policy: { overrides }, manualReview, policyTargets: ["ai.agent.capabilityPolicy", "ai.mcp.exposurePolicy"],
             nativeRequirements: ["Initialize the native data repo key before sidechat write tools; SiYuan snapshots localWrite capabilities before dispatch.", "Enable native access authentication for unauthenticated HTTP 401.",
                 "Native http_request blocks private IPs. If your SiYuan API is publicly reachable, restrict HTTP access separately. Never forward the API token."],

@@ -109,6 +109,44 @@ test('registers one native table with strict schemas/effects, publishes host IDs
     await assert.rejects(handler({}), /unloading/);
 });
 
+test('the shared /mcp and sidechat agent_contract passes through the live Prefab Manifest', async () => {
+    const f = registry();
+    f.api.storage = { put: async () => {}, remove: async () => {} };
+    const caps = createAgentCapabilities(f.api);
+    await caps.start();
+    const { handler } = f.tools.get('agent_contract');
+    const initial = await handler({});
+    assert.ok(!('prefabs' in initial));
+    const slot = prefabSlot(f.api);
+    const install = (sourceUri, banner) => slot.put({
+        sourceUri, frontCjs: 'throw Error("not a schema")',
+        schemasCjs: banner + '\r\nexports.Item = require("@openuidev/lang-core").defineComponent({ name: "Item", props: require("zod/v4").object({}) });',
+    });
+    const sourceUri = 'file://studio.local/workspace/my%20prefabs';
+    const params = { type: 'object', properties: { code: { type: 'string' } }, required: ['code'], additionalProperties: false };
+    const manifest = {
+        catalog: { Item: { description: 'Render code.', params } },
+        openuiUsageGuidance: 'Use Item("hello").\nKeep the quotes.',
+        editGuidance: 'Read CONTRIBUTING.md before editing.',
+    };
+    const prefix = '// Prefab manifest: ';
+    await install(sourceUri, prefix + JSON.stringify({ ...manifest, sourceUri: 'file://wrong/repo', names: ['Wrong'] }));
+    assert.deepEqual(await handler({}), { ...initial, prefabs: { sourceUri, ...manifest } });
+
+    const next = { catalog: { Item: { description: 'Show an item.', params: { type: 'object' } } },
+        openuiUsageGuidance: 'Use Item().', editGuidance: 'Commit to deploy.' };
+    const moved = 'file://build-host/srv/prefabs';
+    await install(moved, prefix + JSON.stringify(next));
+    assert.deepEqual(await handler({}), { ...initial, prefabs: { sourceUri: moved, ...next } });
+
+    for (const invalid of [prefix + '{catalog: {}}', prefix + 'null', '\n' + prefix + JSON.stringify(manifest)]) {
+        await install(moved, invalid);
+        assert.deepEqual(await handler({}), { ...initial, prefabs: { sourceUri: moved } });
+    }
+    await slot.delete();
+    assert.deepEqual(await handler({}), initial);
+});
+
 test('partial registration rolls back and capability unload drains active handlers', async () => {
     const failed = registry('canvas');
     await assert.rejects(createAgentCapabilities(failed.api).start(), /registration failed/);
