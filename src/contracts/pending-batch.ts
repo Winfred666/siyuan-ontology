@@ -3,11 +3,9 @@ import { z } from "zod/v4";
 export const PendingId = z.string().regex(/^[\w-]+$/);
 export const TargetId = z.string().regex(/^\d{14}-[a-z0-9]{7}$/);
 export const AgentUri = z.string().regex(/^[a-z][a-z\d+.-]*:(?:\/\/)?[^/\\?#\s]\S*$/i)
-    .pipe(z.url({ protocol: /^(?!(?:javascript|data|vbscript)$)/i }))
-    .describe("Real session, issue, thread or run URI from the outer agent host. Never invent one.");
+    .pipe(z.url({ protocol: /^(?!(?:javascript|data|vbscript)$)/i })).describe("Real session, issue, thread or run URI from the outer agent host. Never invent one.");
 export const BatchReason = z.string().regex(/^[^\r\n\v\f\u0085\u2028\u2029]*$/, "Use one line.").trim().min(1)
-    .refine(text => [...text].length <= 50, "Use at most 50 Unicode characters.")
-    .describe("One short sentence explaining why, at most 50 Unicode characters after trimming.");
+    .refine(text => [...text].length <= 50, "Use at most 50 Unicode characters.").describe("One short sentence explaining why, at most 50 Unicode characters after trimming.");
 
 export const MoveDocument = z.strictObject({ action: z.literal("move_document"), id: TargetId, destination_id: TargetId.describe("New parent document or notebook.") });
 export const DeleteDocument = z.strictObject({ action: z.literal("delete_document"), id: TargetId });
@@ -17,10 +15,12 @@ export const WriteOperation = z.discriminatedUnion("action", [
     MarkdownWrite.extend({ action: z.literal("insert"), previousID: TargetId.describe("Insert immediately after this sibling block.") }),
     MarkdownWrite.extend({ action: z.literal("update"), id: TargetId.describe("Leaf block to replace with the complete Markdown.") }),
     z.strictObject({ action: z.literal("delete"), id: TargetId.describe("Leaf block to delete, not a document.") }),
-    MarkdownWrite.extend({
-        action: z.literal("create_node"), notebook: TargetId, path: z.string().min(1), near: TargetId.describe("Sibling document for canvas placement."),
-        side: z.enum(["right", "below", "left", "above"]).optional(), gap: z.number().nonnegative().optional(),
-    }),
+    MarkdownWrite.extend({ action: z.literal("create_node"), notebook: TargetId, path: z.string().min(1),
+        type: z.string().optional().pipe(z.string().trim().min(1).prefault("")).describe("Required bare type name, e.g. project."),
+        near: TargetId.describe("Sibling document for canvas placement."), side: z.enum(["right", "below", "left", "above"]).optional(), gap: z.number().nonnegative().optional(),
+    }).check(({ value, issues }) => issues.forEach(({ path, input }, i) => {
+        if (path?.[0] === "type") issues[i] = { code: "custom", path, input, message: `create_node near ${value.near}: type must be nonblank, e.g. project.` };
+    })),
     MoveDocument, DeleteDocument,
 ]);
 export const WriteBatch = z.strictObject({
