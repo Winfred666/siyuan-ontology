@@ -14,6 +14,7 @@ hooks.deregister();
 const ROOT = '20261211000000-aaaaaaa', BLOCK = '20261211000000-bbbbbbb';
 const URI = 'https://example.org/session/test';
 const update = markdown => ({ action: 'update', id: BLOCK, markdown });
+const createNode = markdown => ({ action: 'create_node', notebook: ROOT, path: '/New', near: BLOCK, type: 'project', markdown });
 const batch = (...operations) => ({ agent_uri: URI, reason: 'Revise examples', operations });
 
 test('one batch validates the entire reason, provenance and every payload before mutation', async () => {
@@ -34,8 +35,9 @@ test('one batch validates the entire reason, provenance and every payload before
     for (const agent_uri of ['', 'missing-uri', 'javascript:alert(1)', 'data:text/plain,test']) await assert.rejects(handler({ ...input, agent_uri }));
     await assert.rejects(handler(batch()));
     await assert.rejects(handler(batch(update('{: custom-foo="invalid"}'))), /IAL/);
+    for (const type of [undefined, '   ']) await assert.rejects(handler(batch(update('Ready'), { ...createNode('New'), type })), /type must be nonblank/);
     assert.deepEqual(calls, []);
-    const create = { action: 'create_node', notebook: ROOT, path: '/New', near: BLOCK, markdown: '😀'.repeat(201) };
+    const create = createNode('😀'.repeat(201));
     await assert.rejects(handler(batch(update('Ready'), { ...create, path: '../bad' })), /canonical/);
     await assert.rejects(handler(batch(update('Ready'), create)), /count=201, limit=200/);
     await assert.rejects(handler(batch(update('first\n\n' + 'x'.repeat(201)))), /count=201, limit=200/);
@@ -139,7 +141,7 @@ test('write_batch groups predicate and lint warnings by kind across successful o
     const f = registry();
     await createAgentCapabilities(f.api).start();
     const target = 'siyuan://blocks/' + BLOCK, link = '[note](' + target + ')';
-    const create = { action: 'create_node', notebook: ROOT, path: '/New', near: BLOCK, markdown: 'New' };
+    const create = createNode('New');
     const code = { action: 'append', parentID: ROOT, markdown: '`' + link + '`\n\n~~~md\n' + link + '\n~~~' };
     const failed = { ...create, markdown: link };
     const linked = { ...create, path: '/Linked', markdown: link };
@@ -220,7 +222,7 @@ test('batch edits and creations reject bad links before kernel access and sugges
     const target = '/assets/vr-generation-research/BIG_PICTURE.md';
     const invalid = error => error.message.includes(target) && error.message.includes('https://host/path');
     const write = { action: 'update', id: BLOCK, markdown: '[index](' + target + ')' };
-    const create = { action: 'create_node', notebook: ROOT, path: '/New', near: BLOCK, markdown: '[index][ID]\n\n[id]: <' + target + '>' };
+    const create = createNode('[index][ID]\n\n[id]: <' + target + '>');
     await assert.rejects(f.tools.get('write_batch').handler(batch(write)), invalid);
     await assert.rejects(f.tools.get('write_batch').handler(batch(create)), invalid);
 });

@@ -213,7 +213,7 @@ test("document writes run once before review; only the deleted path survives as 
 
 function createNode(f) {
     for (const id of [DOC, DEST]) f.request("setBlockAttrs", { id, attrs: { "custom-canvas": "0,0,60,60" } });
-    return f.write([{ action: "create_node", near: DOC, notebook: BOX, path: "/Created", markdown: "New text" }]);
+    return f.write([{ action: "create_node", near: DOC, notebook: BOX, path: "/Created", type: "project", markdown: "New text" }]);
 }
 
 const removeCreated = { action: "delete_document", id: CREATED };

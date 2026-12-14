@@ -11,7 +11,7 @@ export function validatePath(path: string) {
 
 interface Document { id: string; box: string; path: string; hpath: string }
 export function createAgentCanvas(request: ReturnType<typeof createKernelRequest>, notes: ReturnType<typeof createAgentNotes>) {
-    const { readNodeMetadata } = createNodeMetadata(request);
+    const { readNodeMetadata, writeNodeType } = createNodeMetadata(request);
     const parent = (doc: Document) => doc.path.slice(0, doc.path.lastIndexOf("/"));
     async function document(id: string) {
         const docs = await request<Document[]>("/api/query/sql", { stmt: `SELECT id, box, path, hpath FROM blocks WHERE type='d' AND id='${nativeID(id)}'` });
@@ -66,6 +66,7 @@ export function createAgentCanvas(request: ReturnType<typeof createKernelRequest
         const rect = freeRectangle({ x, y, width: 60, height: 60 }, obstacles, gap, side);
         const id = await request<string>("/api/filetree/createDocWithMd", { notebook: input.notebook, path: input.path, markdown });
         await notes.flush();
+        await writeNodeType(id, input.type);
         const result = await apply({ [id]: rect });
         if (result.error) return { id, warnings: [], error: result.error, guidance: result.guidance };
         const blocks = await notes.snapshot(id);
