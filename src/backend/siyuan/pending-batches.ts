@@ -114,7 +114,6 @@ function createPendingBatches(api: ISiyuan) {
         }
         const { id } = op;
         const attrs = await notes.attrs(id);
-        if (attrs[BEFORE_AGENT] && !attrs[BATCH_ID]) throw new Error("Resolve the pending content on this target first.");
         if (!target || [...blocks.values()].some(block => block.parent === id)) {
             if (target && op.action === "delete") {
                 return [{ target: { id, action: "delete_block" }, label: await native.removeTree(id, false) }];

@@ -140,9 +140,11 @@ test("one stored record, guarded preflight, scoped partial decisions survive rel
     await assert.rejects(f.write([move], r.batch_id), /open batch/);
 });
 
-test("repeat writes rotate identity, supersede the previous owner and restore the first baseline", async t => {
+test("repeat writes with and without a batch ID supersede the previous owner and restore the first baseline", async t => {
     const f = fixture(t);
+    f.request("setBlockAttrs", { id: FIRST, attrs: { [BEFORE]: "Before", [URI]: agent_uri } });
     const initial = await f.write([edit(FIRST, "One")]);
+    assert.equal(f.attrs(FIRST)[BATCH], initial.batch_id);
     await assert.rejects(f.write([edit(FIRST, "Other session")], initial.batch_id, { agent_uri: agent_uri + "#other" }), /session/);
     const repeat = await f.write([edit(FIRST, "Two")], initial.batch_id);
     assert.equal(repeat.batch_uri, initial.batch_uri);
@@ -154,9 +156,9 @@ test("repeat writes rotate identity, supersede the previous owner and restore th
     assert.deepEqual(old.items[0].decision, { status: "superseded", superseded_by: { batch_id: next.batch_id, item_id: next.results[0].item_ids[0] } });
     await assert.rejects(f.decide(repeat, "accept"), /Stale/);
     assert.equal(f.attrs(FIRST)[BATCH], next.batch_id);
-    assert.equal(f.attrs(FIRST)[BEFORE], "Original");
+    assert.equal(f.attrs(FIRST)[BEFORE], "Before");
     await f.decide(next, "reject");
-    assert.equal(f.row(FIRST).content, "Original");
+    assert.equal(f.row(FIRST).content, "Before");
     assert(!f.attrs(FIRST)[BATCH]);
 });
 
@@ -313,16 +315,12 @@ test("reject a heading after a delayed sibling edit changes only its hash", asyn
     assert.equal(f.files.size, 0);
 });
 
-test("one batch continues across heading siblings, leaving legacy edits individually reviewable", async t => {
+test("one batch continues across heading siblings", async t => {
     const f = fixture(t);
     f.request("updateBlock", { id: FIRST, dataType: "markdown", data: "## Original" });
     f.db.prepare("UPDATE blocks SET root_id=?, parent_id=?, path=? WHERE id=?").run(DOC, FIRST, f.row(DOC).path, SECOND);
-    f.request("appendBlock", { parentID: DOC, data: "Older edit" });
-    const legacy = { [BEFORE]: "Before", [URI]: agent_uri };
-    f.request("setBlockAttrs", { id: EXTRA, attrs: legacy });
-    const start = await f.write([edit(FIRST, "## Updated"), edit(EXTRA, "Do not absorb"), edit(SECOND, "Body")]);
-    assert.deepEqual(start.results.map(r => r.status), ["applied", "failed", "applied"]);
-    assert.match(start.results[1].error, /Resolve the pending content/);
+    const start = await f.write([edit(FIRST, "## Updated"), edit(SECOND, "Body")]);
+    assert.deepEqual(start.results.map(r => r.status), ["applied", "applied"]);
     await assert.rejects(f.write([edit(FIRST, "Other")], start.batch_id, { reason: "Unrelated change" }), /reason/);
     const continued = await f.load().write([edit(SECOND, "**Revised**"), edit(FIRST, "## Revised")], start.batch_id);
     assert.deepEqual(continued.results.map(r => r.status), ["applied", "applied"]);
@@ -334,12 +332,9 @@ test("one batch continues across heading siblings, leaving legacy edits individu
     assert.deepEqual(batch.items.map(i => i.decision.status), ["pending", "pending"]);
     assert.equal(f.attrs(FIRST)[BEFORE], "## Original");
     assert.equal(f.attrs(SECOND)[BEFORE], "Child text");
-    assert.deepEqual(f.attrs(EXTRA), legacy);
-    assert.equal(f.row(EXTRA).markdown, "Older edit");
     await f.decide(continued, "reject");
     assert.equal(f.row(FIRST).markdown, "## Original");
     assert.equal(f.row(SECOND).markdown, "Child text");
-    assert.deepEqual(f.attrs(EXTRA), legacy);
 });
 
 test("inline ancestor and descendant writes conflict in either order before mutation", async t => {
@@ -433,18 +428,6 @@ test("only active batch files remain after resolution and supersession", async t
     assert.deepEqual([...f.files.keys()], ["pending-batches/" + next.batch_id + ".json"]);
     await f.load().decide(next, "reject");
     assert.equal(f.files.size, 0);
-});
-
-test("unbatched pending text cannot become a Markdown or provenance baseline", async t => {
-    const f = fixture(t);
-    for (const before of ["plain text", "__NEW__"]) {
-        f.request("setBlockAttrs", { id: FIRST, attrs: { [BEFORE]: before, [URI]: agent_uri } });
-        const r = await f.write([edit(FIRST, "Overwrite"), { action: "delete", id: FIRST }]);
-        for (const op of r.results) assert.match(op.error, /Resolve the pending content/);
-        assert.deepEqual(f.attrs(FIRST), { [BEFORE]: before, [URI]: agent_uri });
-    }
-    assert.equal(f.files.size, 0);
-    assert.equal(f.row(FIRST).content, "Original");
 });
 
 test("failed geometry after creation leaves no live review items or empty file", async t => {
