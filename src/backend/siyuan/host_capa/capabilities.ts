@@ -1,8 +1,9 @@
 import type { IRegisteredCapability, ISiyuan } from "siyuan/kernel";
 import { z } from "zod/v4";
-import { AgentUri as uri, TargetId as id, WriteBatch } from "../../../contracts/pending-batch";
-import { openUISources } from "../../../backend_core/host_capa/links";
+import { AgentUri as uri, TargetId as id, WriteBatch, type WriteBatchResult } from "../../../contracts/pending-batch";
+import { inspectMarkdown } from "../../../backend_core/host_capa/links";
 import { validateOpenUI } from "../../../backend_core/host_capa/openui";
+import type { softLint } from "../../../backend_core/host_capa/text";
 import { prefabSlot } from "../prefabs";
 import { pendingBatches } from "../pending-batches";
 import { createKernelRequest } from "../api";
@@ -19,6 +20,28 @@ export const requiredNativeDeny = ["asset", "attr", "bazaar", "block", "bookmark
     "http_request", "image", "import", "inbox", "mcp", "memory", "notebook", "pdf", "ref", "repo", "skill", "snippet", "sync", "tag", "template", "unzip", "web_fetch"]
     .map(name => `native/backend/${name}`);
 const safeNativeReads = ["sql", "search", "outline", "export", "system", "workspace", "log", "question"].map(name => `native/backend/${name}`);
+
+// TODO: Make these warnings configurable so they can point to each vault’s meta/ schema as links change.
+const warningMessages: Record<string, string> = {
+    "missing-predicate": "See meta/ to choose a predicate for this relationship.",
+    "multiline-paragraph": "Split multiline paragraphs into separate blocks.",
+    "document-block-count": "Block count exceeds the advisory limit.",
+};
+
+function batchWarnings(results: WriteBatchResult["results"], checks: ReturnType<typeof inspectMarkdown>[], lint: ReturnType<typeof softLint>[]) {
+    const groups: Record<string, { message: string; operations: Set<number> }> = {};
+    function add(kind: string, index: number, detail?: string) {
+        const group = groups[kind] ??= { message: warningMessages[kind], operations: new Set<number>() };
+        if (detail) group.message += group.operations.has(index) ? `, ${detail}` : ` [${index}]: ${detail}`;
+        group.operations.add(index);
+    }
+    for (const [index, result] of results.entries()) {
+        if (result.status === "failed") continue;
+        if (checks[index].untitledLinks.some(url => /^siyuan:\/\//i.test(url))) add("missing-predicate", index);
+        for (const item of lint[index] ?? []) add(item.kind, index, item.block ?? `${item.count} > ${item.limit}`);
+    }
+    return Object.entries(groups).map(([kind, { message, operations }]) => ({ kind, message, operations: [...operations] }));
+}
 
 export function createAgentCapabilities(api: ISiyuan) {
     const notes = createAgentNotes(createKernelRequest(api), api.storage);
@@ -63,12 +86,14 @@ export function createAgentCapabilities(api: ISiyuan) {
         stopped = false;
         try {
             await bind("write_batch", WriteBatch, "Batch Markdown leaf edits, canvas creations and document changes. Document moves and deletions execute immediately. Confirm acknowledges them; Reject cannot undo them. Reuse batch_id only with the same agent_uri and reason. Fence OpenUI with ;;;ontology/openui and ;;; on separate lines, not backticks. Written blocks: id, type, content. SiYuan blocks.type: d/p/h/c/custom (document/paragraph/heading/code/custom). " + proseRule, async input => {
-                const warnings: Record<number, unknown> = {};
                 for (const op of input.operations) if (op.action === "create_node") validatePath(op.path);
-                const sources = input.operations.flatMap(op => "markdown" in op ? openUISources(op.markdown) : []);
+                const checks = input.operations.map(op => inspectMarkdown("markdown" in op ? op.markdown : ""));
+                const sources = checks.flatMap(check => check.sources);
                 if (sources.length) await validateOpenUI(sources, prefabSlot(api).library());
-                const result = await pendingBatches(api).writeBatch(input, (index, items) => { if (items.length) warnings[index] = items; });
-                const batch = Object.keys(warnings).length ? { ...result, warnings } : result;
+                const lint: ReturnType<typeof softLint>[] = [];
+                const result = await pendingBatches(api).writeBatch(input, (index, items) => { lint[index] = items; });
+                const warnings = batchWarnings(result.results, checks, lint);
+                const batch = warnings.length ? { ...result, warnings } : result;
                 const ids = result.results.flatMap(op => op.status === "applied" ? op.block_ids : []);
                 if (!ids.length) return batch;
                 try {

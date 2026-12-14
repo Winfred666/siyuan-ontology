@@ -32,16 +32,27 @@ function checkTarget(target: string) {
     throw new Error(`Invalid Markdown link ${target}. Use a resolvable URI such as https://host/path.`);
 }
 
-export function openUISources(value: string) {
-    if (!value.includes(";;;")) return [];
+function linkTarget(markdown: string, url: { from: number; to: number } | null) {
+    return url && nativeText(markdown.slice(url.from, url.to).replace(/^<|>$/g, "")
+        .replace(/\\([/.:?#\\])/g, "$1").replace(/&sol;/g, "/").replace(/&colon;/g, ":"));
+}
+
+export function inspectMarkdown(value: string) {
+    const sources: string[] = [], untitledLinks: string[] = [];
+    if (!value.includes(";;;") && !value.includes("](")) return { sources, untitledLinks };
     const markdown = value.replace(/\r\n?/g, "\n");
-    const sources: string[] = [];
     parser.parse(markdown).iterate({ enter({ name, node }) {
+        if (name === "Image") return false;
+        if (name === "Link") {
+            const target = linkTarget(markdown, node.getChild("URL"));
+            const title = node.getChild("LinkTitle");
+            if (target && (!title || !markdown.slice(title.from + 1, title.to - 1).trim())) untitledLinks.push(target);
+        }
         if (name !== "OpenUI") return;
         sources.push(node.getChildren("OpenUILine").map(line => markdown.slice(line.from, line.to)).join("\n"));
         return false;
     } });
-    return sources;
+    return { sources, untitledLinks };
 }
 
 export function checkMarkdownLinks(markdown: string) {
@@ -58,9 +69,7 @@ export function checkMarkdownLinks(markdown: string) {
     parser.parse(markdown).iterate({ enter({ name, node, from, to }) {
         if (name === "Image") return false;
         if (name !== "Link" && name !== "Autolink" && name !== "LinkReference") return;
-        const url = node.getChild("URL");
-        const target = url && nativeText(markdown.slice(url.from, url.to).replace(/^<|>$/g, "")
-            .replace(/\\([/.:?#\\])/g, "$1").replace(/&sol;/g, "/").replace(/&colon;/g, ":"));
+        const target = linkTarget(markdown, node.getChild("URL"));
         const ref = node.getChild("LinkLabel");
         const key = ref && label(ref.from + 1, ref.to - 1, ref.getChildren("QuoteMark"));
         if (name === "LinkReference") {

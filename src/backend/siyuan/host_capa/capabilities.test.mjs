@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { createParser } from '@openuidev/lang-core';
 const hooks = registerHooks({ resolve(name, context, next) { return next(name.startsWith('.') && !/\.\w+$/.test(name) && context.parentURL.includes('/src/') ? name + '.ts' : name, context); } });
 const { prefabSlot } = await import('../prefabs.ts');
+const { pendingBatches } = await import('../pending-batches.ts');
 const { agentMarkdown } = await import('./notes.ts');
 const { createAgentCapabilities } = await import('./capabilities.ts');
 const { enforceTextLimit, inspectAgentDOM, softLint } = await import('../../../backend_core/host_capa/text.ts');
@@ -121,6 +122,37 @@ test('visible counts handle native escaped attributes, comments, codepoints and 
     enforceTextLimit([...leaves.values()], 4);
     assert.throws(() => enforceTextLimit([...leaves.values()], 3), /count=4, limit=3/);
     assert.deepEqual(softLint([...leaves.values()], 1), [{ kind: 'document-block-count', count: 2, limit: 1 }]);
+});
+
+test('write_batch groups predicate and lint warnings by kind across successful operations', async () => {
+    const f = registry();
+    await createAgentCapabilities(f.api).start();
+    const target = 'siyuan://blocks/' + BLOCK, link = '[note](' + target + ')';
+    const create = { action: 'create_node', notebook: ROOT, path: '/New', near: BLOCK, markdown: 'New' };
+    const code = { action: 'append', parentID: ROOT, markdown: '`' + link + '`\n\n~~~md\n' + link + '\n~~~' };
+    const failed = { ...create, markdown: link };
+    const linked = { ...create, path: '/Linked', markdown: link };
+    const input = batch(create, update(link + ' ' + link), linked,
+        update('[note](' + target + ' "related")'), code, update('[web](https://example.org) !' + link + ' <' + target + '>'), failed);
+    const blocks = [{ id: BLOCK, type: 'p', content: 'note' }];
+    pendingBatches(f.api).writeBatch = async (received, warn) => {
+        assert.deepEqual(received, input);
+        warn(2, [{ kind: 'multiline-paragraph', block: 'a' }, { kind: 'multiline-paragraph', block: 'b' },
+            { kind: 'document-block-count', count: 3, limit: 2 }]);
+        warn(4, [{ kind: 'document-block-count', count: 2, limit: 1 }]);
+        return { results: input.operations.map(op => op === failed ? { status: 'failed' } : { status: 'applied', block_ids: [BLOCK] }) };
+    };
+    f.api.client.fetch = async () => Response.json({ code: 0, data: blocks });
+    const { handler } = f.tools.get('write_batch');
+    const result = await handler(input);
+    assert.deepEqual(result.blocks, blocks);
+    assert.deepEqual(result.warnings, [
+        { kind: 'missing-predicate', message: 'See meta/ to choose a predicate for this relationship.', operations: [1, 2] },
+        { kind: 'multiline-paragraph', message: 'Split multiline paragraphs into separate blocks. [2]: a, b', operations: [2] },
+        { kind: 'document-block-count', message: 'Block count exceeds the advisory limit. [2]: 3 > 2 [4]: 2 > 1', operations: [2, 4] },
+    ]);
+    pendingBatches(f.api).writeBatch = async () => ({ results: [{ status: 'applied', block_ids: [ROOT] }] });
+    assert.ok(!('warnings' in await handler(batch(create))));
 });
 
 test('write_batch checks the live OpenUI library before staging and skips dynamic props', async t => {
