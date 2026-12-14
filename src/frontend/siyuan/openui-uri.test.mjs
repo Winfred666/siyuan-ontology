@@ -134,8 +134,8 @@ test('OpenUI link actions route components, notes and external links to the corr
   assert.equal(stubs.roots[0].view.props.props.value, 'Linked');
   assert.equal(stubs.roots[0].view.props.onAction, service.onAction);
   const id = '0'.repeat(14) + '-example';
-  open(`siyuan://blocks/${id}`);
-  assert.equal(stubs.calls[1].doc.id, id);
+  open(`siyuan://blocks/${id}?focus=1`);
+  assert.deepEqual(stubs.calls[1].doc, { id, action: ['cb-get-context', 'cb-get-focus'] });
   open('https://example.com/');
   open('javascript:alert(1)');
   assert.deepEqual(opened, [['https://example.com/', '_blank', 'noopener,noreferrer']]);

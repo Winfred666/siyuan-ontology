@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Check, ChevronDown, ChevronRight, FilePlus2, FolderInput, FolderMinus, Minus, Pencil, Plus, Undo2 } from "lucide-react";
 import { fetchSyncPost, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
@@ -59,24 +59,21 @@ export function Preview({ change, open }: { change: Change; open: () => void }) 
 interface CardProps {
     batch: PendingBatch;
     plugin: Plugin;
-    focus?: object;
+    focus?: { batchId: string; blockId?: string };
     openOpenUiUri: (uri: string) => boolean;
     refresh: () => void;
 }
 
 function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) {
     const [expanded, expand] = useState(false);
+    const [jump, setJump] = useState<CardProps["focus"]>();
     const [changes, setChanges] = useState<Map<string, Change>>();
     const [loadError, setLoadError] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
-    const toggle = useRef<HTMLButtonElement>(null);
     const { batch_id, reason, agent_uri, items } = batch;
     useEffect(() => {
-        if (!focus) return;
-        expand(true);
-        toggle.current?.focus();
-        toggle.current?.scrollIntoView({ block: "nearest" });
+        if (focus) { expand(true); setJump(focus); }
     }, [focus]);
     useEffect(() => {
         if (!expanded) return;
@@ -87,10 +84,17 @@ function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) 
         return () => { alive = false; };
     }, [plugin, batch, expanded]);
 
+    function reveal(row: HTMLElement | null) {
+        if (!row) return;
+        row.querySelector<HTMLButtonElement>(".ontology-pending-target, .ontology-pending-toggle")?.focus({ preventScroll: true, focusVisible: true });
+        row.scrollIntoView({ block: "center" });
+        setJump(undefined);
+    }
+
     async function inspect(id: string) {
         const result = await fetchSyncPost("/api/block/checkBlockExist", { id });
         if (result.code !== 0 || !result.data) return refresh();
-        await openTab({ app: plugin.app, doc: { id, action: ["cb-get-hl", "cb-get-focus"] } });
+        await openTab({ app: plugin.app, doc: { id, action: ["cb-get-context", "cb-get-focus"] } });
     }
 
     async function apply(decision: PendingDecision["decision"], item_ids = items.map(item => item.item_id)) {
@@ -108,9 +112,8 @@ function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) 
     }
     const failed = items.filter(({ decision }) => decision.status === "pending" && decision.error);
     return <article className="ontology-pending-card" data-batch={batch_id} aria-label={reason} aria-busy={busy}>
-        <header>
-            <button className="ontology-pending-toggle" type="button" aria-expanded={expanded}
-                ref={toggle} onClick={() => expand(!expanded)}>
+        <header ref={jump && !jump.blockId ? reveal : undefined}>
+            <button className="ontology-pending-toggle" type="button" aria-expanded={expanded} onClick={() => expand(!expanded)}>
                 {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 <span title={reason}>{reason}</span><small>{items.length} pending</small>
             </button>
@@ -124,7 +127,8 @@ function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) 
         {expanded && !changes && !loadError && "Loading changes…"}
         {expanded && items.map(item => {
             const change = changes?.get(item.item_id);
-            return <section key={item.item_id} data-item={item.item_id}>
+            return <section key={item.item_id} data-item={item.item_id}
+                ref={change && item.target.id === jump?.blockId ? reveal : undefined}>
                 {change && <Preview change={change} open={() => void inspect(item.target.id)} />}
                 {change && <DecisionButtons rejectable={canReject(item)} busy={busy}
                     apply={decision => apply(decision, [item.item_id])} />}
@@ -137,7 +141,7 @@ function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) 
 export function registerPendingDock(plugin: Plugin, openOpenUiUri: CardProps["openOpenUiUri"]) {
     let active = true, request = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let focusId: string | undefined;
+    let focus: CardProps["focus"];
     const views = new Map<Element, Root>();
     const destroy = (element: Element) => {
         views.get(element)?.unmount();
@@ -151,11 +155,11 @@ export function registerPendingDock(plugin: Plugin, openOpenUiUri: CardProps["op
         try {
             const batches = await listActive(plugin);
             if (!active || version !== request) return;
-            if (focusId && !batches.some(batch => batch.batch_id === focusId)) showMessage("This batch is no longer pending.");
+            if (focus && !batches.some(batch => batch.batch_id === focus?.batchId)) showMessage("This batch is no longer pending.");
             for (const root of views.values()) root.render(batches.length ? batches.map(batch =>
                 <BatchCard key={batch.batch_id} batch={batch} plugin={plugin} refresh={refresh}
-                    focus={batch.batch_id === focusId ? {} : undefined} openOpenUiUri={openOpenUiUri} />) : "No pending decisions");
-            focusId = undefined;
+                    focus={batch.batch_id === focus?.batchId ? focus : undefined} openOpenUiUri={openOpenUiUri} />) : "No pending decisions");
+            focus = undefined;
         } catch (reason) {
             if (active && version === request) for (const root of views.values()) root.render(<div role="alert">{String(reason)}</div>);
         }
@@ -167,9 +171,9 @@ export function registerPendingDock(plugin: Plugin, openOpenUiUri: CardProps["op
     const changed = ({ detail }: CustomEvent<IEventBusMap["ws-main"]>) => {
         if (detail.cmd === "databaseIndexCommit" || detail.cmd === "transactions") schedule();
     };
-    const open = (id: string) => {
+    const open = (batchId: string, blockId?: string) => {
         if (!active) return;
-        focusId = id;
+        focus = { batchId, blockId };
         if (![...views.keys()].some(element => element.getClientRects().length)) {
             document.querySelector<HTMLElement>(`.dock__item[data-type="${plugin.name}${dock.id}"]`)?.click();
         }

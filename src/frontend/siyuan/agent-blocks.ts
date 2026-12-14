@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { Check, ListChecks, Link, Undo2 } from "lucide-react";
+import { Check, Link, Undo2 } from "lucide-react";
 import { fetchSyncPost, getAllModels, showMessage, type IEventBusMap, type IProtyle, type Plugin } from "siyuan";
 
 import { collectEditableText, highlightChanges, MODIFIED_BLOCKS, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights, syncDeletedBlocks } from "./agent-native-diff";
@@ -8,13 +8,18 @@ import { BATCH_ID, BEFORE_AGENT, NEW_BLOCK, acceptAgentBlock, isDeletedBlock, re
 import { diffText } from "./agent-text-diff";
 import type { registerPendingDock } from "./pending";
 
+const linkLabel = (batch: string | null) => batch ? "Review Pending diff" : "Open agent source";
+const actionIcon = (Icon: typeof Link, key: string, label: string) => createElement(Icon, {
+    key, className: `ontology-agent-${key}`, size: 16, role: "button", tabIndex: 0, "aria-label": label,
+}, createElement("title", null, label));
+
 const uriFor = (block: Element, attrs?: Record<string, string>) => {
     const uri = (attrs ? attrs["custom-agent-uri"] : block.getAttribute("custom-agent-uri"))?.trim() ?? "";
     return /^[a-z][a-z0-9+.-]*:/i.test(uri) && !/^(javascript|data|vbscript):/i.test(uri) ? uri : "";
 };
 
-export function openAgentUri(uri: string, openOpenUiUri: (uri: string) => boolean) {
-    if (/^openui:\/\//i.test(uri)) { openOpenUiUri(uri); return; }
+export function openAgentUri(uri: string, openInternalUri: (uri: string) => boolean) {
+    if (/^(openui|siyuan):\/\//i.test(uri) && openInternalUri(uri)) return;
     const host = window as Window & { require?: (name: string) => { shell: { openExternal(uri: string): Promise<void> } } };
     if (host.require) {
         void host.require("electron").shell.openExternal(uri).catch(reason => showMessage(String(reason), 5000, "error"));
@@ -26,15 +31,17 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
     const editors = new Map<HTMLElement, { refresh: () => void; clearTitle: (ids: string[]) => void; dispose: () => void }>();
     const editorHighlights = new Map<HTMLElement, Range[]>();
 
+    const openLink = (batch: string | null, id: string | undefined, uri: string) => {
+        if (!active) return;
+        if (batch) pending.open(batch, id);
+        else if (uri) openAgentUri(uri, openOpenUiUri);
+    };
     let hideCurrent: (() => void) | undefined;
     const mount = (protyle: IProtyle) => {
         const editor = protyle.wysiwyg?.element;
         if (!editor) return;
         const mounted = editors.get(editor);
-        if (mounted) {
-            mounted.refresh();
-            return;
-        }
+        if (mounted) return mounted.refresh();
         const content = editor.closest<HTMLElement>(".protyle-content");
         if (!content) return;
         const doc = editor.ownerDocument;
@@ -48,16 +55,12 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         const actions = doc.createElement("div");
         actions.className = "ontology-agent-actions";
         const icons = createRoot(actions);
-        icons.render([
-            createElement(ListChecks, { key: "batch", className: "ontology-agent-batch", size: 16, role: "button", tabIndex: 0, "aria-label": "Review Pending batch" }, createElement("title", null, "Review Pending batch")),
-            createElement(Check, { key: "accept", className: "ontology-agent-accept", size: 16, role: "button", tabIndex: 0, "aria-label": "Accept changes" }, createElement("title", null, "Accept changes")),
-            createElement(Undo2, { key: "revert", className: "ontology-agent-revert", size: 16, role: "button", tabIndex: 0, "aria-label": "Revert changes" }, createElement("title", null, "Revert changes")),
-            createElement(Link, { key: "source", className: "ontology-agent-source", size: 16, role: "button", tabIndex: 0, "aria-label": "Open agent source" }, createElement("title", null, "Open agent source")),
-        ]);
+        const acceptIcon = actionIcon(Check, "accept", "Accept changes");
+        const revertIcon = actionIcon(Undo2, "revert", "Revert changes");
         controls.hidden = actions.hidden = true;
         content.append(controls, actions);
 
-        let alive = true, frame = 0, busy = false, signature = "";
+        let alive = true, frame = 0, busy = false, signature = "", label = "";
         let point: { x: number; y: number } | undefined, target: HTMLElement | undefined;
 
         let inline: ReturnType<typeof pending.inline> | undefined;
@@ -122,10 +125,13 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             const batch = batchFor(target);
             const id = idFor(target);
             if (inline?.id !== id) inline = batch && id ? pending.inline(batch, id) : undefined;
-            actions.toggleAttribute("data-batch", !!batch);
+            if (label !== linkLabel(batch)) {
+                label = linkLabel(batch);
+                icons.render([acceptIcon, revertIcon, actionIcon(Link, "source", label)]);
+            }
             actions.toggleAttribute("data-pending", !!batch || !!before);
-            actions.toggleAttribute("data-source", !batch && !!uri);
-            actions.title = batch ? "Review Pending batch" : uri;
+            actions.toggleAttribute("data-source", !!batch || !!uri);
+            actions.title = batch ? label : uri;
             const modified = !!before && before !== NEW_BLOCK && !isDeletedBlock(target);
             controls.hidden = !modified;
             if (!modified) preview.remove();
@@ -179,13 +185,12 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
 
         const onAction = async (event: MouseEvent | KeyboardEvent) => {
             if ("key" in event && event.key !== "Enter" && event.key !== " ") return;
-            const icon = (event.target as Element).closest(".ontology-agent-batch, .ontology-agent-accept, .ontology-agent-revert, .ontology-agent-source");
+            const icon = (event.target as Element).closest(".ontology-agent-accept, .ontology-agent-revert, .ontology-agent-source");
             if (!icon || !target || !active) return;
             preserveSelection(event);
             const batch = batchFor(target);
-            if (icon.classList.contains("ontology-agent-batch")) { if (batch) pending.open(batch); return; }
-            if (icon.classList.contains("ontology-agent-source")) { const uri = sourceFor(target); if (uri) openAgentUri(uri, openOpenUiUri); return; }
             const id = idFor(target);
+            if (icon.classList.contains("ontology-agent-source")) return openLink(batch, id, sourceFor(target));
             if (!id || busy || (!batch && !beforeFor(target))) return;
             busy = true;
             try {
@@ -209,16 +214,16 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         const observer = new MutationObserver(refresh);
         observer.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [BATCH_ID, BEFORE_AGENT, "custom-agent-uri"] });
         if (protyle.title) observer.observe(protyle.title.element, { subtree: true, childList: true, characterData: true });
-        content.addEventListener("pointermove", move);
-        content.addEventListener("pointerover", move);
-        content.addEventListener("pointerleave", leave);
-        content.addEventListener("scroll", refresh);
-        content.addEventListener("focusin", refresh);
-        content.addEventListener("focusout", refresh);
-        doc.addEventListener("selectionchange", refresh);
-        actions.addEventListener("mousedown", preserveSelection);
-        actions.addEventListener("click", onAction);
-        actions.addEventListener("keydown", onAction);
+        const listeners = new AbortController();
+        const options = { signal: listeners.signal };
+        content.addEventListener("pointermove", move, options);
+        content.addEventListener("pointerover", move, options);
+        content.addEventListener("pointerleave", leave, options);
+        for (const event of ["scroll", "focusin", "focusout"]) content.addEventListener(event, refresh, options);
+        doc.addEventListener("selectionchange", refresh, options);
+        actions.addEventListener("mousedown", preserveSelection, options);
+        actions.addEventListener("click", onAction, options);
+        actions.addEventListener("keydown", onAction, options);
         editors.set(editor, {
             refresh() { void loadTitle(); refresh(); },
             clearTitle(ids) { if (ids.includes(protyle.block.rootID!)) { titleAttrs[BEFORE_AGENT] = ""; refresh(); } },
@@ -227,16 +232,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
                 cancelAnimationFrame(frame);
                 observer.disconnect();
                 syncDeletedBlocks(editor, false);
-                content.removeEventListener("pointermove", move);
-                content.removeEventListener("pointerover", move);
-                content.removeEventListener("pointerleave", leave);
-                content.removeEventListener("scroll", refresh);
-                content.removeEventListener("focusin", refresh);
-                content.removeEventListener("focusout", refresh);
-                doc.removeEventListener("selectionchange", refresh);
-                actions.removeEventListener("mousedown", preserveSelection);
-                actions.removeEventListener("click", onAction);
-                actions.removeEventListener("keydown", onAction);
+                listeners.abort();
                 icons.unmount();
                 editorHighlights.delete(editor);
                 syncHighlights(editorHighlights);
@@ -262,21 +258,17 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
     };
     const menu = ({ detail }: CustomEvent<IEventBusMap["click-blockicon"]>) => {
         if (detail.blockElements.length !== 1) return;
-        const batch = detail.blockElements[0].getAttribute(BATCH_ID);
-        if (batch) {
-            detail.menu.addItem({ icon: "iconCheck", label: "Review Pending batch", click() { if (active) pending.open(batch); } });
-            return;
-        }
-        const uri = uriFor(detail.blockElements[0]);
-        if (uri) detail.menu.addItem({ icon: "iconLink", label: "Open agent source", click() { if (active) openAgentUri(uri, openOpenUiUri); } });
+        const [block] = detail.blockElements;
+        const batch = block.getAttribute(BATCH_ID), uri = uriFor(block);
+        if (batch || uri) detail.menu.addItem({
+            icon: "iconLink", label: linkLabel(batch), click: () => openLink(batch, block.dataset.nodeId, uri),
+        });
     };
     const events = ["loaded-protyle-static", "loaded-protyle-dynamic", "switch-protyle"] as const;
     for (const event of events) plugin.eventBus.on(event, loaded);
     plugin.eventBus.on("destroy-protyle", destroyed);
     plugin.eventBus.on("click-blockicon", menu);
-    for (const model of getAllModels().editor) {
-        mount(model.editor.protyle);
-    }
+    for (const model of getAllModels().editor) mount(model.editor.protyle);
     return () => {
         active = false;
         for (const event of events) plugin.eventBus.off(event, loaded);

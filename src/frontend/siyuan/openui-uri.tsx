@@ -48,9 +48,14 @@ export function registerOpenUiUriTabs(plugin: Plugin, host: OpenUIHost) {
         destroy() { destroy(this.element); },
     });
 
-    function openOpenUiUri(href: string, { title }: { title?: string } = {}): boolean {
+    function openInternalUri(href: string, { title }: { title?: string } = {}): boolean {
         if (!active) return false;
         try {
+            const note = /^siyuan:\/\/blocks\/(\d{14}-[a-z0-9]{7})(?:[/?#]|$)/i.exec(href);
+            if (note) {
+                void openTab({ app: plugin.app, doc: { id: note[1], action: ["cb-get-context", "cb-get-focus"] } }).catch(error);
+                return true;
+            }
             const binding = parseUri(href);
             if (!binding) return false;
             const existing = find(binding.uri);
@@ -67,13 +72,8 @@ export function registerOpenUiUriTabs(plugin: Plugin, host: OpenUIHost) {
     function onAction(event: ActionEvent) {
         if (!active || event.type !== "open_url" || typeof event.params?.url !== "string") return;
         const url = URL.parse(event.params.url);
-        if (!url || ["javascript:", "data:", "vbscript:"].includes(url.protocol) || openOpenUiUri(url.href)) return;
-        const note = /^siyuan:\/\/blocks\/(\d{14}-[a-z0-9]{7})(?:[/?#]|$)/i.exec(url.href);
-        if (note) {
-            void openTab({ app: plugin.app, doc: { id: note[1], action: ["cb-get-hl", "cb-get-focus"] } }).catch(error);
-        } else {
-            window.open(url.href, "_blank", "noopener,noreferrer");
-        }
+        if (!url || ["javascript:", "data:", "vbscript:"].includes(url.protocol) || openInternalUri(url.href)) return;
+        window.open(url.href, "_blank", "noopener,noreferrer");
     }
 
     const click = (event: MouseEvent) => {
@@ -81,12 +81,12 @@ export function registerOpenUiUriTabs(plugin: Plugin, host: OpenUIHost) {
         const target = event.target;
         const link = target instanceof Element ? target.closest('[data-type~="a"][data-href], a[href]') : null;
         const href = link?.getAttribute("data-href") ?? link?.getAttribute("href");
-        if (!href || !openOpenUiUri(href, { title: link?.textContent ?? undefined })) return;
+        if (!href || !/^openui:/i.test(href) || !openInternalUri(href, { title: link?.textContent ?? undefined })) return;
         event.preventDefault();
         event.stopImmediatePropagation();
     };
     document.addEventListener("click", click, true);
-    return { openOpenUiUri, onAction, dispose() {
+    return { openOpenUiUri: openInternalUri, onAction, dispose() {
         active = false;
         document.removeEventListener("click", click, true);
         pending.clear();
