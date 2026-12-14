@@ -15,7 +15,7 @@ const STEPS: readonly { id: StepId; label: string }[] = [
     { id: "vault", label: "Vault" },
     { id: "prefabs", label: "Frontend Prefabs" },
     { id: "agents", label: "Agent Setup" },
-    { id: "exec", label: "/exec" },
+    { id: "exec", label: "Backend /exec" },
 ];
 
 type Props = {
@@ -31,7 +31,7 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
     const [installation, setInstallation] = useState<SetupInstallation | null>(null);
     const [executionConsent, setExecutionConsent] = useState(false);
     const [notebooks, setNotebooks] = useState<{ id: string; name: string }[] | null>();
-    const [prefabCommand, setPrefabCommand] = useState(() => prefabHandoff(window.location.origin));
+    const [projectFolder, setProjectFolder] = useState("prefab-starter");
     const [noteWriter, setNoteWriter] = useState<string>();
     const [denied, setDenied] = useState<string[]>([]);
     const [restore, setRestore] = useState<string[]>([]);
@@ -94,7 +94,7 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
         }
     };
 
-    const done = { vault: !!notebooks, prefabs: false, agents: agentsReady, exec: installation?.exec };
+    const done = { vault: !!notebooks, agents: agentsReady, exec: installation?.exec };
     const currentIndex = STEPS.findIndex(item => item.id === step);
     const nextStep = STEPS[currentIndex + 1]?.id;
     const prevStep = STEPS[currentIndex - 1]?.id;
@@ -110,22 +110,30 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
                 disabled={busy}
                 onClick={() => goTo(item.id)}
             >
-                {done[item.id] ? <CircleCheck size={14} aria-hidden /> : <Circle size={14} aria-hidden />}
+                {item.id !== "prefabs" && (done[item.id] ? <CircleCheck size={14} aria-hidden /> : <Circle size={14} aria-hidden />)}
                 {item.label}
             </button>)}
         </nav>
 
         <div className="ontology-setup__body">
+            {step === "vault" && <p className="ontology-setup__hint">
+                Import guidance documents into the selected notebook. The plugin works across the entire workspace.
+            </p>}
             {step === "vault" && notebooks === null && <p role="alert">Could not load notebooks.</p>}
             {step === "vault" && notebooks && <StarterPackage notebooks={notebooks} signal={signal} open={openStarter} />}
 
             {step === "prefabs" && <>
                 <p className="ontology-setup__hint">
-                    Optional. Built-in OpenUI widgets need no setup. Run this command in Bash outside SiYuan to install <code>Diagram</code>,
-                    a sample widget you can edit in <code>prefab-starter</code>. Reload SiYuan to try it.
-                    Only the last custom project you install is active.
+                    Optional. Built-in widgets need no setup. To add custom widgets, choose a new folder and run the command in Bash.
                 </p>
-                <CopyBlock title="prefab command" code={prefabCommand} onChange={setPrefabCommand} />
+                <label>Project folder
+                    <input className="b3-text-field fn__block" value={projectFolder} spellCheck={false}
+                        onChange={event => setProjectFolder(event.currentTarget.value)} />
+                </label>
+                <p className="ontology-setup__warn">
+                    Installing dependencies can run third-party code. Deployment sends the bundle and your local folder path to this SiYuan host.
+                </p>
+                {projectFolder.trim() && <CopyBlock title="prefab command" code={prefabHandoff(window.location.origin, projectFolder)} />}
             </>}
 
             {step === "agents" && <>
@@ -170,7 +178,10 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
                         void openInstallerInTerminal(installer).catch(() => { if (!signal.aborted) setMessage("Could not open the installer. Copy the command below instead."); });
                     }}>{installation?.exec ? "Reinstall in " : "Open installer in "}{platform === "win32" ? "PowerShell" : "Terminal"}</button>}
                     {execCommand !== null && <CopyBlock title="/exec installer" code={execCommand} onChange={setExecCommand} />}
-                    {stopCommand && <p className="ontology-setup__muted">Stop and remove login startup: <code>{stopCommand}</code></p>}
+                    {stopCommand && <p className="ontology-setup__muted">
+                        Uninstall the local /exec HTTP service. This stops it and prevents it from starting at login. Runtime files stay on disk.
+                        <br /><code>{stopCommand}</code>
+                    </p>}
                 </>}
             </>}
         </div>

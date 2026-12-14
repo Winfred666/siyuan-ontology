@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import ts from "typescript";
@@ -14,16 +17,27 @@ const { setupPolicyPatch, execHandoff, installerPath } = await import(policyURL)
 const apiURL = moduleURL((await readFile(new URL("./setup-api.ts", import.meta.url), "utf8"))
     .replace('"./setup-policy"', JSON.stringify(policyURL)).replace('"./setup-prompts"', JSON.stringify(promptURL)));
 const { readSetupContext, readSetupInstallation, configureSetupAgents } = await import(apiURL);
-test("prefab command creates a fresh external starter and runs its deploy script against the current host", () => {
-    const command = prefabHandoff("https://example.test:7443");
-    assert.equal(spawnSync("bash", ["-n", "-c", command]).status, 0);
-    assert.match(command, /mkdir prefab-starter && cd prefab-starter &&/);
+test("prefab command treats the new folder literally and deploys only once to the current host", async t => {
+    const cwd = await mkdtemp(join(tmpdir(), "prefab-"));
+    t.after(() => rm(cwd, { recursive: true }));
+    const folder = "-CEO's $(printf expanded) #1";
+    const command = prefabHandoff("https://example.test:7443", folder);
     assert.ok(command.includes("github.com/Winfred666/siyuan-ontology/"));
     assert.ok(command.includes("templates/prefab-starter"));
-    assert.ok(command.includes("PREFAB_BASE_URL='https://example.test:7443/plugin/private/ontology'"));
-    assert.match(command, /PREFAB_SOURCE_URI=.*pathToFileURL\(process.cwd\(\)\)/);
-    assert.match(command, /pnpm install &&[^]*pnpm run deploy/);
     assert.doesNotMatch(command, /token|authorization|git clone|pnpm (run )?build/i);
+    const run = () => spawnSync("bash", ["-c", `
+        curl() { :; }
+        tar() { :; }
+        pnpm() { echo "$*"; if [ "$1" = run ]; then echo "$PREFAB_BASE_URL" "$PREFAB_SOURCE_URI"; fi; }
+        ${command}
+    `], { cwd, encoding: "utf8" });
+    const first = run();
+    assert.equal(first.status, 0, first.stderr);
+    const uri = pathToFileURL(await realpath(join(cwd, folder))).href;
+    assert.equal(first.stdout, `install\nrun deploy\nhttps://example.test:7443/plugin/private/ontology ${uri}\n`);
+    const repeat = run();
+    assert.notEqual(repeat.status, 0);
+    assert.equal(repeat.stdout, "");
 });
 
 const guarded = ["block", "document", "attr", "asset", "file", "http_request", "dailynote", "database", "import"];

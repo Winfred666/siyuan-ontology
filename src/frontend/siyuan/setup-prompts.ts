@@ -22,12 +22,15 @@ ${instructionMarker}
 ${siyuanInstructions}`;
 }
 
-export function prefabHandoff(origin: string) {
-    return `(mkdir prefab-starter && cd prefab-starter &&
+export function prefabHandoff(origin: string, folder: string) {
+    const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
+    const project = folder.startsWith("/") ? folder : "./" + folder;
+    return `(project=${quote(project)} &&
+  mkdir "$project" && cd "$project" &&
   curl -fsSL https://github.com/Winfred666/siyuan-ontology/archive/refs/heads/main.tar.gz |
   tar -xz --strip-components=3 siyuan-ontology-main/templates/prefab-starter &&
   pnpm install &&
-  PREFAB_BASE_URL='${origin}/plugin/private/ontology' \\
+  PREFAB_BASE_URL=${quote(origin + "/plugin/private/ontology")} \\
   PREFAB_SOURCE_URI="$(node -p 'require("node:url").pathToFileURL(process.cwd()).href')" \\
   pnpm run deploy)`;
 }

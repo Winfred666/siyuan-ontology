@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-export function CopyBlock({ title, code, onChange }: { title: string; code: string; onChange: (code: string) => void }) {
+export function CopyBlock({ title, code, onChange }: { title: string; code: string; onChange?: (code: string) => void }) {
     const [error, setError] = useState("");
     return <div className="ontology-setup__copy">
         <div className="ontology-setup__copy-actions">
@@ -13,7 +13,7 @@ export function CopyBlock({ title, code, onChange }: { title: string; code: stri
             }}>Copy {title}</button>
         </div>
         <textarea className="b3-text-field fn__block" aria-label={`${title} script`} rows={Math.min(12, Math.max(2, code.split("\n").length))} spellCheck={false}
-            value={code} onChange={event => { onChange(event.currentTarget.value); setError(""); }} />
+            value={code} readOnly={!onChange} onChange={event => { onChange?.(event.currentTarget.value); setError(""); }} />
     </div>;
 }
 
