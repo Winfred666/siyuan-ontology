@@ -32,6 +32,7 @@ function bundle(outfile, platform, externals) {
     return build({
         stdin: { contents, resolveDir: process.cwd() },
         outfile, platform, bundle: true, format: "cjs", minify: true, write: false,
+        define: browser ? { FILE_BASE_URL: JSON.stringify(process.env.FILE_BASE_URL ?? "") } : {},
         plugins: [{
             name: "prefabs",
             setup(builder) {
