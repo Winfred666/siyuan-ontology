@@ -12,11 +12,15 @@ interface HttpMediaProps {
     title?: string;
 }
 
+export function mediaKind(path: string) {
+    if (/\.(mp4|webm|mov|m4v|ogv|mkv|avi|mpe?g)$/i.test(path)) return "video";
+    if (/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|aiff?)$/i.test(path)) return "audio";
+    if (/\.(jpe?g|png|apng|gif|webp|svg|avif|bmp|ico|tiff?|heic|heif)$/i.test(path)) return "image";
+}
+
 export function HttpMedia({ src, type, title }: HttpMediaProps) {
     if (!isHttpUrl(src)) return <span role="alert">Expected an HTTP(S) media URL.</span>;
-    const path = new URL(src).pathname;
-    const kind = type ?? (/\.(mp4|webm|mov|m4v|ogv)$/i.test(path) ? "video" :
-        /\.(mp3|wav|ogg|m4a|aac|flac|opus)$/i.test(path) ? "audio" : "image");
+    const kind = type ?? mediaKind(new URL(src).pathname) ?? "image";
     if (kind === "audio") return <audio controls preload="metadata" aria-label={title} src={src} />;
     return <Lightbox plugins={[Inline, Video]} inline={{ style: { width: "100%", height: "min(50vh, 420px)" } }}
         carousel={{ finite: true }} render={{ buttonPrev: () => null, buttonNext: () => null }}

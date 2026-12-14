@@ -15,7 +15,7 @@ const list = z.array(z.object({
     score: z.number().optional(),
 }));
 
-function MediaFile({ src, runtime, type, title }: z.infer<typeof remoteMedia.props> & { title?: string }) {
+export function MediaFile({ src, runtime, type, title }: z.infer<typeof remoteMedia.props> & { title?: string }) {
     try {
         return <HttpMedia src={mediaUrl(src, runtime)} type={type} title={title} />;
     } catch (error) {
