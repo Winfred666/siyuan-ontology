@@ -7,7 +7,7 @@ import type { softLint } from "../../../backend_core/host_capa/text";
 import { prefabSlot } from "../prefabs";
 import { pendingBatches } from "../pending-batches";
 import { createKernelRequest } from "../api";
-import { createAgentNotes, agentURI } from "./notes";
+import { AGENT_URI, createAgentNotes, agentURI } from "./notes";
 import { createAgentCanvas, validatePath } from "./canvas";
 
 const proseRule = "Prose: agent_lint.maxTextChars (default 200 visible characters per block including inline code; excludes fenced code and OpenUI).";
@@ -15,6 +15,11 @@ const rectangle = z.object({ x: z.number(), y: z.number(), width: z.number().pos
 const canvas = z.object({ action: z.enum(["read", "update", "pack", "stack", "align", "distribute", "move_group"]),
     node_ids: z.array(id).min(1), rect: rectangle.optional(), near: id.optional(), agent_uri: uri.optional(),
     gap: z.number().nonnegative().optional(), axis: z.string().optional(), edge: z.string().optional(), dx: z.number().optional(), dy: z.number().optional() }).strict();
+const userAttribute = z.string().regex(/^(name|alias|memo|bookmark|tags|icon|title-img|custom-[a-z0-9_-]+)$/)
+    .refine(key => key !== AGENT_URI && key !== "custom-canvas" && !key.startsWith("custom-ontology-"), "Plugin-owned attribute.");
+const attr = z.strictObject({ action: z.enum(["get", "set"]), id,
+    attrs: z.record(userAttribute, z.string().nullable()).optional().describe("For set: name, alias, memo, bookmark, tags, icon, title-img or user custom-* keys. Null or empty string clears a key."),
+});
 
 const nativeWritePaths = {
     block: "insert, append, prepend, update, move, delete",
@@ -22,8 +27,7 @@ const nativeWritePaths = {
     dailynote: "create, append, prepend",
     database: "create inserts a database block",
     inbox: "convert creates documents",
-    attr: "set replaces block attributes",
-    bookmark: "rename/remove change block bookmarks",
+    attr: "set can overwrite Pending baselines, batch ownership and provenance",
     notebook: "remove deletes contained documents",
     repo: "checkout/file_rollback restore workspace data",
     sync: "perform/download replace local data",
@@ -78,8 +82,9 @@ function batchWarnings(results: WriteBatchResult["results"], checks: ReturnType<
 }
 
 export function createAgentCapabilities(api: ISiyuan) {
-    const notes = createAgentNotes(createKernelRequest(api), api.storage);
-    const geometry = createAgentCanvas(createKernelRequest(api), notes);
+    const request = createKernelRequest(api);
+    const notes = createAgentNotes(request, api.storage);
+    const geometry = createAgentCanvas(request, notes);
     const registered = new Map<string, IRegisteredCapability>();
     let stopped = true, pending = Promise.resolve();
     function serialize<T>(action: () => Promise<T>) {
@@ -88,18 +93,21 @@ export function createAgentCapabilities(api: ISiyuan) {
         return operation;
     }
     function contract() {
-        const overrides: Record<string, string> = {};
+        const overrides: Record<string, string> = { "native/backend/bookmark": "allow" };
         for (const id of requiredNativeDeny) overrides[id] = "deny";
         for (const tool of registered.values()) overrides[tool.id] = "allow";
+        const sidechatOverrides = { ...overrides };
+        for (const id of requiredNativeDeny) sidechatOverrides[id] = "allow";
+        for (const id of manualReview) sidechatOverrides[id] = "deny";
         const prefabs = livePrefabs(api);
         return { endpoint: "/mcp", authentication: "Native SiYuan API token (Authorization: Token <token>); enable native access authentication for unauthenticated 401.",
             capabilities: [...registered.values()].map(({ id, name }) => ({ id, name })), requiredNativeDeny, nativeWritePaths,
             ...(prefabs && { prefabs }),
-            policy: { overrides }, manualReview, policyTargets: ["ai.agent.capabilityPolicy", "ai.mcp.exposurePolicy"],
+            policy: { overrides }, sidechat: { overrides: sidechatOverrides }, manualReview, policyTargets: ["ai.agent.capabilityPolicy", "ai.mcp.exposurePolicy"],
             nativeRequirements: ["Initialize the native data repo key before sidechat write tools; SiYuan snapshots localWrite capabilities before dispatch.", "Enable native access authentication for unauthenticated HTTP 401.",
                 "Native http_request blocks private IPs. If your SiYuan API is publicly reachable, restrict HTTP access separately. Never forward the API token."],
-            readGuidance: "Use sql.query on blocks for Markdown by id and document listings (type='d'), search.fulltext for discovery, outline.get for headings and export.md for the document body. Raw block, document and attr tools are disabled with their writes.",
-            nativeActions: "Use history.rollback only for an explicitly requested restore, asset.create_html for ordinary HTML attachments (not Ontology OpenUI) and tag for workspace tag management. These native changes do not enter Pending.",
+            readGuidance: "Sidechat can enumerate notebooks, documents and blocks with native tools. On MCP, use sql.query on blocks for Markdown by id and document listings (type='d'), search.fulltext for discovery, outline.get for headings and export.md for the document body. Both scopes support bookmark and Ontology attr.",
+            nativeActions: "requiredNativeDeny applies only to MCP. Sidechat uses SiYuan's native approval settings, including for setup and imports. Native writes bypass Pending. Use write_batch for note edits and never change review or provenance fields. Use history.rollback only for an explicitly requested restore, asset.create_html for ordinary HTML attachments (not Ontology OpenUI) and tag for workspace tag management.",
             review };
     }
     async function bind<T extends z.ZodRawShape>(name: string, schema: z.ZodObject<T>, description: string,
@@ -150,7 +158,16 @@ export function createAgentCapabilities(api: ISiyuan) {
                 }
                 return geometry.layout({ ...input, action: input.action, agent_uri });
             }, false, Object.fromEntries(["update", "pack", "stack", "align", "distribute", "move_group"].map(action => [action, { localRead: true, localWrite: true }])));
-            await bind("agent_contract", z.object({}).strict(), "Read registered capabilities and the Setup patch. Merge policy.overrides into both scopes without replacing defaults or other overrides. Deny manualReview IDs in Agent only.", contract, false);
+            await bind("attr", attr, "Get block or document attributes by id, or set user attributes immediately without touching Pending or provenance. Read first before replacing comma-separated tags. Use write_batch for note content.", async ({ action, id, attrs }) => {
+                if (action === "set") {
+                    if (!attrs || !Object.keys(attrs).length) throw new Error("set requires user attributes.");
+                    const patch = Object.fromEntries(Object.entries(attrs).map(([key, value]) => [key, value ?? ""]));
+                    await request("/api/attr/setBlockAttrs", { id, attrs: patch });
+                    await notes.flush();
+                } else if (attrs) throw new Error("get takes only an id.");
+                return notes.attrs(id);
+            }, false, { set: { localRead: true, localWrite: true } });
+            await bind("agent_contract", z.object({}).strict(), "Merge sidechat.overrides into ai.agent.capabilityPolicy and policy.overrides into ai.mcp.exposurePolicy. Preserve defaults and unrelated overrides. Leave Pending decisions to the user.", contract, false);
         } catch (error) { await stop(); throw error; }
     }
     return { start, stop, contract };

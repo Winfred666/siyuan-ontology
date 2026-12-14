@@ -77,24 +77,38 @@ function registry(failAt) {
 test('registers one native table with strict schemas/effects, publishes host IDs/policy, unregisters on unload', async () => {
     const f = registry(), caps = createAgentCapabilities(f.api);
     await caps.start();
-    assert.deepEqual([...f.tools.keys()], ['write_batch','canvas','agent_contract']);
+    assert.deepEqual([...f.tools.keys()], ['write_batch','canvas','attr','agent_contract']);
     const contract = await f.tools.get('agent_contract').handler({});
     assert.equal(contract.endpoint, '/mcp');
-    assert.equal(contract.capabilities.length, 3);
-    assert.deepEqual(Object.keys(contract.policy), ['overrides']);
+    assert.equal(contract.capabilities.length, 4);
     assert.deepEqual(contract.manualReview, ['plugin/frontend/ontology/accept_pending', 'plugin/frontend/ontology/reject_pending']);
-    const guarded = ['attr', 'block', 'bookmark', 'dailynote', 'database', 'document', 'file',
+    const guarded = ['attr', 'block', 'dailynote', 'database', 'document', 'file',
         'import', 'inbox', 'notebook', 'repo', 'sync', 'unzip'];
     assert.deepEqual(Object.keys(contract.nativeWritePaths).toSorted(), guarded);
     assert.deepEqual(contract.requiredNativeDeny.toSorted(), guarded.map(name => 'native/backend/' + name));
-    for (const id of contract.requiredNativeDeny) assert.equal(contract.policy.overrides[id], 'deny');
+    for (const id of contract.requiredNativeDeny) {
+        assert.equal(contract.policy.overrides[id], 'deny');
+        assert.equal(contract.sidechat.overrides[id], 'allow');
+    }
     for (const name of ['asset', 'bazaar', 'decision', 'export', 'history', 'http_request', 'image', 'log', 'mcp', 'memory', 'outline', 'pdf', 'question', 'ref', 'search', 'skill',
         'snippet', 'sql', 'system', 'tag', 'template', 'todo_write', 'web_fetch', 'web_search', 'workspace']) {
         assert.equal(contract.policy.overrides['native/backend/' + name], undefined);
+        assert.equal(contract.sidechat.overrides['native/backend/' + name], undefined);
     }
     assert.match(contract.readGuidance, /sql\.query.*markdown.*export\.md/i);
     assert.match(contract.nativeActions, /history\.rollback.*explicit.*asset\.create_html.*tag/);
-    for (const tool of contract.capabilities) assert.equal(contract.policy.overrides[tool.id], 'allow');
+    for (const policy of [contract.policy, contract.sidechat]) {
+        assert.deepEqual(Object.keys(policy), ['overrides']);
+        assert.equal(policy.overrides['native/backend/bookmark'], 'allow');
+        for (const tool of contract.capabilities) assert.equal(policy.overrides[tool.id], 'allow');
+    }
+    for (const id of contract.manualReview) {
+        assert.equal(contract.sidechat.overrides[id], 'deny');
+        assert.ok(!(id in contract.policy.overrides));
+    }
+    const attr = f.tools.get('attr').record;
+    assert.deepEqual(attr.effects, { localRead: true, localWrite: false });
+    assert.deepEqual(attr.actionEffects.set, { localRead: true, localWrite: true });
     const { record, handler: write } = f.tools.get('write_batch');
     assert.ok(record.description.includes(contract.review));
     assert.match(contract.review, /one logical change.*batch_id.*same agent_uri and reason/);
@@ -107,6 +121,47 @@ test('registers one native table with strict schemas/effects, publishes host IDs
     await caps.stop();
     assert.equal(f.tools.size, 0);
     await assert.rejects(handler({}), /unloading/);
+});
+
+test('shared attr patches only user fields and reads back sets and clears without changing Pending', async () => {
+    const f = registry(), caps = createAgentCapabilities(f.api);
+    await caps.start();
+    const { handler } = f.tools.get('attr');
+    const saved = { 'custom-ontology-before-agent': 'First', 'custom-ontology-batch-id': 'b1',
+        'custom-ontology-before-agent-uri': 'https://example.org/previous', 'custom-agent-uri': URI };
+    const fields = new Map([[BLOCK, { ...saved }], [ROOT, { ...saved }]]);
+    const patches = [];
+    f.api.client.fetch = async (path, { body }) => {
+        const { id, attrs } = JSON.parse(body);
+        let data;
+        if (path === '/api/attr/getBlockAttrs') data = fields.get(id);
+        else if (path === '/api/attr/setBlockAttrs') {
+            patches.push(attrs);
+            const target = fields.get(id);
+            for (const [key, value] of Object.entries(attrs)) {
+                if (value === '') delete target[key];
+                else target[key] = value;
+            }
+        } else assert.equal(path, '/api/sqlite/flushTransaction');
+        return Response.json({ code: 0, data });
+    };
+    const get = id => handler({ action: 'get', id });
+    const set = (id, attrs) => handler({ action: 'set', id, attrs });
+    for (const key of [...Object.keys(saved), 'custom-AGENT-uri', 'custom-canvas', 'custom-ontology-state', 'title', 'updated', 'id']) {
+        for (const value of ['replace', null]) await assert.rejects(set(BLOCK, { memo: 'partial', [key]: value }));
+    }
+    await assert.rejects(set('invalid', { memo: 'bad id' }));
+    await assert.rejects(set(BLOCK, {}));
+    await assert.rejects(handler({ action: 'get', id: BLOCK, attrs: { memo: 'no' } }));
+    assert.deepEqual(patches, []);
+    for (const id of [BLOCK, ROOT]) {
+        const attrs = { 'custom-status': 'draft', memo: 'user' };
+        assert.deepEqual(await set(id, attrs), { ...saved, ...attrs });
+        assert.deepEqual(patches.at(-1), attrs);
+        assert.deepEqual(await get(id), { ...saved, ...attrs });
+        assert.deepEqual(await set(id, { 'custom-status': null, memo: '' }), saved);
+        assert.deepEqual(await get(id), saved);
+    }
 });
 
 test('the shared /mcp and sidechat agent_contract passes through the live Prefab Manifest', async () => {
@@ -158,7 +213,7 @@ test('partial registration rolls back and capability unload drains active handle
     const running = f.tools.get('canvas').handler({ action: 'read', node_ids: [BLOCK] });
     await new Promise(resolve => setTimeout(resolve,0));
     const stop = caps.stop();
-    assert.equal(f.tools.size, 3);
+    assert.equal(f.tools.size, 4);
     gate.resolve(Response.json({ code: 0, data: { 'custom-canvas': '0,0,60,60' } }));
     await running; await stop;
     assert.equal(f.tools.size, 0);
