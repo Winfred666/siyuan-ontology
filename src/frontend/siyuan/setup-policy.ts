@@ -1,15 +1,15 @@
+type SetupPolicy = { overrides: Record<string, string> };
+
 export type AgentSetupContract = {
     endpoint: string;
     capabilities: { id: string; name: string }[];
-    policy: { overrides: Record<string, string> };
-    manualReview: string[];
+    sidechat: SetupPolicy;
+    policy: SetupPolicy;
 };
 
-export function setupPolicyPatch({ policy, manualReview }: AgentSetupContract) {
-    const overrides = { ...policy.overrides };
-    for (const id of manualReview) overrides[id] = "deny";
+export function setupPolicyPatch({ sidechat, policy }: AgentSetupContract) {
     return { ai: {
-        agent: { capabilityPolicy: { overrides } },
+        agent: { capabilityPolicy: { overrides: sidechat.overrides } },
         mcp: { exposurePolicy: { overrides: policy.overrides } },
     } };
 }

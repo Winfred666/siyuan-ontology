@@ -33,7 +33,8 @@ export async function readSetupContext(signal: AbortSignal) {
     const matches = (current: Config.ICapabilityPolicy, expected: AgentSetupContract["policy"]) =>
         Object.entries(expected.overrides).every(([id, value]) => current.overrides?.[id] === value);
     const writer = contract.capabilities.find(({ id }) => id.endsWith("/write_batch"));
-    const noteWriter = writer && contract.policy.overrides[writer.id] === "allow" ? "write_batch" : undefined;
+    const noteWriter = writer && contract.sidechat.overrides[writer.id] === "allow"
+        && contract.policy.overrides[writer.id] === "allow" ? "write_batch" : undefined;
     const applied = !!noteWriter && content === instructions.content
         && matches(ai.agent.capabilityPolicy, patch.ai.agent.capabilityPolicy)
         && matches(ai.mcp.exposurePolicy, patch.ai.mcp.exposurePolicy);

@@ -134,7 +134,7 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
             </>}
 
             {step === "agents" && <>
-                <p className="ontology-setup__hint">Apply enables Ontology tools for Agent and exposes them over MCP. It updates the Ontology instructions and blocks raw block, document and attribute tools, including their read actions.
+                <p className="ontology-setup__hint">Apply updates Ontology instructions and restores native tools in sidechat, including attribute edits. Native writes can bypass Pending. MCP allows attribute edits only through the guarded Ontology tool.
                     {noteWriter && <> Guarded note writer: <code>{noteWriter}</code>.</>}</p>
                 <button type="button" className="b3-button" disabled={busy} onClick={() => {
                     setBusy(true);

@@ -13,7 +13,7 @@ const moduleURL = source => `data:text/javascript;base64,${Buffer.from(ts.transp
 const promptURL = moduleURL(await readFile(new URL("./setup-prompts.ts", import.meta.url), "utf8"));
 const policyURL = moduleURL(await readFile(new URL("./setup-policy.ts", import.meta.url), "utf8"));
 const { instructionMarker, siyuanInstructions, setupInstructions, agentHandoff, prefabHandoff } = await import(promptURL);
-const { setupPolicyPatch, execHandoff, installerPath } = await import(policyURL);
+const { execHandoff, installerPath } = await import(policyURL);
 const apiURL = moduleURL((await readFile(new URL("./setup-api.ts", import.meta.url), "utf8"))
     .replace('"./setup-policy"', JSON.stringify(policyURL)).replace('"./setup-prompts"', JSON.stringify(promptURL)));
 const { readSetupContext, readSetupInstallation, configureSetupAgents } = await import(apiURL);
@@ -41,18 +41,10 @@ test("prefab command treats the new folder literally and deploys only once to th
 });
 
 const writer = { id: "plugin/backend/ontology/write_batch", name: "plugin__ontology__write_batch__abc123" };
-const contract = { endpoint: "/mcp", capabilities: [writer],
-    manualReview: ["plugin/frontend/ontology/accept_pending", "plugin/frontend/ontology/reject_pending"],
-    policy: { overrides: { [writer.id]: "allow", "native/backend/block": "deny", "native/backend/document": "deny" } } };
-
-test("Setup applies only the contract overrides and reserves Pending decisions for the user", () => {
-    const shared = { [writer.id]: "allow", "native/backend/block": "deny", "native/backend/document": "deny" };
-    assert.deepEqual(setupPolicyPatch(contract), { ai: {
-        agent: { capabilityPolicy: { overrides: { ...shared,
-            "plugin/frontend/ontology/accept_pending": "deny", "plugin/frontend/ontology/reject_pending": "deny" } } },
-        mcp: { exposurePolicy: { overrides: shared } },
-    } });
-});
+const pending = "plugin/frontend/ontology/accept_pending";
+const contract = { endpoint: "/mcp", capabilities: [writer], manualReview: [pending],
+    sidechat: { overrides: { [writer.id]: "allow", "native/backend/attr": "allow", [pending]: "deny" } },
+    policy: { overrides: { [writer.id]: "allow", "native/backend/attr": "deny" } } };
 
 test("only the owned paragraph changes, once, with the exact shared prompt", () => {
     const user = "User instructions.\nKeep this line.\n\nAnother paragraph.\n";
@@ -70,26 +62,29 @@ test("only the owned paragraph changes, once, with the exact shared prompt", () 
     assert.match(agentHandoff("http://localhost:1234/mcp"), /Streamable HTTP and Authorization: Token <existing SiYuan API token>/);
 });
 
-test("Apply and rerun read fresh native settings and instructions without adding an MCP server", async t => {
+test("Apply and reapply restore sidechat attributes without widening MCP or replacing unrelated settings", async t => {
     const oldWindow = globalThis.window;
     globalThis.window = { location: { origin: "http://localhost:1234" } };
     t.after(() => { globalThis.window = oldWindow; });
     const ai = { providers: [{ id: "keep" }], agent: { temperature: 0.5, capabilityPolicy: { default: "deny", overrides: { "plugin/keep": "allow" } } },
         mcp: { exposurePolicy: { default: "allow", overrides: { "native/backend/history": "deny", "native/backend/tag": "deny" } }, servers: [{ id: "keep", headers: { private: "unchanged" } }] } };
-    let instructions = { content: "My prompt", revision: "first" }, reads = 0, writes = 0;
+    let instructions = { content: "My prompt", revision: "first" }, writes = 0;
     let capabilities = contract.capabilities;
     t.mock.method(globalThis, "fetch", async (path, options) => {
         assert.equal(options.credentials, "same-origin");
         if (path === "/plugin/private/ontology/agent/capabilities") return Response.json({ ...contract, capabilities });
         const data = JSON.parse(options.body);
-        if (path === "/api/system/getConf") { reads++; return Response.json({ code: 0, data: { conf: { ai, system: { os: "windows" } } } }); }
+        if (path === "/api/system/getConf") return Response.json({ code: 0, data: { conf: { ai, system: { os: "windows" } } } });
         if (path === "/api/system/getWorkspaceInfo") return Response.json({ code: 0, data: { workspaceDir: "C:/owned/notes" } });
         if (path === "/api/ai/agent/getInstructions") return Response.json({ code: 0, data: instructions });
         if (path === "/api/ai/agent/setInstructions") {
             assert.equal(data.revision, instructions.revision); writes++;
             instructions = { content: data.content, revision: "next" };
         } else if (path === "/api/setting/patch") {
-            assert.deepEqual(Object.keys(data.ai.mcp), ["exposurePolicy"]);
+            assert.deepEqual(data, { ai: {
+                agent: { capabilityPolicy: contract.sidechat },
+                mcp: { exposurePolicy: contract.policy },
+            } });
             Object.assign(ai.agent.capabilityPolicy.overrides, data.ai.agent.capabilityPolicy.overrides);
             Object.assign(ai.mcp.exposurePolicy.overrides, data.ai.mcp.exposurePolicy.overrides);
         } else assert.fail(path);
@@ -101,18 +96,19 @@ test("Apply and rerun read fresh native settings and instructions without adding
     assert.equal(context.endpoint, "http://localhost:1234/mcp");
     assert.equal(context.noteWriter, "write_batch");
     assert.equal(context.applied, true);
-    for (const policy of [ai.agent.capabilityPolicy, ai.mcp.exposurePolicy]) {
-        assert.equal(policy.overrides[contract.capabilities[0].id], "allow");
-        assert.equal(policy.overrides["native/backend/block"], "deny");
-    }
+    assert.equal(ai.agent.capabilityPolicy.overrides["native/backend/attr"], "allow");
+    assert.equal(ai.mcp.exposurePolicy.overrides["native/backend/attr"], "deny");
+    Object.assign(ai.agent.capabilityPolicy.overrides, contract.policy.overrides);
+    assert.equal((await readSetupContext(signal)).applied, false);
     assert.equal(ai.mcp.exposurePolicy.overrides["native/backend/history"], "deny");
     ai.mcp.exposurePolicy.overrides["native/backend/history"] = "allow";
     ai.agent.capabilityPolicy.overrides["plugin/added-between-runs"] = "deny";
     ai.agent.capabilityPolicy.overrides["native/backend/sql"] = "deny";
     ai.mcp.exposurePolicy.overrides["native/backend/skill"] = "deny";
     instructions.content += "\n\nNew user paragraph.";
-    await configureSetupAgents(signal);
-    assert.equal(reads, 4);
+    assert.equal((await configureSetupAgents(signal)).applied, true);
+    assert.equal(ai.agent.capabilityPolicy.overrides["native/backend/attr"], "allow");
+    assert.equal(ai.mcp.exposurePolicy.overrides["native/backend/attr"], "deny");
     assert.equal(writes, 1);
     assert.equal(ai.agent.capabilityPolicy.overrides["native/backend/sql"], "deny");
     assert.equal(ai.mcp.exposurePolicy.overrides["native/backend/skill"], "deny");
@@ -122,9 +118,9 @@ test("Apply and rerun read fresh native settings and instructions without adding
     assert.equal(ai.agent.capabilityPolicy.overrides["plugin/added-between-runs"], "deny");
     assert.deepEqual(ai.mcp.servers, [{ id: "keep", headers: { private: "unchanged" } }]);
     assert.equal((await readSetupContext(signal)).applied, true);
-    ai.mcp.exposurePolicy.overrides["native/backend/block"] = "allow";
+    ai.mcp.exposurePolicy.overrides["native/backend/attr"] = "allow";
     assert.equal((await readSetupContext(signal)).applied, false);
-    ai.mcp.exposurePolicy.overrides["native/backend/block"] = "deny";
+    ai.mcp.exposurePolicy.overrides["native/backend/attr"] = "deny";
     delete ai.agent.capabilityPolicy.overrides[contract.capabilities[0].id];
     assert.equal((await readSetupContext(signal)).applied, false);
     capabilities = [{ id: "plugin/live/guarded_write", name: "plugin__ontology__guarded_write__def456" }];
