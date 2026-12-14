@@ -6,15 +6,19 @@ import { dirname, resolve } from "node:path";
 
 const back = ["@openuidev/lang-core", "zod", "zod/v4"];
 const front = ["react", "react/jsx-runtime", "react-dom", "@openuidev/react-lang", "zod", "zod/v4", "./runtime-host"];
-const files = readdirSync(".");
-const names = [...new Set(files.flatMap(file => {
-    const match = /^([A-Z]\w*)\.(?:schema\.ts|tsx|css)$/.exec(file);
-    return match ? [match[1]] : [];
-}))].sort();
+const text = z.string().trim().min(1);
+const manifest = z.strictObject({
+    catalog: z.record(z.string().regex(/^[A-Z]\w*$/), z.strictObject({ description: text })),
+    openuiUsageGuidance: text,
+    editGuidance: text,
+}).parse(JSON.parse(readFileSync("prefab-metadata.json", "utf8")));
+const names = Object.keys(manifest.catalog).sort();
 if (!names.length) throw new Error("No prefab entries found.");
-for (const name of names) {
-    if (!files.includes(name + ".schema.ts") || !files.includes(name + ".tsx")) {
-        throw new Error(`Expected both ${name}.schema.ts and ${name}.tsx.`);
+const files = readdirSync(".");
+for (const file of files) {
+    const match = /^([A-Z]\w*)\.(?:schema\.ts|tsx|css)$/.exec(file);
+    if (match && !Object.hasOwn(manifest.catalog, match[1])) {
+        throw new Error(`Missing catalog description for ${match[1]} in prefab-metadata.json.`);
     }
 }
 
@@ -28,7 +32,6 @@ function bundle(outfile, platform, externals) {
     return build({
         stdin: { contents, resolveDir: process.cwd() },
         outfile, platform, bundle: true, format: "cjs", minify: true, write: false,
-        banner: { js: "// Prefabs: " + names.join(" ") },
         plugins: [{
             name: "prefabs",
             setup(builder) {
@@ -55,24 +58,30 @@ function bundle(outfile, platform, externals) {
 const schemas = await bundle("dist/schemas.cjs", "neutral", back);
 const ui = await bundle("dist/front.cjs", "browser", front);
 
-function definitions(result) {
+const cjs = result => result.outputFiles.find(file => file.path.endsWith(".cjs"));
+
+function definitions(js) {
     const module = { exports: {} };
     const require = createRequire(import.meta.url);
-    const js = result.outputFiles.find(file => file.path.endsWith(".cjs")).text;
     new Function("module", "exports", "require", js)(module, module.exports,
         id => id === "./runtime-host" ? {} : require(id));
     return module.exports;
 }
 
-const headless = definitions(schemas);
-const views = definitions(ui);
+const schemaFile = cjs(schemas);
+const headless = definitions(schemaFile.text);
+const views = definitions(cjs(ui).text);
 for (const name of names) {
     const schema = headless[name], view = views[name];
+    const params = z.toJSONSchema(schema.props, { io: "input" });
     if (schema?.name !== name || view?.name !== name || !view.component ||
-        JSON.stringify(z.toJSONSchema(schema.props)) !== JSON.stringify(z.toJSONSchema(view.props))) {
+        JSON.stringify(params) !== JSON.stringify(z.toJSONSchema(view.props, { io: "input" }))) {
         throw new Error(`Mismatched prefab definitions for ${name}.`);
     }
+    manifest.catalog[name].params = params;
 }
+const banner = JSON.stringify(manifest).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 mkdirSync("dist", { recursive: true });
-for (const file of [...schemas.outputFiles, ...ui.outputFiles]) writeFileSync(file.path, file.contents);
+writeFileSync(schemaFile.path, `// Prefab manifest: ${banner}\n${schemaFile.text}`);
+for (const file of ui.outputFiles) writeFileSync(file.path, file.contents);
 console.log("Built:", names.join(", "));
