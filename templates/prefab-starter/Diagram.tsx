@@ -2,7 +2,6 @@ import { D2 } from "@d2lang/d2";
 import { defineComponent } from "@openuidev/react-lang";
 import { useEffect, useState, type ReactNode } from "react";
 import { diagram } from "./Diagram.props";
-import "./Diagram.css";
 
 export const Diagram = defineComponent({
     ...diagram,

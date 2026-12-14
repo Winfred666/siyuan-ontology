@@ -1,0 +1,26 @@
+.ontology-root {
+.file-explorer { container: explorer / inline-size; display: flex; flex: 1; width: 100%; min-width: 0; min-height: 240px; }
+.file-explorer[hidden] { display: none; }
+.file-explorer-panes { flex: 1; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
+.file-explorer-tree { min-width: 0; min-height: 0; overflow: hidden; }
+
+.file-explorer-editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden auto; }
+.file-explorer-editor > :is(button, h3) { flex: none; }
+.file-explorer-editor > h3 {
+  margin: 0;
+  font: var(--openui-text-label-default-heavy);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container explorer (width >= 520px) {
+  .file-explorer-panes[data-file-open="true"] { grid-template-columns: 40% minmax(0, 1fr); }
+  .file-explorer-editor { border-inline-start: 1px solid var(--openui-border-default); padding-inline-start: var(--openui-space-s); }
+}
+
+@container explorer (width < 520px) {
+  .file-explorer-panes[data-file-open="true"] > .file-explorer-tree { display: none; }
+}
+
+}
