@@ -16,10 +16,24 @@ const canvas = z.object({ action: z.enum(["read", "update", "pack", "stack", "al
     node_ids: z.array(id).min(1), rect: rectangle.optional(), near: id.optional(), agent_uri: uri.optional(),
     gap: z.number().nonnegative().optional(), axis: z.string().optional(), edge: z.string().optional(), dx: z.number().optional(), dy: z.number().optional() }).strict();
 
-export const requiredNativeDeny = ["asset", "attr", "bazaar", "block", "bookmark", "dailynote", "database", "document", "file", "history",
-    "http_request", "image", "import", "inbox", "mcp", "memory", "notebook", "pdf", "ref", "repo", "skill", "snippet", "sync", "tag", "template", "unzip", "web_fetch"]
-    .map(name => `native/backend/${name}`);
-const safeNativeReads = ["sql", "search", "outline", "export", "system", "workspace", "log", "question"].map(name => `native/backend/${name}`);
+const nativeWritePaths = {
+    block: "insert, append, prepend, update, move, delete",
+    document: "create, duplicate, rename, move, delete",
+    dailynote: "create, append, prepend",
+    database: "create inserts a database block",
+    inbox: "convert creates documents",
+    attr: "set replaces block attributes",
+    bookmark: "rename/remove change block bookmarks",
+    notebook: "remove deletes contained documents",
+    repo: "checkout/file_rollback restore workspace data",
+    sync: "perform/download replace local data",
+    import: "md/sy/data write documents or restore data",
+    file: "write/edit/delete/copy/rename reach workspace data",
+    unzip: "extracts into workspace data",
+};
+export const requiredNativeDeny = Object.keys(nativeWritePaths).map(name => `native/backend/${name}`);
+const manualReview = ["plugin/frontend/ontology/accept_pending", "plugin/frontend/ontology/reject_pending"];
+const review = "Use write_batch for one or many edits. Put all operations for one logical change in one batch with a short reason and your real agent_uri. Continue with its batch_id, the same agent_uri and reason. Check each result; retry only failed operations. Leave decisions to the user in Pending.";
 
 // TODO: Make these warnings configurable so they can point to each vault’s meta/ schema as links change.
 const warningMessages: Record<string, string> = {
@@ -55,15 +69,16 @@ export function createAgentCapabilities(api: ISiyuan) {
     }
     function contract() {
         const overrides: Record<string, string> = {};
-        for (const id of safeNativeReads) overrides[id] = "allow";
         for (const id of requiredNativeDeny) overrides[id] = "deny";
         for (const tool of registered.values()) overrides[tool.id] = "allow";
         return { endpoint: "/mcp", authentication: "Native SiYuan API token (Authorization: Token <token>); enable native access authentication for unauthenticated 401.",
-            capabilities: [...registered.values()].map(({ id, name }) => ({ id, name })), requiredNativeDeny,
-            policy: { default: "deny", overrides }, policyTargets: ["ai.agent.capabilityPolicy", "ai.mcp.exposurePolicy"],
-            nativeRequirements: ["Initialize the native data repo key before sidechat write tools; SiYuan snapshots localWrite capabilities before dispatch.", "Enable native access authentication for unauthenticated HTTP 401."],
-            readGuidance: "Use native sql, search, outline and export reads. SiYuan policies operate per capability, not per action; raw block/document/attr read actions are disabled with their writes.",
-            review: "Use write_batch even for one edit. Pending keeps original Markdown and provenance on each block. Review decisions are not exposed to external agents." };
+            capabilities: [...registered.values()].map(({ id, name }) => ({ id, name })), requiredNativeDeny, nativeWritePaths,
+            policy: { overrides }, manualReview, policyTargets: ["ai.agent.capabilityPolicy", "ai.mcp.exposurePolicy"],
+            nativeRequirements: ["Initialize the native data repo key before sidechat write tools; SiYuan snapshots localWrite capabilities before dispatch.", "Enable native access authentication for unauthenticated HTTP 401.",
+                "Native http_request blocks private IPs. If your SiYuan API is publicly reachable, restrict HTTP access separately. Never forward the API token."],
+            readGuidance: "Use sql.query on blocks for Markdown by id and document listings (type='d'), search.fulltext for discovery, outline.get for headings and export.md for the document body. Raw block, document and attr tools are disabled with their writes.",
+            nativeActions: "Use history.rollback only for an explicitly requested restore, asset.create_html for ordinary HTML attachments (not Ontology OpenUI) and tag for workspace tag management. These native changes do not enter Pending.",
+            review };
     }
     async function bind<T extends z.ZodRawShape>(name: string, schema: z.ZodObject<T>, description: string,
         handler: (input: z.infer<z.ZodObject<T>>) => unknown | Promise<unknown>, writes = true, actionEffects?: Record<string, { localRead?: boolean; localWrite?: boolean }>) {
@@ -85,7 +100,7 @@ export function createAgentCapabilities(api: ISiyuan) {
     async function start() {
         stopped = false;
         try {
-            await bind("write_batch", WriteBatch, "Batch Markdown leaf edits, canvas creations and document changes. Document moves and deletions execute immediately. Confirm acknowledges them; Reject cannot undo them. Reuse batch_id only with the same agent_uri and reason. Fence OpenUI with ;;;ontology/openui and ;;; on separate lines, not backticks. Written blocks: id, type, content. SiYuan blocks.type: d/p/h/c/custom (document/paragraph/heading/code/custom). " + proseRule, async input => {
+            await bind("write_batch", WriteBatch, review + " Document moves and deletions execute immediately. Confirm acknowledges them; Reject cannot undo them. Fence OpenUI with ;;;ontology/openui and ;;; on separate lines, not backticks. Written blocks: id, type, content. SiYuan blocks.type: d/p/h/c/custom (document/paragraph/heading/code/custom). " + proseRule, async input => {
                 for (const op of input.operations) if (op.action === "create_node") validatePath(op.path);
                 const checks = input.operations.map(op => inspectMarkdown("markdown" in op ? op.markdown : ""));
                 const sources = checks.flatMap(check => check.sources);
@@ -112,7 +127,7 @@ export function createAgentCapabilities(api: ISiyuan) {
                 }
                 return geometry.layout({ ...input, action: input.action, agent_uri });
             }, false, Object.fromEntries(["update", "pack", "stack", "align", "distribute", "move_group"].map(action => [action, { localRead: true, localWrite: true }])));
-            await bind("agent_contract", z.object({}).strict(), "Read registered capability IDs and the required native Agent/MCP policy. Setup must apply it to both Agent and MCP scopes; the plugin never changes user policy automatically.", contract, false);
+            await bind("agent_contract", z.object({}).strict(), "Read registered capabilities and the Setup patch. Merge policy.overrides into both scopes without replacing defaults or other overrides. Deny manualReview IDs in Agent only.", contract, false);
         } catch (error) { await stop(); throw error; }
     }
     return { start, stop, contract };

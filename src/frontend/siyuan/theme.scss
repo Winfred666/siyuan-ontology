@@ -179,7 +179,6 @@ $agent-modified: '#{$agent-pending}:not([custom-ontology-before-agent="__NEW__"]
     max-height: 75vh;
     overflow: auto;
     overflow-wrap: anywhere;
-    input[type="checkbox"] { margin-right: 8px; }
     &__steps { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--b3-border-color); }
     &__step {
         svg.lucide { fill: none; stroke: currentColor; }

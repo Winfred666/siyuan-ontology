@@ -33,8 +33,6 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
     const [notebooks, setNotebooks] = useState<{ id: string; name: string }[] | null>();
     const [projectFolder, setProjectFolder] = useState("prefab-starter");
     const [noteWriter, setNoteWriter] = useState<string>();
-    const [denied, setDenied] = useState<string[]>([]);
-    const [restore, setRestore] = useState<string[]>([]);
     const [agentsReady, setAgentsReady] = useState(false);
     const [execCommand, setExecCommand] = useState<string | null>(null);
     const [installer, setInstaller] = useState("");
@@ -51,7 +49,6 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
         );
         void readSetupContext(signal).then(
             context => { if (!signal.aborted) {
-                setDenied(context.denied);
                 if (context.applied) setAgentsReady(true);
                 setNoteWriter(context.noteWriter);
                 setPlatform(context.platform);
@@ -139,26 +136,15 @@ export function SetupView({ signal, save, close, openStarter }: Props) {
             {step === "agents" && <>
                 <p className="ontology-setup__hint">Apply enables Ontology tools for Agent and exposes them over MCP. It updates the Ontology instructions and blocks raw block, document and attribute tools, including their read actions.
                     {noteWriter && <> Guarded note writer: <code>{noteWriter}</code>.</>}</p>
-                {denied.length > 0 && <details>
-                    <summary>Restore native defaults for other blocked tools</summary>
-                    <p>Check only the tools you want to allow again when you apply Setup.</p>
-                    {denied.map(key => <div key={key}><label>
-                        <input type="checkbox" disabled={busy} checked={restore.includes(key)} onChange={event =>
-                            setRestore(event.target.checked ? [...restore, key] : restore.filter(item => item !== key))} />
-                        {key}
-                    </label></div>)}
-                </details>}
                 <button type="button" className="b3-button" disabled={busy} onClick={() => {
                     setBusy(true);
                     setMessage("");
-                    void configureSetupAgents(signal, restore).then(context => {
+                    void configureSetupAgents(signal).then(context => {
                         if (!signal.aborted) {
                             setAgentCommand(agentHandoff(context.endpoint));
                             setNoteWriter(context.noteWriter);
                             setAgentsReady(context.applied);
                             if (!context.applied) setMessage("Could not verify Agent and MCP settings. Try applying again.");
-                            setDenied(context.denied);
-                            setRestore([]);
                         }
                     }).catch(() => {
                         if (!signal.aborted) setMessage("Could not complete Agent Setup. Check the plugin is enabled, then try again.");

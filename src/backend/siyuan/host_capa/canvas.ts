@@ -54,7 +54,7 @@ export function createAgentCanvas(request: ReturnType<typeof createKernelRequest
         const planned = planGeometry(rects, input, obstacles, anchor);
         return apply(Object.fromEntries(input.node_ids.map((id, i) => [id, planned[i]])));
     }
-    async function create(input: Extract<WriteBatch["operations"][number], { action: "create_node" }> & { agent_uri: string }) {
+    async function create(input: Extract<WriteBatch["operations"][number], { action: "create_node" }>) {
         const { markdown, gap = 24 } = input;
         const anchor = await document(input.near), siblings = await peers(anchor);
         if (input.notebook !== anchor.box || input.path.slice(0, input.path.lastIndexOf("/")) !== anchor.hpath.slice(0, anchor.hpath.lastIndexOf("/"))) throw new Error("New document must share the anchor notebook and title parent.");
@@ -67,11 +67,9 @@ export function createAgentCanvas(request: ReturnType<typeof createKernelRequest
         const id = await request<string>("/api/filetree/createDocWithMd", { notebook: input.notebook, path: input.path, markdown });
         await notes.flush();
         const result = await apply({ [id]: rect });
-        if (result.error) return { id, tagged: [], warnings: [], error: result.error, guidance: result.guidance };
+        if (result.error) return { id, warnings: [], error: result.error, guidance: result.guidance };
         const blocks = await notes.snapshot(id);
-        const tagged = [...new Set([id, ...blocks.keys()])];
-        await notes.created(tagged, input.agent_uri);
-        return { id, tagged, warnings: softLint([...blocks.values()], input.block_limit) };
+        return { id, warnings: softLint([...blocks.values()], input.block_limit) };
     }
     return { geometry, apply, layout, create, document };
 }

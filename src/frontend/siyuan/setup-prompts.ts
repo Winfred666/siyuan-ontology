@@ -1,6 +1,6 @@
 export const instructionMarker = "<!-- siyuan-ontology:cli-mcp -->";
 
-export const siyuanInstructions = "Use SiYuan MCP as a knowledge index. Record one durable takeaway per block. Link to details; never paste logs or transcripts. Write only through Ontology with the agent session URI for audit. Before structural edits, read index and follow meta/.";
+export const siyuanInstructions = "Use SiYuan MCP as a knowledge index. Record one durable takeaway per block. Link to details; never paste logs or transcripts. Use sql.query for block Markdown and document listings, export.md for document bodies. Use native tag for workspace tags, asset.create_html for ordinary HTML and history.rollback only for explicit restore requests. These actions bypass Pending. Use Ontology write_batch for all note edits including OpenUI, even for one edit. Group related operations in one batch per logical change with a short reason and your real session or issue URI as agent_uri. Continue with the returned batch_id, same reason and agent_uri. Check each result and retry only failed operations. Leave review to the user in Pending. Document moves and deletions execute immediately and cannot be rejected. Before structural edits, read index and follow meta/.";
 
 export function setupInstructions(content: string) {
     const marked = instructionMarker + "\n" + siyuanInstructions;

@@ -23,7 +23,7 @@ type Warnings = Awaited<ReturnType<ReturnType<typeof createAgentNotes>["write"]>
 function createPendingBatches(api: ISiyuan) {
     const request = createKernelRequest(api);
     const notes = createAgentNotes(request, api.storage);
-    const canvas = createAgentCanvas(request, { ...notes, created: async () => {} });
+    const canvas = createAgentCanvas(request, notes);
     const native = createPendingTargets(request, notes);
     let running = Promise.resolve();
 
@@ -74,7 +74,8 @@ function createPendingBatches(api: ISiyuan) {
         return Promise.all(files.sort((a, b) => a.updated - b.updated).map(file => read(file.name.slice(0, -5))));
     }
 
-    async function propose(op: Operation, agent_uri: string, warn: (warnings: Warnings) => void): Promise<Proposal[]> {
+    async function propose(op: Operation, agent_uri: string, pending: PendingItem[], warn: (warnings: Warnings) => void): Promise<Proposal[]> {
+        if (op.action === "delete_document" || op.action === "move_document") await native.checkOverlap(op, pending);
         if (op.action === "delete_document") {
             return [{ target: { ...op, descendant_ids: [] }, label: await native.removeTree(op.id, true) }];
         } else if (op.action === "move_document") {
@@ -82,35 +83,47 @@ function createPendingBatches(api: ISiyuan) {
             await native.move(op.id, op.destination_id);
             return [{ target: { ...op, descendant_ids: [] } }];
         } else if (op.action === "create_node") {
-            const created = await canvas.create({ ...op, agent_uri });
+            const created = await canvas.create(op);
             if (created.error) throw new Error(`Document ${created.id} was created. ${created.error} ${created.guidance}`);
             warn(created.warnings);
             return [{ target: { action: "new_document", id: created.id, descendant_ids: [] } }];
-        } else if ("parentID" in op || "previousID" in op) {
+        }
+
+        const anchor = "parentID" in op ? op.parentID : "previousID" in op ? op.previousID : op.id;
+        const { rootID } = await request<{ rootID: string }>("/api/block/getBlockInfo", { id: anchor });
+        const blocks = await notes.snapshot(rootID);
+        const target = blocks.get(anchor);
+        await native.checkOverlap(op, pending.filter(({ target: { id } }) => {
+            const other = blocks.get(id);
+            const headingSiblings = target && other && target.parent === other.parent
+                && (target.kind === "NodeHeading" || other.kind === "NodeHeading");
+            return id === anchor || !headingSiblings;
+        }));
+        if ("parentID" in op || "previousID" in op) {
             const placement = "parentID" in op ? { parentID: op.parentID } : { previousID: op.previousID };
-            const { rootID } = await request<{ rootID: string }>("/api/block/getBlockInfo", { id: placement.parentID ?? placement.previousID });
-            const before = await notes.snapshot(rootID);
             await request(`/api/block/${op.action}Block`, { ...placement, dataType: "markdown", data: op.markdown });
             await notes.flush();
-            const added = [...(await notes.snapshot(rootID)).values()].filter(block => !before.has(block.id));
+            const added = [...(await notes.snapshot(rootID)).values()].filter(block => !blocks.has(block.id));
             if (!added.length) throw new Error("Native insertion not found.");
             warn(softLint(added, op.block_limit));
             const parents = new Set(added.map(block => block.parent));
-            return added.filter(({ parent }) => !parent || before.has(parent) || parent === rootID).map(({ id }) => ({
+            return added.filter(({ parent }) => !parent || blocks.has(parent) || parent === rootID).map(({ id }) => ({
                 target: { id, action: "new_block" },
                 attrs: parents.has(id) ? undefined : { [BEFORE_AGENT]: NEW_BLOCK, [AGENT_URI]: agent_uri },
             }));
         }
         const { id } = op;
-        if (op.action === "delete" && (await notes.snapshot(id)).size > 1) {
-            return [{ target: { id, action: "delete_block" }, label: await native.removeTree(id, false) }];
-        }
         const attrs = await notes.attrs(id);
         if (attrs[BEFORE_AGENT] && !attrs[BATCH_ID]) throw new Error("Resolve the pending content on this target first.");
+        if (!target || [...blocks.values()].some(block => block.parent === id)) {
+            if (target && op.action === "delete") {
+                return [{ target: { id, action: "delete_block" }, label: await native.removeTree(id, false) }];
+            }
+            throw new Error("Edit individual leaf blocks; document/container replacement would lose review baselines.");
+        }
         const before = attrs[BEFORE_AGENT] || (await native.leaf(id)).markdown || "\u200b";
         const uri = (attrs[BATCH_ID] ? attrs[PRIOR_URI] : attrs[AGENT_URI]) ?? "";
-        const result = await notes.write({ ...op, agent_uri });
-        if (result.error) throw new Error(`${result.error} ${result.guidance}`);
+        const result = await notes.write(op, agent_uri, attrs);
         warn(result.warnings);
         if (result.deleted) return [];
         if (op.action === "update" && ((await native.leaf(id)).markdown || "\u200b") === before) {
@@ -128,8 +141,7 @@ function createPendingBatches(api: ISiyuan) {
             .flatMap(record => record.items).find(item => creation(item) && item.target.id === op.id);
         const prior = cancellation || "id" in op && pending.find(item => item.target.id === op.id);
         const previous = prior && records.find(record => record.items.includes(prior));
-        if (!cancellation) await native.checkOverlap(op, pending);
-        const roots = await propose(op, batch.agent_uri, warn);
+        const roots = await propose(op, batch.agent_uri, cancellation ? [] : pending, warn);
         const items: PendingItem[] = [];
         for (const { target, attrs, label } of cancellation ? [] : roots) {
             let item_id = newId();

@@ -313,6 +313,35 @@ test("reject a heading after a delayed sibling edit changes only its hash", asyn
     assert.equal(f.files.size, 0);
 });
 
+test("one batch continues across heading siblings, leaving legacy edits individually reviewable", async t => {
+    const f = fixture(t);
+    f.request("updateBlock", { id: FIRST, dataType: "markdown", data: "## Original" });
+    f.db.prepare("UPDATE blocks SET root_id=?, parent_id=?, path=? WHERE id=?").run(DOC, FIRST, f.row(DOC).path, SECOND);
+    f.request("appendBlock", { parentID: DOC, data: "Older edit" });
+    const legacy = { [BEFORE]: "Before", [URI]: agent_uri };
+    f.request("setBlockAttrs", { id: EXTRA, attrs: legacy });
+    const start = await f.write([edit(FIRST, "## Updated"), edit(EXTRA, "Do not absorb"), edit(SECOND, "Body")]);
+    assert.deepEqual(start.results.map(r => r.status), ["applied", "failed", "applied"]);
+    assert.match(start.results[1].error, /Resolve the pending content/);
+    await assert.rejects(f.write([edit(FIRST, "Other")], start.batch_id, { reason: "Unrelated change" }), /reason/);
+    const continued = await f.load().write([edit(SECOND, "**Revised**"), edit(FIRST, "## Revised")], start.batch_id);
+    assert.deepEqual(continued.results.map(r => r.status), ["applied", "applied"]);
+    const [batch] = await f.load().listPendingBatches();
+    assert.equal(batch.agent_uri, agent_uri);
+    assert.equal(batch.reason, reason);
+    assert.equal(batch.batch_id, start.batch_id);
+    assert.deepEqual(batch.items.map(i => i.target.id), [SECOND, FIRST]);
+    assert.deepEqual(batch.items.map(i => i.decision.status), ["pending", "pending"]);
+    assert.equal(f.attrs(FIRST)[BEFORE], "## Original");
+    assert.equal(f.attrs(SECOND)[BEFORE], "Child text");
+    assert.deepEqual(f.attrs(EXTRA), legacy);
+    assert.equal(f.row(EXTRA).markdown, "Older edit");
+    await f.decide(continued, "reject");
+    assert.equal(f.row(FIRST).markdown, "## Original");
+    assert.equal(f.row(SECOND).markdown, "Child text");
+    assert.deepEqual(f.attrs(EXTRA), legacy);
+});
+
 test("inline ancestor and descendant writes conflict in either order before mutation", async t => {
     const f = fixture(t);
     f.db.prepare("UPDATE blocks SET root_id=?, parent_id=?, path=? WHERE id=?").run(DOC, FIRST, f.row(DOC).path, SECOND);

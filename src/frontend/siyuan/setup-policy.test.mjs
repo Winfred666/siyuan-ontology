@@ -40,43 +40,31 @@ test("prefab command treats the new folder literally and deploys only once to th
     assert.equal(repeat.stdout, "");
 });
 
-const guarded = ["block", "document", "attr", "asset", "file", "http_request", "dailynote", "database", "import"];
-const independent = ["pdf", "memory", "image", "template", "ref", "skill", "web_fetch", "mcp"];
-const contract = { endpoint: "/mcp", capabilities: [{ id: "plugin/live/write_batch", name: "plugin__ontology__write_batch__abc123" }],
-    requiredNativeDeny: [...guarded, ...independent].map(name => "native/backend/" + name) };
+const writer = { id: "plugin/backend/ontology/write_batch", name: "plugin__ontology__write_batch__abc123" };
+const contract = { endpoint: "/mcp", capabilities: [writer],
+    manualReview: ["plugin/frontend/ontology/accept_pending", "plugin/frontend/ontology/reject_pending"],
+    policy: { overrides: { [writer.id]: "allow", "native/backend/block": "deny", "native/backend/document": "deny" } } };
 
-test("Setup blocks raw writers in both scopes without touching unrelated tools, defaults or servers", () => {
-    const previous = { default: "allow", overrides: { "plugin/keep": "allow", "native/frontend/open_search": "deny",
-        "native/backend/search": "deny", "native/backend/block": "allow", "native/backend/pdf": "deny", "native/backend/image": "allow" } };
-    const ai = { agent: { capabilityPolicy: previous, approvalPolicy: { default: "risk" } },
-        mcp: { exposurePolicy: previous, servers: [{ id: "keep", url: "https://example.test/mcp" }] } };
-    const { patch, denied } = setupPolicyPatch(contract, ai);
-    assert.deepEqual(denied, ["Agent: pdf", "MCP: pdf"]);
-    assert.deepEqual(Object.keys(patch.ai.agent), ["capabilityPolicy"]);
-    assert.deepEqual(Object.keys(patch.ai.mcp), ["exposurePolicy"]);
-    for (const policy of [patch.ai.agent.capabilityPolicy, patch.ai.mcp.exposurePolicy]) {
-        assert.deepEqual(Object.keys(policy), ["overrides"]);
-        for (const id of ["plugin/keep", "native/frontend/open_search", "native/backend/search",
-            ...independent.map(name => "native/backend/" + name)]) assert.equal(id in policy.overrides, false);
-        assert.equal(policy.overrides[contract.capabilities[0].id], "allow");
-        for (const name of guarded) assert.equal(policy.overrides["native/backend/" + name], "deny");
-    }
-    assert.equal(previous.overrides["native/backend/block"], "allow");
-    const restored = setupPolicyPatch(contract, ai, ["Agent: pdf", "Agent: block", "MCP: image"]);
-    assert.deepEqual(restored.denied, ["MCP: pdf"]);
-    assert.equal(restored.patch.ai.agent.capabilityPolicy.overrides["native/backend/pdf"], null);
-    assert.equal(restored.patch.ai.agent.capabilityPolicy.overrides["native/backend/block"], "deny");
-    assert.equal(restored.patch.ai.mcp.exposurePolicy.overrides["native/backend/pdf"], undefined);
-    assert.equal(restored.patch.ai.mcp.exposurePolicy.overrides["native/backend/image"], undefined);
+test("Setup applies only the contract overrides and reserves Pending decisions for the user", () => {
+    const shared = { [writer.id]: "allow", "native/backend/block": "deny", "native/backend/document": "deny" };
+    assert.deepEqual(setupPolicyPatch(contract), { ai: {
+        agent: { capabilityPolicy: { overrides: { ...shared,
+            "plugin/frontend/ontology/accept_pending": "deny", "plugin/frontend/ontology/reject_pending": "deny" } } },
+        mcp: { exposurePolicy: { overrides: shared } },
+    } });
 });
 
 test("only the owned paragraph changes, once, with the exact shared prompt", () => {
     const user = "User instructions.\nKeep this line.\n\nAnother paragraph.\n";
     const old = `${instructionMarker}\nOld guidance.\nOld continuation.`;
-    const expected = `${instructionMarker}\nUse SiYuan MCP as a knowledge index. Record one durable takeaway per block. Link to details; never paste logs or transcripts. Write only through Ontology with the agent session URI for audit. Before structural edits, read index and follow meta/.\n\n${user}`;
+    const expected = `${instructionMarker}\n${siyuanInstructions}\n\n${user}`;
     assert.equal(setupInstructions(`${user}\n\n${old}`), `${user}\n\n${instructionMarker}\n${siyuanInstructions}`);
     assert.equal(setupInstructions(`${old}\n\n${user}\n\n${old}`), expected);
     assert.equal(setupInstructions(expected), expected);
+    assert.match(siyuanInstructions, /sql\.query.*export\.md/);
+    assert.match(siyuanInstructions, /native tag.*asset\.create_html.*history\.rollback.*explicit restore/);
+    assert.match(siyuanInstructions, /write_batch.*one edit.*one batch per logical change.*agent_uri.*batch_id.*same reason/);
+    assert.match(siyuanInstructions, /each result.*user in Pending.*immediately/);
     assert.match(agentHandoff("http://localhost:1234/mcp"), /real conversation\/issue URI as agent_uri for mutations/);
     assert.ok(agentHandoff("http://localhost:1234/mcp").endsWith(`${instructionMarker}\n${siyuanInstructions}`));
     assert.match(agentHandoff("http://localhost:1234/mcp"), /Streamable HTTP and Authorization: Token <existing SiYuan API token>/);
@@ -87,7 +75,7 @@ test("Apply and rerun read fresh native settings and instructions without adding
     globalThis.window = { location: { origin: "http://localhost:1234" } };
     t.after(() => { globalThis.window = oldWindow; });
     const ai = { providers: [{ id: "keep" }], agent: { temperature: 0.5, capabilityPolicy: { default: "deny", overrides: { "plugin/keep": "allow" } } },
-        mcp: { exposurePolicy: { default: "allow", overrides: {} }, servers: [{ id: "keep", headers: { private: "unchanged" } }] } };
+        mcp: { exposurePolicy: { default: "allow", overrides: { "native/backend/history": "deny", "native/backend/tag": "deny" } }, servers: [{ id: "keep", headers: { private: "unchanged" } }] } };
     let instructions = { content: "My prompt", revision: "first" }, reads = 0, writes = 0;
     let capabilities = contract.capabilities;
     t.mock.method(globalThis, "fetch", async (path, options) => {
@@ -115,13 +103,21 @@ test("Apply and rerun read fresh native settings and instructions without adding
     assert.equal(context.applied, true);
     for (const policy of [ai.agent.capabilityPolicy, ai.mcp.exposurePolicy]) {
         assert.equal(policy.overrides[contract.capabilities[0].id], "allow");
-        assert.equal(policy.overrides[contract.requiredNativeDeny[0]], "deny");
+        assert.equal(policy.overrides["native/backend/block"], "deny");
     }
+    assert.equal(ai.mcp.exposurePolicy.overrides["native/backend/history"], "deny");
+    ai.mcp.exposurePolicy.overrides["native/backend/history"] = "allow";
     ai.agent.capabilityPolicy.overrides["plugin/added-between-runs"] = "deny";
+    ai.agent.capabilityPolicy.overrides["native/backend/sql"] = "deny";
+    ai.mcp.exposurePolicy.overrides["native/backend/skill"] = "deny";
     instructions.content += "\n\nNew user paragraph.";
     await configureSetupAgents(signal);
     assert.equal(reads, 4);
     assert.equal(writes, 1);
+    assert.equal(ai.agent.capabilityPolicy.overrides["native/backend/sql"], "deny");
+    assert.equal(ai.mcp.exposurePolicy.overrides["native/backend/skill"], "deny");
+    assert.equal(ai.mcp.exposurePolicy.overrides["native/backend/history"], "allow");
+    assert.equal(ai.mcp.exposurePolicy.overrides["native/backend/tag"], "deny");
     assert.equal(instructions.content, `${instructionMarker}\n${siyuanInstructions}\n\nMy prompt\n\nNew user paragraph.`);
     assert.equal(ai.agent.capabilityPolicy.overrides["plugin/added-between-runs"], "deny");
     assert.deepEqual(ai.mcp.servers, [{ id: "keep", headers: { private: "unchanged" } }]);
@@ -132,8 +128,11 @@ test("Apply and rerun read fresh native settings and instructions without adding
     delete ai.agent.capabilityPolicy.overrides[contract.capabilities[0].id];
     assert.equal((await readSetupContext(signal)).applied, false);
     capabilities = [{ id: "plugin/live/guarded_write", name: "plugin__ontology__guarded_write__def456" }];
-    assert.equal((await readSetupContext(signal)).noteWriter, "guarded_write");
+    assert.equal((await readSetupContext(signal)).noteWriter, undefined);
+    ai.agent.capabilityPolicy.overrides[writer.id] = "allow";
     capabilities = [];
+    assert.equal((await readSetupContext(signal)).applied, false);
+    await assert.rejects(configureSetupAgents(signal), /write_batch/);
     assert.equal((await readSetupContext(signal)).noteWriter, undefined);
     assert.equal(ai.agent.capabilityPolicy.default, "deny");
     assert.equal(ai.mcp.exposurePolicy.default, "allow");

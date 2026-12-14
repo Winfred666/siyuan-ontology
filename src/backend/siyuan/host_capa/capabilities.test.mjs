@@ -79,12 +79,23 @@ test('registers one native table with strict schemas/effects, publishes host IDs
     const contract = await f.tools.get('agent_contract').handler({});
     assert.equal(contract.endpoint, '/mcp');
     assert.equal(contract.capabilities.length, 3);
-    assert.equal(contract.policy.default, 'deny');
-    assert.equal(contract.policy.overrides['native/backend/block'], 'deny');
-    assert.equal(contract.policy.overrides['native/backend/http_request'], 'deny');
-    assert.equal(contract.policy.overrides['native/backend/sql'], 'allow');
+    assert.deepEqual(Object.keys(contract.policy), ['overrides']);
+    assert.deepEqual(contract.manualReview, ['plugin/frontend/ontology/accept_pending', 'plugin/frontend/ontology/reject_pending']);
+    const guarded = ['attr', 'block', 'bookmark', 'dailynote', 'database', 'document', 'file',
+        'import', 'inbox', 'notebook', 'repo', 'sync', 'unzip'];
+    assert.deepEqual(Object.keys(contract.nativeWritePaths).toSorted(), guarded);
+    assert.deepEqual(contract.requiredNativeDeny.toSorted(), guarded.map(name => 'native/backend/' + name));
+    for (const id of contract.requiredNativeDeny) assert.equal(contract.policy.overrides[id], 'deny');
+    for (const name of ['asset', 'bazaar', 'decision', 'export', 'history', 'http_request', 'image', 'log', 'mcp', 'memory', 'outline', 'pdf', 'question', 'ref', 'search', 'skill',
+        'snippet', 'sql', 'system', 'tag', 'template', 'todo_write', 'web_fetch', 'web_search', 'workspace']) {
+        assert.equal(contract.policy.overrides['native/backend/' + name], undefined);
+    }
+    assert.match(contract.readGuidance, /sql\.query.*markdown.*export\.md/i);
+    assert.match(contract.nativeActions, /history\.rollback.*explicit.*asset\.create_html.*tag/);
     for (const tool of contract.capabilities) assert.equal(contract.policy.overrides[tool.id], 'allow');
     const { record, handler: write } = f.tools.get('write_batch');
+    assert.ok(record.description.includes(contract.review));
+    assert.match(contract.review, /one logical change.*batch_id.*same agent_uri and reason/);
     assert.deepEqual(record.effects, { localRead: true, localWrite: true });
     assert.deepEqual(record.inputSchema.required, ['agent_uri', 'reason', 'operations']);
     assert(!record.inputSchema.properties.reason.pattern.includes('\\u'));
