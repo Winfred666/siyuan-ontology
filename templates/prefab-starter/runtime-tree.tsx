@@ -61,15 +61,16 @@ export function RuntimeTree({ runtime, cwd, path, selected, onOpen }: {
   }, [root, ancestors, folders, load]);
 
   const entries = useMemo(() => {
+    const fileUri = (selectedFile: string) => `openui://FileExplorer?${new URLSearchParams({ runtime, cwd, path, selectedFile })}`;
     function contents(parent: string): ExplorerEntry[] {
       return (Object.prototype.hasOwnProperty.call(folders, parent) ? folders[parent] : []).map(({ directory, name }) => {
         const path = childPath(parent === '.' ? '' : parent, name);
         return { id: entryId(path), path, name, ...(directory ? { children: contents(path) }
-          : { marker: <UnsavedMark runtime={runtime} cwd={cwd} path={path} /> }) };
+          : { uri: fileUri(path), marker: <UnsavedMark runtime={runtime} cwd={cwd} path={path} /> }) };
       });
     }
     return contents(root);
-  }, [root, folders, runtime, cwd]);
+  }, [root, folders, runtime, cwd, path]);
 
   function forget(path: string) {
     for (const [directory, request] of reads.current) {

@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { ContextMenu } from '@base-ui/react/context-menu';
+import { MouseSensor, TouchSensor, type SensorProps } from '@dnd-kit/core';
 import { Tree } from 'react-arborist';
 import type { NodeRendererProps, RowRendererProps, TreeApi } from 'react-arborist';
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -12,6 +13,7 @@ export type ExplorerEntry = {
   id: string;
   path: string;
   name: string;
+  uri?: string;
   children?: ExplorerEntry[];
   marker?: ReactNode;
   renameable?: boolean;
@@ -21,8 +23,56 @@ export const parentPath = (path: string) => path.slice(0, Math.max(0, path.lastI
 export const childPath = (parent: string, name: string) => parent === '/' ? '/' + name : [parent, name].filter(Boolean).join('/');
 export const atOrBelow = (path: string, parent: string) => path === parent || path.startsWith(parent === '/' ? '/' : parent + '/');
 
+class FileDragSensor {
+  static activators = [{ eventName: 'onDragStart' as const, handler: () => true }];
+  autoScrollEnabled = false;
+
+  constructor({ event, onStart, onMove, onEnd, onCancel }: SensorProps<object>) {
+    const source = event.target as HTMLElement;
+    const tree = source.closest<HTMLElement>('[role="tree"]')!;
+    const drag = new AbortController();
+    const options = { signal: drag.signal };
+    const point = (e: DragEvent) => ({ x: e.clientX, y: e.clientY });
+    tree.dataset.fileDrag = '';
+    drag.signal.onabort = () => { delete tree.dataset.fileDrag; };
+    tree.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      onMove(point(e));
+    }, options);
+    tree.addEventListener('drop', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      drag.abort();
+      requestAnimationFrame(onEnd);
+    }, options);
+    source.addEventListener('dragend', () => { drag.abort(); onCancel(); }, options);
+    onStart(point(event as DragEvent));
+  }
+}
+
+const sensors = [
+  { sensor: FileDragSensor, options: {} },
+  { sensor: MouseSensor, options: { activationConstraint: { distance: 5 } } },
+  { sensor: TouchSensor, options: { activationConstraint: { delay: 250, tolerance: 5 } } },
+];
+
 function Row({ node, attrs, innerRef, children }: RowRendererProps<ExplorerEntry>) {
+  const uri = node.data.uri;
   return <div {...attrs} ref={innerRef} data-entry-id={node.id} aria-expanded={node.isInternal ? node.isOpen : undefined}
+    onMouseDown={uri ? undefined : attrs.onMouseDown}
+    onDragStart={event => {
+      if (!uri || node.isEditing || !node.isDraggable) return;
+      event.stopPropagation();
+      event.dataTransfer.setData('text/uri-list', uri);
+      event.dataTransfer.setData('text/plain', uri);
+      const link = event.currentTarget.ownerDocument.createElement('a');
+      link.href = uri;
+      link.textContent = node.data.name;
+      event.dataTransfer.setData('text/html', link.outerHTML);
+      attrs.onDragStart?.(event);
+    }}
     onFocus={event => event.stopPropagation()}
     onClick={event => {
       if (node.isEditing) return;
@@ -60,6 +110,7 @@ function NameInput({ node }: Pick<NodeRendererProps<ExplorerEntry>, 'node'>) {
 function Entry({ node, style, dragHandle }: NodeRendererProps<ExplorerEntry>) {
   const Arrow = node.isOpen ? ChevronDown : ChevronRight;
   return <div ref={dragHandle} data-drop={node.willReceiveDrop} className="ontology-explorer-entry" style={style} title={node.data.name}
+    draggable={!!node.data.uri && node.isDraggable && !node.isEditing}
     onClick={() => { if (node.isInternal && !node.isEditing) node.toggle(); }}>
     <span className="ontology-explorer-arrow" aria-hidden="true">{node.isInternal && <Arrow size={14} />}</span>
     <FileIcon path={node.data.name} folder={node.isInternal ? node.isOpen ? 'open' : 'closed' : undefined} />
@@ -173,6 +224,15 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
       }}>
         <ContextMenu.Trigger className="ontology-explorer-trigger" ref={bindTrigger} tabIndex={-1} onKeyDownCapture={event => {
           if (!(event.target instanceof HTMLElement) || event.target.closest('input')) return;
+          if (event.metaKey && event.altKey && !event.ctrlKey && !event.shiftKey && event.code === 'KeyC') {
+            const id = event.target.dataset.entryId;
+            const uri = (id ? tree.current?.get(id) : tree.current?.focusedNode)?.data.uri;
+            if (!uri) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) void navigator.clipboard.writeText(uri).catch(cause => setError(errorMessage(cause)));
+            return;
+          }
           if (event.key === 'Delete' && tree.current?.focusedNode) {
             event.preventDefault();
             event.stopPropagation();
@@ -186,7 +246,7 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
         }}>
           {loading ?? (height > 0 && <Tree ref={tree} data={entries} aria-label={label} height={height} width="100%" rowHeight={26} indent={14}
             className="ontology-explorer-scroll" renderRow={Row} openByDefault={false} disableMultiSelection
-            disableDrag={busy} disableDrop={({ parentNode, dragNodes }) => parentNode.id === dragNodes[0]?.parent?.id}
+            sensors={sensors} disableDrag={busy} disableDrop={({ parentNode, dragNodes }) => parentNode.id === dragNodes[0]?.parent?.id}
             disableEdit={entry => entry.renameable === false}
             onActivate={node => { if (node.isLeaf) onOpen(node.data); }}
             onDelete={({ nodes }) => {

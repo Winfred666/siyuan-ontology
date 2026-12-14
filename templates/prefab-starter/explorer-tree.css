@@ -4,7 +4,8 @@
 .ontology-explorer-tree { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; font: var(--openui-text-label-default); }
 .ontology-explorer-viewport { position: relative; flex: 1; min-height: 0; min-width: 0; }
 .ontology-explorer-trigger { position: absolute; inset: 0; }
-.ontology-explorer-entry { display: flex; align-items: center; height: 100%; gap: var(--explorer-space); padding-inline-end: var(--explorer-space); cursor: default; }
+.ontology-explorer-trigger > [data-file-drag] ~ :has(> .row.preview) { visibility: hidden; }
+.ontology-explorer-entry { display: flex; align-items: center; height: 100%; gap: var(--explorer-space); padding-inline-end: var(--explorer-space); cursor: default; touch-action: manipulation; }
 .ontology-explorer-entry:hover { background: var(--explorer-highlight); }
 .ontology-explorer-entry[data-drop="true"], .ontology-explorer-scroll [role="treeitem"]:focus { outline: 2px solid var(--canvas-primary); outline-offset: -2px; }
 .ontology-explorer-arrow { display: grid; place-items: center; width: 14px; flex: none; }
@@ -19,6 +20,6 @@
 .ontology-explorer-menu [data-highlighted] { background: var(--explorer-highlight); }
 .ontology-explorer-menu [data-disabled] { opacity: .5; }
 
-.ontology-explorer-entry > .workspace-file-icon { flex: none; margin: 0; }
+.ontology-explorer-entry > .workspace-file-icon { flex: none; margin: 0; pointer-events: none; }
 .ontology-explorer-create button { font: inherit; color: inherit; background: var(--canvas-background); border: 1px solid var(--canvas-border); border-radius: var(--canvas-radius); padding: 4px 8px; }
 }
