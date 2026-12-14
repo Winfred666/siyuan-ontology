@@ -39,6 +39,6 @@ export function StarterPackage({ notebooks, signal, open }: { notebooks: { id: s
             {notebooks.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
         <button type="button" className="b3-button b3-button--outline" disabled={!notebook || busy || archive === undefined}
-            onClick={() => void load()}>{confirming ? "Confirm import" : archive ? "Import/Open" : "Open"}</button>
+            onClick={() => void load()}>{confirming ? "Import" : archive ? "Import/Open" : "Open"}</button>
     </div>;
 }
