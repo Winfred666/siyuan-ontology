@@ -5,7 +5,7 @@ import { inspectAgentDOM, softLint } from "../../backend_core/host_capa/text";
 import { createKernelRequest } from "./api";
 import { createAgentCanvas } from "./host_capa/canvas";
 import { AGENT_URI, BEFORE_AGENT, createAgentNotes, NEW_BLOCK } from "./host_capa/notes";
-import { BATCH_ID, createPendingTargets, PRIOR_URI } from "./pending-targets";
+import { BATCH_ID, CLEAR_REVIEW, createPendingTargets, PRIOR_URI, validBaseline } from "./pending-targets";
 
 const DIRECTORY = "pending-batches";
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -46,25 +46,28 @@ function createPendingBatches(api: ISiyuan) {
     }
 
     async function review(batch: StoredBatch) {
-        const id = batch.batch_id;
         const baselines: Record<string, string> = {};
-        let changed = false;
-        for (const item of batch.items.filter(active)) {
-            if (creation(item) && await request<boolean>("/api/block/checkBlockExist", { id: item.target.id }) === false) {
-                batch.items.splice(batch.items.indexOf(item), 1);
-                changed = true;
-            }
-            if (notification(item)) continue;
-            const attrs = await notes.attrs(item.target.id);
-            if (attrs[BATCH_ID] === id && attrs[BEFORE_AGENT]) {
+        const items: PendingItem[] = [];
+        for (const item of batch.items) {
+            const { id } = item.target;
+            const block = active(item) && !notification(item);
+            if ((block || creation(item)) && await request<boolean>("/api/block/checkBlockExist", { id }) === false) continue;
+            if (block) {
+                const attrs = await notes.attrs(id);
+                if (attrs[BATCH_ID] !== batch.batch_id) continue;
                 const before = attrs[BEFORE_AGENT];
+                if (!validBaseline(item.target, before)) {
+                    await native.patch(id, CLEAR_REVIEW);
+                    continue;
+                }
                 baselines[item.item_id] = before === NEW_BLOCK || before === "\u200b" ? "" : before;
-            } else if (!attrs[BATCH_ID] && !attrs[BEFORE_AGENT]) {
-                item.decision = { status: "accepted" };
-                changed = true;
             }
+            items.push(item);
         }
-        if (changed) await save(batch);
+        if (items.length !== batch.items.length) {
+            batch.items = items;
+            await save(batch);
+        }
         return { batch: publicBatch(batch), baselines };
     }
 
@@ -126,7 +129,7 @@ function createPendingBatches(api: ISiyuan) {
         warn(result.warnings);
         if (result.deleted) return [];
         if (op.action === "update" && ((await native.leaf(id)).markdown || "\u200b") === before) {
-            await native.patch(id, { [BATCH_ID]: "", [BEFORE_AGENT]: "", [PRIOR_URI]: "", [AGENT_URI]: uri });
+            await native.patch(id, { ...CLEAR_REVIEW, [AGENT_URI]: uri });
             return [];
         }
         const action = before === NEW_BLOCK ? "new_block" : op.action === "delete" || !op.markdown.trim() ? "delete_block" : "edit_block";

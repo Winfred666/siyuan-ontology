@@ -4,9 +4,14 @@ import { AGENT_URI, BEFORE_AGENT, NEW_BLOCK, nativeID, type createAgentNotes } f
 
 export const BATCH_ID = "custom-ontology-batch-id";
 export const PRIOR_URI = "custom-ontology-before-agent-uri";
+export const CLEAR_REVIEW = { [BEFORE_AGENT]: "", [BATCH_ID]: "", [PRIOR_URI]: "" };
 type Operation = WriteBatch["operations"][number];
 type Notes = ReturnType<typeof createAgentNotes>;
 interface Row { type: string; path: string; hpath: string; markdown: string }
+
+export function validBaseline(target: PendingItem["target"], before: string) {
+    return !!before && (target.action === "new_block") === (before === NEW_BLOCK);
+}
 
 function revision(data: unknown[]) {
     const value = JSON.stringify(data);
@@ -59,7 +64,7 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
     }
 
     async function resolveContent(id: string, attrs: Record<string, string>, accept: boolean, unchanged: boolean, markdown: string) {
-        const clear: Record<string, string> = { [BEFORE_AGENT]: "", [BATCH_ID]: "", [PRIOR_URI]: "" };
+        const clear: Record<string, string> = { ...CLEAR_REVIEW };
         if (!accept) {
             clear[AGENT_URI] = attrs[PRIOR_URI] ?? "";
             const before = attrs[BEFORE_AGENT] === "\u200b" ? "" : attrs[BEFORE_AGENT];
@@ -83,7 +88,7 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
         const row = await leaf(id);
         const created = action === "new_block";
         const unchanged = item_id.endsWith(row.version);
-        if (unchanged && (!attrs[BEFORE_AGENT] || created !== (attrs[BEFORE_AGENT] === NEW_BLOCK))) throw new Error("Missing or replaced review baseline.");
+        if (unchanged && !validBaseline(target, attrs[BEFORE_AGENT])) throw new Error("Missing or replaced review baseline.");
         if (unchanged && (created && !accept || action === "delete_block" && accept)) await request("/api/block/deleteBlock", { id });
         else await resolveContent(id, attrs, accept, unchanged, row.markdown);
     }

@@ -113,7 +113,7 @@ function fixture(t) {
         };
     }
     const changes = () => calls.filter(c => ["removeDocByID","moveDocsByID","deleteBlock"].includes(c.route));
-    return { ...load(), load, db, files, storage, calls, row, document, request, attrs, changes };
+    return { ...load(), load, db, files, storage, client, calls, row, document, request, attrs, changes };
 }
 
 test("one stored record, guarded preflight, scoped partial decisions survive reload", async t => {
@@ -242,6 +242,55 @@ test("reconciliation prunes externally deleted creations and preserves unrelated
     f.request("removeDocByID", { id: CREATED });
     assert.deepEqual(await f.load().listPendingBatches(), []);
     assert.equal(f.files.size, 0);
+});
+
+test("refresh drops an owned orphan, keeps the empty baseline and removes the last orphan's file", async t => {
+    const f = fixture(t);
+    f.request("setBlockAttrs", { id: FIRST, attrs: { [URI]: "https://example.org/prior", memo: "keep" } });
+    f.request("updateBlock", { id: SECOND, dataType: "markdown", data: "" });
+    const { batch_id, results } = await f.write([edit(FIRST, "Live"), edit(SECOND, "Keep")]);
+    f.request("setBlockAttrs", { id: FIRST, attrs: { [BEFORE]: "" } });
+    const [batch] = await f.load().listPendingBatches();
+    assert.deepEqual(batch.items.map(item => item.target.id), [SECOND]);
+    assert.deepEqual(JSON.parse([...f.files.values()][0].value).items, batch.items);
+    assert.deepEqual(f.attrs(FIRST), { [BATCH]: "", [BEFORE]: "", [PRIOR]: "", [URI]: agent_uri, memo: "keep" });
+    assert.equal(f.row(FIRST).markdown, "Live");
+    assert.deepEqual(await f.load().getPendingBaselines(batch_id), { [results[1].item_ids[0]]: "" });
+    f.request("setBlockAttrs", { id: SECOND, attrs: { [BEFORE]: "" } });
+    assert.deepEqual((await f.load().getPendingBatch(batch_id)).items, []);
+    assert.equal(f.row(SECOND).markdown, "Keep");
+    assert.equal(f.files.size, 0);
+});
+
+test("incompatible markers are cleared only for the owning batch without deciding any edits", async t => {
+    const f = fixture(t);
+    const { batch_id } = await f.write([edit(FIRST, "Live"), { action: "delete", id: SECOND },
+        { action: "append", parentID: DOC, markdown: "New" }]);
+    f.request("setBlockAttrs", { id: FIRST, attrs: { [BATCH]: "newer", [BEFORE]: "__NEW__" } });
+    f.request("setBlockAttrs", { id: SECOND, attrs: { [BEFORE]: "__NEW__" } });
+    f.request("setBlockAttrs", { id: EXTRA, attrs: { [BEFORE]: "Not new" } });
+    const newer = f.attrs(FIRST);
+    const count = f.calls.length;
+    assert.deepEqual(await f.load().getPendingBaselines(batch_id), {});
+    assert.equal(f.files.size, 0);
+    assert.deepEqual(f.attrs(FIRST), newer);
+    for (const id of [SECOND, EXTRA]) assert(!f.attrs(id)[BATCH] && !f.attrs(id)[BEFORE]);
+    assert(!f.calls.slice(count).some(c => ["updateBlock", "deleteBlock"].includes(c.route)));
+});
+
+test("read failure leaves Pending intact until the block is confirmed gone", async t => {
+    const f = fixture(t);
+    await f.write([edit(FIRST, "Live")]);
+    const fetch = f.client.fetch;
+    f.client.fetch = async () => { throw Error("offline"); };
+    await assert.rejects(f.listPendingBatches(), /offline/);
+    f.client.fetch = fetch;
+    assert.equal((await f.load().listPendingBatches()).length, 1);
+    f.request("deleteBlock", { id: FIRST });
+    const count = f.calls.length;
+    assert.deepEqual(await f.load().listPendingBatches(), []);
+    assert.equal(f.files.size, 0);
+    assert(!f.calls.slice(count).some(c => ["getBlockAttrs", "setBlockAttrs"].includes(c.route)));
 });
 
 test("accepted creations and other sessions still produce deletion notifications", async t => {
