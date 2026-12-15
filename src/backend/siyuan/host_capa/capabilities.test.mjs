@@ -233,13 +233,13 @@ test('visible counts handle native escaped attributes, comments, codepoints and 
 test('write_batch groups predicate and lint warnings by kind across successful operations', async () => {
     const f = registry();
     await createAgentCapabilities(f.api).start();
-    const target = 'siyuan://blocks/' + BLOCK, link = '[note](' + target + ')';
-    const create = createNode('New');
+    const target = 'siyuan://blocks/' + BLOCK, link = `[Target Title](${target})`;
+    const create = createNode(`[related: Target Title](${target})`);
     const code = { action: 'append', parentID: ROOT, markdown: '`' + link + '`\n\n~~~md\n' + link + '\n~~~' };
     const failed = { ...create, markdown: link };
-    const linked = { ...create, path: '/Linked', markdown: link };
+    const linked = { ...create, path: '/Linked', markdown: `[  : Target Title](${target})` };
     const input = batch(create, update(link + ' ' + link), linked,
-        update('[note](' + target + ' "related")'), code, update('[web](https://example.org) !' + link + ' <' + target + '>'), failed);
+        update(`[Target Title](${target} "related")`), code, update('[web](https://example.org) !' + link + ' <' + target + '>'), failed);
     const blocks = [{ id: BLOCK, type: 'p', content: 'note' }];
     pendingBatches(f.api).writeBatch = async (received, warn) => {
         assert.deepEqual(received, input);
@@ -253,7 +253,7 @@ test('write_batch groups predicate and lint warnings by kind across successful o
     const result = await handler(input);
     assert.deepEqual(result.blocks, blocks);
     assert.deepEqual(result.warnings, [
-        { kind: 'missing-predicate', message: 'See meta/ to choose a predicate for this relationship.', operations: [1, 2] },
+        { kind: 'missing-predicate', message: 'See meta/ to choose a predicate for this relationship.', operations: [1, 2, 3] },
         { kind: 'multiline-paragraph', message: 'Split multiline paragraphs into separate blocks. [2]: a, b', operations: [2] },
         { kind: 'document-block-count', message: 'Block count exceeds the advisory limit. [2]: 3 > 2 [4]: 2 > 1', operations: [2, 4] },
     ]);

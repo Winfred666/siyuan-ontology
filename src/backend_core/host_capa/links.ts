@@ -38,21 +38,23 @@ function linkTarget(markdown: string, url: { from: number; to: number } | null) 
 }
 
 export function inspectMarkdown(value: string) {
-    const sources: string[] = [], untitledLinks: string[] = [];
-    if (!value.includes(";;;") && !value.includes("](")) return { sources, untitledLinks };
+    const sources: string[] = [], linksWithoutPredicate: string[] = [];
+    if (!value.includes(";;;") && !value.includes("](")) return { sources, linksWithoutPredicate };
     const markdown = value.replace(/\r\n?/g, "\n");
     parser.parse(markdown).iterate({ enter({ name, node }) {
         if (name === "Image") return false;
         if (name === "Link") {
             const target = linkTarget(markdown, node.getChild("URL"));
-            const title = node.getChild("LinkTitle");
-            if (target && (!title || !markdown.slice(title.from + 1, title.to - 1).trim())) untitledLinks.push(target);
+            if (!target) return;
+            const [open, close] = node.getChildren("LinkMark");
+            const label = nativeText(markdown.slice(open.to, close.from)).trimStart();
+            if (label.indexOf(":") <= 0) linksWithoutPredicate.push(target);
         }
         if (name !== "OpenUI") return;
         sources.push(node.getChildren("OpenUILine").map(line => markdown.slice(line.from, line.to)).join("\n"));
         return false;
     } });
-    return { sources, untitledLinks };
+    return { sources, linksWithoutPredicate };
 }
 
 export function checkMarkdownLinks(markdown: string) {

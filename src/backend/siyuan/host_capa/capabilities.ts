@@ -75,7 +75,7 @@ function batchWarnings(results: WriteBatchResult["results"], checks: ReturnType<
     }
     for (const [index, result] of results.entries()) {
         if (result.status === "failed") continue;
-        if (checks[index].untitledLinks.some(url => /^siyuan:\/\//i.test(url))) add("missing-predicate", index);
+        if (checks[index].linksWithoutPredicate.some(url => /^siyuan:\/\//i.test(url))) add("missing-predicate", index);
         for (const item of lint[index] ?? []) add(item.kind, index, item.block ?? `${item.count} > ${item.limit}`);
     }
     return Object.entries(groups).map(([kind, { message, operations }]) => ({ kind, message, operations: [...operations] }));
