@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Check, ChevronDown, ChevronRight, FilePlus2, FolderInput, FolderMinus, Minus, Pencil, Plus, Undo2 } from "lucide-react";
-import { fetchSyncPost, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
+import { fetchSyncPost, getFrontend, openMobileFileById, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 import type { PendingBatch, PendingDecision } from "../../contracts/pending-batch";
 import { openAgentUri } from "./agent-blocks";
 import type { CharRange } from "./agent-text-diff";
@@ -94,6 +94,11 @@ function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) 
     async function inspect(id: string) {
         const result = await fetchSyncPost("/api/block/checkBlockExist", { id });
         if (result.code !== 0 || !result.data) return refresh();
+        const frontend = getFrontend();
+        // TODO: Remove this branch when SiYuan supports openTab on mobile.
+        if (frontend === "browser-mobile" || frontend === "mobile") {
+            return openMobileFileById(plugin.app, id, ["cb-get-context", "cb-get-focus"]);
+        }
         await openTab({ app: plugin.app, doc: { id, action: ["cb-get-context", "cb-get-focus"] } });
     }
 
