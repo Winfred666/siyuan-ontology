@@ -72,6 +72,10 @@ function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) 
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const { batch_id, reason, agent_uri, items } = batch;
+    const frontend = getFrontend();
+    const mobile = frontend === "browser-mobile" || frontend === "mobile";
+    const createdBase36 = mobile && /^([0-9a-z]{8})-[0-9a-z]+$/.exec(batch_id)?.[1];
+    const created = createdBase36 && new Date(parseInt(createdBase36, 36));
     useEffect(() => {
         if (focus) { expand(true); setJump(focus); }
     }, [focus]);
@@ -94,9 +98,8 @@ function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) 
     async function inspect(id: string) {
         const result = await fetchSyncPost("/api/block/checkBlockExist", { id });
         if (result.code !== 0 || !result.data) return refresh();
-        const frontend = getFrontend();
         // TODO: Remove this branch when SiYuan supports openTab on mobile.
-        if (frontend === "browser-mobile" || frontend === "mobile") {
+        if (mobile) {
             return openMobileFileById(plugin.app, id, ["cb-get-context", "cb-get-focus"]);
         }
         await openTab({ app: plugin.app, doc: { id, action: ["cb-get-context", "cb-get-focus"] } });
@@ -120,7 +123,10 @@ function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) 
         <header ref={jump && !jump.blockId ? reveal : undefined}>
             <button className="ontology-pending-toggle" type="button" aria-expanded={expanded} onClick={() => expand(!expanded)}>
                 {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                <span title={reason}>{reason}</span><small>{items.length} pending</small>
+                <span title={reason}>{reason}</span>
+                <small>{items.length} pending
+                    {created && <><br /><time dateTime={created.toISOString()}>{created.toLocaleDateString()}</time></>}
+                </small>
             </button>
             <DecisionButtons all rejectable={items.some(canReject)} busy={busy} apply={apply} />
             <button className="ontology-pending-source" type="button" title={agent_uri}
