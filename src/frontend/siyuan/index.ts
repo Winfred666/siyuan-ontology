@@ -11,7 +11,6 @@ import { registerDocumentDrag } from "./document-drag";
 import { createDebounceSettings } from "./debounce-settings";
 import { addAgentLintSetting, createNativeSettings } from "./settings";
 import { createHostCapabilities } from "./desktop";
-import { registerOpenUiUriTabs } from "./openui-uri";
 import { registerAgentBlocks } from "./agent-blocks";
 import { createSetup } from "./setup";
 import { registerPendingDock } from "./pending";
@@ -25,7 +24,6 @@ export default class OntologyCanvasPlugin extends Plugin {
     private disposeDrag?: () => void;
     private disposeAgentBlocks?: () => void;
     private disposePending?: () => void;
-    private uriTabs?: ReturnType<typeof registerOpenUiUriTabs>;
 
     async onload() {
         const error = (message: string) => showMessage(message, 5000, "error");
@@ -47,14 +45,12 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.openuiStyle.textContent = `@scope (.ontology-root, body > [class^="openui-"], [data-radix-popper-content-wrapper] > [class^="openui-"]) { ${styles} }\n${frontCss}`;
         document.head.append(this.openuiStyle);
         const backend = pluginBackend(this);
-        const runtime = { ...createHostCapabilities(backend), library };
-        this.uriTabs = registerOpenUiUriTabs(this, runtime);
-        const host = Object.freeze({ ...runtime, toolsForSource: createHttpProvider(library), onAction: this.uriTabs.onAction });
-        const pending = registerPendingDock(this, this.uriTabs.openOpenUiUri);
+        this.canvas = registerCanvasTab(this, { ...createHostCapabilities(backend), library, toolsForSource: createHttpProvider(library) });
+        const { host, openOpenUiUri, openInTab } = this.canvas;
+        const pending = registerPendingDock(this, openOpenUiUri);
         this.disposePending = pending.dispose;
-        this.disposeAgentBlocks = registerAgentBlocks(this, this.uriTabs.openOpenUiUri, pending);
-        this.canvas = registerCanvasTab(this, host);
-        registerOpenUIBlocks(this, host, this.canvas.openInTab);
+        this.disposeAgentBlocks = registerAgentBlocks(this, openOpenUiUri, pending);
+        registerOpenUIBlocks(this, host, openInTab);
         this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));
     }
 
@@ -71,8 +67,6 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.setup = undefined;
         this.disposeAgentBlocks?.();
         this.disposeAgentBlocks = undefined;
-        this.uriTabs?.dispose();
-        this.uriTabs = undefined;
         this.disposeDrag?.();
         this.disposeDrag = undefined;
         this.disposeMenu?.();

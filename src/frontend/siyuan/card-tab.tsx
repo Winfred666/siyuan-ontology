@@ -4,10 +4,12 @@ import { DocumentIconRenderer } from "../../frontend_core/fcomponent/document-ic
 import { NativeDocumentIcon } from "./document-icon";
 import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { openTab, showMessage, type Plugin, type Tab } from "siyuan";
+import { getAllTabs, openTab, showMessage, type Custom, type Plugin } from "siyuan";
 import type { VaultNode } from "../../contracts/vault-graph";
 import { Prefab, canOpenPrefabView, type PrefabProps } from "../../frontend_core/fcomponent/prefab-registry";
-
+import type { ActionEvent } from "@openuidev/react-lang";
+import { parseOpenUiUri, createPrefabNameResolver, type OpenUiUri } from "../../frontend_core/fgeneral/openui-uri";
+import { OpenUIPrefab } from "../../frontend_core/fcomponent/openui-prefab";
 import { observeDocumentTab } from "./document-focus";
 
 const TAB_TYPE = "ontology_card";
@@ -36,79 +38,162 @@ function NativeCardTab({ nodeId, graph, close, host, DocumentEditor }: HostProps
         DocumentEditor={DocumentEditor} interactive /></div> : null;
 }
 
-export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, host: OpenUIHost, DocumentEditor: PrefabProps["DocumentEditor"], activateDocument: (id: string) => void) {
+type Target = OpenUiUri | { nodeId: string; prefabName?: string };
+type View = { model: Custom; root: Root; container: HTMLElement; disposeFocus?: () => void };
+type Entry = { target: Target; title: string; order: number; view?: View };
+
+const tabKey = (target: Target) => "nodeId" in target ? target.prefabName ?? target.nodeId : target.prefabName;
+
+export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: OpenUIHost, DocumentEditor: PrefabProps["DocumentEditor"], activateDocument: (id: string) => void) {
+    const host = Object.freeze({ ...runtime, onAction });
+    const type = plugin.name + TAB_TYPE;
+    const components = Object.values(host.library.components);
+    const prefabName = createPrefabNameResolver(host.library);
     let active = true;
-    const views = new Map<Element, { nodeId: string; tab: Tab; root: Root; container: HTMLElement; disposeFocus: () => void }>();
-    const pending = new Set<string>();
-    const find = (nodeId: string) => [...views.values()].find(view => view.nodeId === nodeId);
-    const focus = (tab: Tab) => tab.parent.switchTab(tab.headElement);
-    const destroy = (element: Element) => {
-        const view = views.get(element);
+    let order = 0;
+    const views = new Map<string, Entry>();
+    const error = (reason: unknown) => { if (active) showMessage(reason instanceof Error ? reason.message : String(reason), 5000, "error"); };
+
+    function render({ target, title, order, view }: Entry) {
         if (!view) return;
-        views.delete(element);
-        view.disposeFocus();
-        view.root.unmount();
-        view.container.remove();
-    };
+        const { model, root, container } = view;
+        const { tab } = model;
+        model.data = target;
+        if (tab.title !== title) tab.updateTitle(title);
+        view.disposeFocus?.();
+        view.disposeFocus = undefined;
+        if ("nodeId" in target) {
+            const { nodeId } = target;
+            view.disposeFocus = observeDocumentTab(tab, () => activateDocument(nodeId));
+            root.render(<DocumentIconRenderer value={NativeDocumentIcon}><NativeCardTab key={nodeId} host={host} nodeId={nodeId}
+                graph={graph} DocumentEditor={DocumentEditor} close={() => tab.close()} /></DocumentIconRenderer>);
+        } else {
+            root.render(<OpenUIPrefab key={order} host={host} {...target} onAction={onAction}
+                onError={errors => errors.forEach(item => error(item.message))} />);
+        }
+        if (order) container.focus({ preventScroll: true });
+    }
+
+    function destroy(model: Custom) {
+        for (const [key, { view }] of views) {
+            if (view?.model !== model) continue;
+            views.delete(key);
+            view.disposeFocus?.();
+            view.root.unmount();
+            view.container.remove();
+            break;
+        }
+    }
 
     plugin.addTab({
         type: TAB_TYPE,
         init() {
-            const data: unknown = this.data;
-            if (!active || !data || typeof data !== "object" || !("nodeId" in data) ||
-                typeof data.nodeId !== "string" || !data.nodeId) {
-                this.tab.close();
-                return;
-            }
-            destroy(this.element);
-            const existing = find(data.nodeId);
-            if (existing) {
-                this.tab.close();
-                focus(existing.tab);
-                return;
-            }
-            const container = this.element.ownerDocument.createElement("div");
-            container.className = "ontology-root ontology-card-tab";
-            this.element.append(container);
-            const root = createRoot(container);
-            const nodeId = data.nodeId;
-            const disposeFocus = observeDocumentTab(this.tab, () => { if (active) activateDocument(nodeId); });
-            views.set(this.element, { nodeId, tab: this.tab, root, container, disposeFocus });
-            this.data = { nodeId: data.nodeId };
-            root.render(<DocumentIconRenderer value={NativeDocumentIcon}><NativeCardTab host={host} nodeId={data.nodeId} graph={graph} DocumentEditor={DocumentEditor} close={() => this.tab.close()} /></DocumentIconRenderer>);
+            if (!active) { this.tab.close(); return; }
+            try {
+                const data: unknown = this.data;
+                if (!data || typeof data !== "object") throw new Error("Invalid OpenUI tab.");
+                const { uri, nodeId, prefabName } = data as Partial<OpenUiUri & { nodeId: string }>;
+                const target = typeof uri === "string" ? parseOpenUiUri(uri, components)
+                    : typeof nodeId === "string" && nodeId ? { nodeId, prefabName } : null;
+                if (!target) throw new Error("Invalid OpenUI tab.");
+                destroy(this);
+                const key = tabKey(target);
+                const entry = views.get(key) ?? { target, title: this.tab.title, order: 0 };
+                if (entry.view) { this.tab.close(); return; }
+                const container = this.element.ownerDocument.createElement("div");
+                container.className = "ontology-root ontology-card-tab";
+                container.tabIndex = -1;
+                this.element.append(container);
+                entry.view = { model: this, root: createRoot(container), container };
+                views.set(key, entry);
+                render(entry);
+            } catch (reason) { error(reason); this.tab.close(); }
         },
-        destroy() {
-            destroy(this.element);
-        },
+        destroy() { destroy(this); },
     });
 
+    function open(target: Target, title: string, requested = ++order) {
+        const key = tabKey(target);
+        const existing = views.get(key);
+        if (existing) {
+            if (requested < existing.order) return;
+            Object.assign(existing, { target, title, order: requested });
+            const tab = existing.view?.model.tab;
+            if (tab) tab.parent.switchTab(tab.headElement);
+            render(existing);
+            return;
+        }
+        const entry = { target, title, order: requested };
+        const restored = getAllTabs(type).find(tab => {
+            const saved = tab.headElement.dataset.initdata;
+            if (!saved) return false;
+            const { customModelData } = JSON.parse(saved) as { customModelData?: Target };
+            return customModelData && tabKey(customModelData) === key;
+        });
+        views.set(key, entry);
+        if (restored) { restored.parent.switchTab(restored.headElement); return; }
+        void openTab({ app: plugin.app, openNewTab: true,
+            custom: { id: type, icon: "iconFile", title, data: target },
+        }).catch(reason => {
+            if (views.get(key) === entry) views.delete(key);
+            error(reason);
+        });
+    }
+
+    function openInternalUri(href: string, title?: string): boolean {
+        if (!active) return false;
+        try {
+            const note = /^siyuan:\/\/blocks\/(\d{14}-[a-z0-9]{7})(?:[/?#]|$)/i.exec(href);
+            if (note) {
+                void openTab({ app: plugin.app, doc: { id: note[1], action: ["cb-get-context", "cb-get-focus"] } }).catch(error);
+                return true;
+            }
+            const binding = parseOpenUiUri(href, components);
+            if (!binding) return false;
+            open(binding, title || binding.prefabName);
+        } catch (reason) { error(reason); }
+        return true;
+    }
+
+    function onAction(event: ActionEvent) {
+        if (!active || event.type !== "open_url" || typeof event.params?.url !== "string") return;
+        const url = URL.parse(event.params.url);
+        if (!url || ["javascript:", "data:", "vbscript:"].includes(url.protocol) || openInternalUri(url.href)) return;
+        window.open(url.href, "_blank", "noopener,noreferrer");
+    }
+
+    const click = (event: MouseEvent) => {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const target = event.target;
+        const link = target instanceof Element ? target.closest('[data-type~="a"][data-href], a[href]') : null;
+        const href = link?.getAttribute("data-href") ?? link?.getAttribute("href");
+        if (!href || !/^openui:/i.test(href) || !openInternalUri(href, link?.textContent ?? undefined)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    };
+    document.addEventListener("click", click, true);
+
     return {
+        host, openOpenUiUri: openInternalUri,
         openInTab(nodeId: string): void {
             if (!active) return;
-            if (pending.has(nodeId)) return;
-            pending.add(nodeId);
-            void (async () => {
-                const node = (await graph.readGraph()).nodes.find(node => node.id === nodeId);
+            const requested = ++order;
+            void graph.readGraph().then(({ nodes }) => {
                 if (!active) return;
+                const node = nodes.find(node => node.id === nodeId);
                 if (!node) throw new Error("Node is no longer available.");
                 if (!canOpenPrefabView(node)) {
                     if (node.hasDocument !== false) graph.openNode(nodeId);
                     return;
                 }
-                const existing = find(nodeId);
-                if (existing) { focus(existing.tab); return; }
-                await openTab({ app: plugin.app,
-                    custom: { id: plugin.name + TAB_TYPE, icon: "iconFile", title: node.label, data: { nodeId } },
-                    openNewTab: true,
-                });
-            })().catch(() => {
-                if (active) showMessage("Could not open card tab.", 5000, "error");
-            }).finally(() => pending.delete(nodeId));
+                open({ nodeId, prefabName: prefabName(node.prefab.source) }, node.label, requested);
+            }).catch(error);
         },
         dispose() {
             active = false;
-            pending.clear();
-            for (const element of views.keys()) destroy(element);
+            document.removeEventListener("click", click, true);
+            for (const { view } of views.values()) if (view) destroy(view.model);
+            views.clear();
         },
     };
 }

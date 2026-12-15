@@ -22,7 +22,7 @@ import { createDocumentFocus } from "./document-focus";
 const TAB_TYPE = "ontology_canvas";
 const GRAPH_ID = "graph_base";
 
-export function registerCanvasTab(plugin: Plugin, host: OpenUIHost) {
+export function registerCanvasTab(plugin: Plugin, runtime: OpenUIHost) {
     const backend = pluginBackend(plugin);
     let active = true;
     const roots = new Map<Element, { root: Root; observer: MutationObserver; resize: ResizeObserver }>();
@@ -32,7 +32,8 @@ export function registerCanvasTab(plugin: Plugin, host: OpenUIHost) {
     const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
     const current = getAllModels().editor.find(model => model.parent === getActiveTab());
     const focus = createDocumentFocus(current?.editor.protyle.block.rootID);
-    const cards = registerCardTab(plugin, graph, host, DocumentEditor, focus.activate);
+    const cards = registerCardTab(plugin, graph, runtime, DocumentEditor, focus.activate);
+    const { host, openOpenUiUri, openInTab } = cards;
     const revealNode = (id: string) => {
         void revealDocument(backend, id, () => active).catch(() => {
             if (active) showMessage("Could not reveal document in the file explorer.", 5000, "error");
@@ -108,7 +109,7 @@ export function registerCanvasTab(plugin: Plugin, host: OpenUIHost) {
         catch { if (active) showMessage("Could not open canvas.", 5000, "error"); }
     };
     const topBar = plugin.addTopBar({ icon: "iconGraph", title: "Open Ontology Canvas", position: "right", callback: () => { void open(); } });
-    return { open, openInTab: cards.openInTab, dispose() {
+    return { open, host, openOpenUiUri, openInTab, dispose() {
         active = false;
         plugin.eventBus.off("switch-protyle", activated);
         plugin.eventBus.off("loaded-protyle-static", activated);

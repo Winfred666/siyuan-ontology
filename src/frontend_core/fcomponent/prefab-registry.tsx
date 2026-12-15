@@ -37,7 +37,7 @@ function DefaultVaultCard({ node, mode, actions, DocumentEditor, interactive = t
     </div>;
 }
 
-export function canOpenPrefabView(node: VaultNode): boolean {
+export function canOpenPrefabView(node: VaultNode): node is VaultNode & Required<Pick<VaultNode, "prefab">> {
     return node.prefab?.type === "openui";
 }
 
