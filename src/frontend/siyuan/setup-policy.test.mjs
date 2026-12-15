@@ -53,10 +53,7 @@ test("only the owned paragraph changes, once, with the exact shared prompt", () 
     assert.equal(setupInstructions(`${user}\n\n${old}`), `${user}\n\n${instructionMarker}\n${siyuanInstructions}`);
     assert.equal(setupInstructions(`${old}\n\n${user}\n\n${old}`), expected);
     assert.equal(setupInstructions(expected), expected);
-    assert.match(siyuanInstructions, /sql\.query.*export\.md/);
-    assert.match(siyuanInstructions, /native tag.*asset\.create_html.*history\.rollback.*explicit restore/);
-    assert.match(siyuanInstructions, /write_batch.*one edit.*one batch per logical change.*agent_uri.*batch_id.*same reason/);
-    assert.match(siyuanInstructions, /each result.*user in Pending.*immediately/);
+    assert.equal(siyuanInstructions, "Write nothing to SiYuan by default. Read /index and relevant /meta rules. Search notes and Pending first. Skip known conclusions. Never overwrite Pending. At closeout, record only new, durable knowledge. Add at most one block per type: entity, protocol, important issue. Keep each in its canonical note. Lead with the conclusion. Use one sentence under 200 characters per block. Verify links. Omit operational details. Use only Ontology write_batch for notes and attr for user attributes. Verify results. Never alter provenance or review decisions.");
     assert.match(agentHandoff("http://localhost:1234/mcp"), /real conversation\/issue URI as agent_uri for mutations/);
     assert.ok(agentHandoff("http://localhost:1234/mcp").endsWith(`${instructionMarker}\n${siyuanInstructions}`));
     assert.match(agentHandoff("http://localhost:1234/mcp"), /Streamable HTTP and Authorization: Token <existing SiYuan API token>/);
