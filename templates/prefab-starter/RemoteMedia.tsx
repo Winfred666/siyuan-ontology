@@ -1,11 +1,12 @@
 import { defineComponent } from "@openuidev/react-lang";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
+import useSWR from "swr";
 import { z } from "zod/v4";
 import { mediaType, remoteMedia } from "./RemoteMedia.props";
 import { HttpMedia } from "./http-media";
 import { mediaUrl } from "./media-url";
-import { command, errorMessage } from "./runtime-files";
-import { Button } from "./prefab-controls";
+import { readFile, errorMessage } from "./runtime-files";
+import { useVisibleReads } from "./visible-reads";
 import "./runtime-prefabs.css";
 
 const list = z.array(z.object({
@@ -23,40 +24,26 @@ export function MediaFile({ src, runtime, type, title }: z.infer<typeof remoteMe
     }
 }
 
-function LiveMedia({ path, runtime }: { path: string; runtime: string }) {
-    const [items, setItems] = useState<z.infer<typeof list>>([]);
-    const [selected, setSelected] = useState("");
-    const [refresh, setRefresh] = useState(0);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
-    useEffect(() => {
-        const controller = new AbortController();
-        const { signal } = controller;
-        setLoading(true);
-        setError("");
-        command(runtime, "/", ["python3", "-c",
-            "import json,sys; print(json.dumps(json.load(open(sys.argv[1], encoding='utf-8'))))", path],
-            { signal }).then(raw => {
-            setItems(list.parse(JSON.parse(raw)));
-        }).catch(cause => {
-            if (!signal.aborted) setError(errorMessage(cause));
-        }).finally(() => {
-            if (!signal.aborted) setLoading(false);
-        });
-        return () => controller.abort();
-    }, [path, runtime, refresh]);
+const Player = memo(MediaFile);
 
+function LiveMedia({ path, runtime }: { path: string; runtime: string }) {
+    const { ref, options } = useVisibleReads();
+    const { data: items = [], error, isLoading } = useSWR(["media", runtime, path], async () =>
+        list.parse(JSON.parse(await readFile(runtime, "/", path))), options);
+    const [selected, setSelected] = useState("");
     const item = items.find(entry => entry.src === selected) ?? items[0];
-    return <div className="ontology-runtime-prefab">
+    useEffect(() => { if (item) setSelected(item.src); }, [item?.src]);
+    return <div ref={ref} className="ontology-runtime-prefab">
         <div className="workspace-row">
             {item && <select style={{ minWidth: 0, maxWidth: "60%" }} aria-label="Media" value={item.src} onChange={event => setSelected(event.target.value)}>
                 {items.map(entry => <option key={entry.src} value={entry.src}>{entry.title ?? entry.src}</option>)}
             </select>}
             {item?.score !== undefined && <span>Score: {item.score}</span>}
-            <Button disabled={loading} onClick={() => setRefresh(value => value + 1)}>{loading ? "Loading…" : "Refresh"}</Button>
+            {isLoading && <span role="status">Loading…</span>}
         </div>
-        {error && <span role="alert">{error}</span>}
-        {item ? <MediaFile {...item} runtime={runtime} /> : !loading && !error && <span>No media</span>}
+        {error && <span role="alert">{errorMessage(error)}</span>}
+        {item ? <Player src={item.src} type={item.type} title={item.title} runtime={runtime} />
+            : !isLoading && !error && <span>No media</span>}
     </div>;
 }
 

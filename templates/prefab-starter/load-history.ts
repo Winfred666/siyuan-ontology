@@ -3,7 +3,7 @@ import type { CommitEntry } from './workspace';
 
 export type HistoryEntry = CommitEntry & { parents: string[]; refs: string; upstream: boolean };
 
-export async function loadHistory(git: Workspace['git'], runtime: string, cwd: string, signal: AbortSignal): Promise<HistoryEntry[]> {
+export async function loadHistory(git: Workspace['git'], runtime: string, cwd: string, signal?: AbortSignal): Promise<HistoryEntry[]> {
   const refs = (await git(runtime, cwd, ['for-each-ref', '--format=%(refname)%00%(upstream)%00%(HEAD)', 'refs/heads', 'refs/remotes'], { signal }))
     .trimEnd().split('\n').map(line => line.split('\0'));
   const main = refs.find(([ref]) => ref === 'refs/heads/main') ?? refs.find(([ref]) => ref === 'refs/heads/master');

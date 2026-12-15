@@ -1,5 +1,7 @@
 import { Tooltip } from '@base-ui/react/tooltip';
-import { ArrowUpFromLine, ArrowUp, ArrowDown, Copy, RefreshCw, Plus, Minus, GitBranch, X } from 'lucide-react';
+import { ArrowUpFromLine, ArrowUp, ArrowDown, Copy, Plus, Minus, GitBranch, X } from 'lucide-react';
+import useSWR from 'swr';
+import { useVisibleReads } from './visible-reads';
 import { ScmSkeleton } from './skeleton';
 import { CodeEditorSkeleton } from './prefab-skeleton';
 import { FileExplorerSkeleton } from './prefab-skeleton';
@@ -27,10 +29,10 @@ type FilesProps = {
 };
 type Commit = CommitEntry & { refs?: string };
 const listWidth = { min: 30, max: 65, initial: 40 };
-export async function loadWorkspace(commands: Workspace, runtime: string, path: string, signal: AbortSignal) {
+export async function loadWorkspace(commands: Workspace, runtime: string, path: string, signal?: AbortSignal) {
   const { git, worktreeRoot, parseStatus, parseNumstat } = commands;
   const cwd = await worktreeRoot(runtime, path, signal);
-  const status = parseStatus(await git(runtime, cwd, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--branch'], { signal }));
+  const status = parseStatus(await git(runtime, cwd, ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--branch'], { signal }));
   const flags = ['--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--numstat', '-z'];
   const stats = (args: string[]) => git(runtime, cwd, ['diff', ...args, ...flags], { signal }).then(parseNumstat);
   const [stagedStats, unstagedStats] = await Promise.all([stats(['--cached']), stats([])]);
@@ -121,7 +123,7 @@ export function CommitRow({ runtime, cwd, entry, selected, onSelect }: {
 
 export default function ScmWorkspace({ checkouts, selectedFile, lines, onSelectedFileChange, onLinesChange }: {
   checkouts: CheckoutLocation[]; selectedFile?: string | null; lines?: number[] | null;
-  onSelectedFileChange?: (path: string) => void; onLinesChange?: (lines: number[] | null) => void;
+  onSelectedFileChange?: (path: string | null) => void; onLinesChange?: (lines: number[] | null) => void;
 }) {
   const { git } = useWorkspace();
   const [selection, setSelection] = useState('');
@@ -156,80 +158,81 @@ export default function ScmWorkspace({ checkouts, selectedFile, lines, onSelecte
   </>;
 }
 
+function changes(state: Awaited<ReturnType<typeof loadWorkspace>> | undefined, selection: DiffFile | null) {
+  const staged = state?.files.filter(file => ![' ', '?'].includes(file.index)).map(file => ({ ...file, status: file.index, staged: true, ...(state.stagedStats[file.path] ?? { added: '0', deleted: '0' }) })) ?? [];
+  const unstaged = state?.files.filter(file => file.worktree !== ' ').map(file => ({ ...file, status: file.worktree, staged: false, ...(state.unstagedStats[file.path] ?? { added: '0', deleted: '0' }) })) ?? [];
+  const match = (file: DiffFile) => file.path === selection?.path;
+  const selected: DiffFile | undefined = selection?.revision ? selection : selection?.staged
+    ? staged.find(match) ?? unstaged.find(match) : unstaged.find(match) ?? staged.find(match);
+  return { staged, unstaged, selected };
+}
+
 function Checkout({ runtime, cwd: path, selectedFile, lines, message, setMessage, selector, onSelectedFileChange, onLinesChange }: {
-  onSelectedFileChange?: (path: string) => void; onLinesChange?: (lines: number[] | null) => void;
+  onSelectedFileChange?: (path: string | null) => void; onLinesChange?: (lines: number[] | null) => void;
   selectedFile?: string | null; lines?: number[] | null;
   runtime: string; cwd: string; message: string; setMessage: (message: string) => void;
   selector: (busy: boolean, branch?: string) => ReactNode;
 }) {
   const commands = useWorkspace();
   const { fileDiff, fileDiffContents, stage, unstage, commit, push, pull } = commands;
-  const [state, setState] = useState<Awaited<ReturnType<typeof loadWorkspace>> | null>(null);
+  const { ref, options } = useVisibleReads();
+  const { data: state, error: readError, mutate: refreshStatus } = useSWR(['git-status', runtime, path],
+    () => loadWorkspace(commands, runtime, path), options);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [selected, setSelected] = useState<DiffFile | null>(null);
+  const [actionError, setActionError] = useState('');
+  const error = actionError || (readError && errorMessage(readError));
+  const [selection, setSelection] = useState<DiffFile | null>(null);
   const [listPercent, setListPercent] = useState(listWidth.initial);
   const workspace = useRef<HTMLElement>(null);
-  const [patch, setPatch] = useState<{
-    text?: string; metadata?: string[]; contents?: Awaited<ReturnType<Workspace['fileDiffContents']>>; error?: string;
-  } | null>(null);
-  const [refresh, setRefresh] = useState(0);
   const [worktreeOpen, setWorktreeOpen] = useState(true);
   const [changeGroups, setChangeGroups] = useState(['Staged Changes', 'Changes']);
   const cwd = state?.cwd;
+  const { staged, unstaged, selected } = changes(state, selection);
   useEffect(() => {
-    if (selectedFile === undefined || selectedFile === selected?.path) return;
-    if (selectedFile === null) { setSelected(null); return; }
-    const file = state?.files.find(file => file.path === selectedFile);
-    if (file) setSelected({ path: file.path, status: file.worktree !== ' ' ? file.worktree : file.index, staged: file.worktree === ' ' });
+    if (selectedFile === undefined || selectedFile === selection?.path) return;
+    setSelection(unstaged.find(file => file.path === selectedFile) ?? staged.find(file => file.path === selectedFile) ?? null);
   }, [selectedFile, state]);
   const diff = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (selected) {
+    if (selection) {
       diff.current?.focus({ preventScroll: true });
       diff.current?.scrollTo(0, 0);
     }
-  }, [selected]);
-  useEffect(() => {
-    const ctl = new AbortController();
-    setError(''); setState(null);
-    loadWorkspace(commands, runtime, path, ctl.signal).then(value => { if (!ctl.signal.aborted) setState(value); }, (err: unknown) => { if (!ctl.signal.aborted) setError(errorMessage(err)); });
-    return () => ctl.abort();
-  }, [runtime, path, refresh]);
-  useEffect(() => {
-    setPatch(null);
-    if (!selected || !cwd) return;
-    const ctl = new AbortController();
-    void fileDiff(runtime, cwd, selected, ctl.signal).then(async text => {
-      if (ctl.signal.aborted) return;
+  }, [selection]);
+  // A quick stage/unstage can return to the same key with a different patch.
+  const diffKey = selected && cwd
+    ? ['git-diff', runtime, cwd, selected.path, selected.staged, selected.status, selected.revision] as const : null;
+  const { data: patch, error: diffError, mutate: refreshDiff } = useSWR(diffKey,
+    async ([, runtime, cwd, path, staged, status, revision]) => {
+      const file = { path, staged, status, revision };
+      const text = await fileDiff(runtime, cwd, file);
       const metadata = patchMetadata(text);
-      try {
-        const contents = metadata.includes('Binary file') ? undefined : await fileDiffContents(runtime, cwd, selected, ctl.signal);
-        if (!ctl.signal.aborted) setPatch({ text, metadata, contents });
-      } catch (err) {
-        if (!ctl.signal.aborted) setPatch({ text, metadata, error: errorMessage(err) });
-      }
-    }).catch((err: unknown) => { if (!ctl.signal.aborted) setPatch({ error: errorMessage(err) }); });
-    return () => ctl.abort();
-  }, [runtime, cwd, selected, refresh]);
+      const contents = metadata.includes('Binary file') ? undefined : await fileDiffContents(runtime, cwd, file);
+      return { text, metadata, contents };
+    }, selected?.revision ? { revalidateOnFocus: false, revalidateOnReconnect: false } : { ...options, dedupingInterval: 0 });
   async function mutate(action: Mutation, committed = false) {
     if (busy) return;
-    setBusy(true); setError('');
-    try { await action(); if (committed) setMessage(''); setSelected(null); setRefresh(value => value + 1); }
-    catch (err) { setError(errorMessage(err)); }
-    finally { setBusy(false); }
+    setBusy(true); setActionError('');
+    try { await action(); if (committed) setMessage(''); }
+    catch (err) { setActionError(errorMessage(err)); }
+    finally {
+      const next = await refreshStatus();
+      // SWR fetches a changed key on its own. Only revalidate a surviving diff in place.
+      if (selected && !selected.revision && next?.cwd === cwd) {
+        const after = changes(next, selection).selected;
+        if (after?.staged === selected.staged && after?.status === selected.status) await refreshDiff();
+      }
+      setBusy(false);
+    }
   }
-  const staged = state?.files.filter(file => ![' ', '?'].includes(file.index)).map(file => ({ ...file, status: file.index, staged: true, ...(state.stagedStats[file.path] ?? { added: '0', deleted: '0' }) })) ?? [];
-  const unstaged = state?.files.filter(file => file.worktree !== ' ').map(file => ({ ...file, status: file.worktree, staged: false, ...(state.unstagedStats[file.path] ?? { added: '0', deleted: '0' }) })) ?? [];
   const patchText = patch?.text;
   const resizeList = (percent: number) => setListPercent(Math.min(listWidth.max, Math.max(listWidth.min, Math.round(percent))));
   const selectFile: SelectFile = file => {
-    if (file !== selected) setPatch(null);
-    setSelected(file);
+    setSelection(file);
     onLinesChange?.(null);
     onSelectedFileChange?.(file.path);
   };
-  return <div className="scm-card">{selector(busy, state?.branch)}{!state && !error ? <ScmSkeleton /> :
+  return <div ref={ref} className="scm-card">{selector(busy, state?.branch)}{!state && !error ? <ScmSkeleton /> :
     <section ref={workspace} className="scm-workspace" data-diff-open={Boolean(selected)}
       style={{ '--scm-list-width': listPercent + '%' } as CSSProperties}><div className="scm-sidebar">
     {state && <div className="workspace-row scm-branch">
@@ -244,7 +247,6 @@ function Checkout({ runtime, cwd: path, selectedFile, lines, message, setMessage
       <Action label="Commit staged changes" icon={<ArrowUpFromLine />} disabled={busy || !message.trim() || !staged.length} onClick={() => mutate(() => commit(runtime, cwd, message), true)} />
         <Action label="Push" icon={<ArrowUp />} disabled={busy} onClick={() => { void mutate(() => push(runtime, cwd)); }} />
         <Action label="Pull" icon={<ArrowDown />} disabled={busy} onClick={() => { void mutate(() => pull(runtime, cwd)); }} />
-        <Action label="Refresh" icon={<RefreshCw />} disabled={busy} onClick={() => setRefresh(value => value + 1)} />
       </div>
       <ExpandList label={<span>Working tree · {state.totals.files}</span>} open={worktreeOpen} onOpenChange={setWorktreeOpen}>
         {([['Staged Changes', staged], ['Changes', unstaged]] as const).map(([title, files]) => <ExpandList key={title}
@@ -277,9 +279,10 @@ function Checkout({ runtime, cwd: path, selectedFile, lines, message, setMessage
     {selected ? <DiffView onLinesChange={onLinesChange} lines={lines} path={selected.path} metadata={patch?.metadata} contents={patch?.contents} heading={<div className="scm-pane-heading">
         <h3 title={selected.path}>{selected.path} · {selected.revision ? 'Commit' : selected.staged ? 'Staged' : 'Unstaged'}</h3>
         {patchText && <Action label="Copy patch" icon={<Copy />} onClick={() => { void navigator.clipboard.writeText(patchText); }} />}
-        <Action label="Close diff" icon={<X />} onClick={() => setSelected(null)} />
+        <Action label="Close diff" icon={<X />} onClick={() => { setSelection(null); onSelectedFileChange?.(null); }} />
       </div>}>
-        {!patch ? <CodeEditorSkeleton /> : patch.error ? <p role="alert">{patch.error}</p> : null}
+        {!patch && !diffError ? <CodeEditorSkeleton /> : null}
       </DiffView> : <p>Select a file to see its diff.</p>}
+    {diffError && <p role="alert">{errorMessage(diffError)}</p>}
   </section></section>}</div>;
 }
