@@ -12,16 +12,17 @@ export async function clearBeforeAttr(ids: string[]) {
 }
 
 export function deletedLabel(before: string) {
-    const text = before.replace(/\s+/g, " ").trim();
-    const prefix = [...text.split(" ").slice(0, 6).join(" ")].slice(0, 48).join("");
+    const text = before.replace(/[\u200b\u2060]/g, "").replace(/\s+/g, " ").trim();
+    if (!text) return "Empty block is deleted";
+    const prefix = [...text.split(" ").slice(0, 3).join(" ")].slice(0, 16).join("").trimEnd();
     return `“${prefix}${prefix.length < text.length ? "…" : ""}” is deleted`;
 }
 
-export function isDeletedBlock(block: Element, before = block.getAttribute(BEFORE_AGENT)) {
+export function deletedEditable(block: Element, before: string) {
+    if (!before || before === NEW_BLOCK || block.getAttribute("data-type") !== "NodeParagraph") return null;
     const editable = block.querySelector(":scope > [contenteditable]");
-    return !!before && before !== NEW_BLOCK && block.getAttribute("data-type") === "NodeParagraph" && !!editable
-        && !(editable.textContent ?? "").replace(/[\u200b\u2060]/g, "")
-        && !editable.querySelector("img,iframe,video,audio,input,svg,[data-type]");
+    return editable && !(editable.textContent ?? "").replace(/[\u200b\u2060]/g, "")
+        && !editable.querySelector("img,iframe,video,audio,input,svg,[data-type]") ? editable : null;
 }
 
 export async function flushAgentChanges() {
@@ -55,7 +56,7 @@ export async function readAgentBlock(id: string) {
 
 export async function acceptAgentBlock(id: string, extraClearIds: string[] = []) {
     const { attrs, block } = await readAgentBlock(id);
-    if (block && isDeletedBlock(block, attrs[BEFORE_AGENT])) {
+    if (block && deletedEditable(block, attrs[BEFORE_AGENT])) {
         const deleted = await fetchSyncPost("/api/block/deleteBlock", { id });
         if (deleted.code !== 0) throw new Error(deleted.msg || "Could not delete block.");
         if (extraClearIds.length) await clearBeforeAttr(extraClearIds);

@@ -164,14 +164,20 @@ test("expanded members have isolated Markdown diffs and one structural preview, 
     assert.doesNotMatch(edited, /Gone|safe/);
     assert.match(created, /<ins>&lt;safe&gt;<\/ins>/);
     assert.doesNotMatch(created, /Before/);
-    assert.match(deleted, /<del>Gone<\/del>/);
-    assert.doesNotMatch(deleted, /After/);
+    assert.equal(changes[2].after, "");
+    assert.deepEqual(changes[2].diff, { removed: [[0, 4]], added: [] });
+    assert.match(deleted, /aria-label="Before"><del>Gone<\/del>.*aria-label="After"><ins>“Gone” is deleted<\/ins>/);
     assert.match(tree, /Moved · /);
     assert(tree.includes(root));
     assert(!tree.includes(child) && !state.query.includes(child));
     assert.doesNotMatch(tree, /<details>|<summary>/);
     state.rows[0].owner = "other";
-    assert.match(render((await reviewChanges(plugin, batch))[0]), /Target replaced/);
+    state.rows[1].markdown = "";
+    state.rows[2].markdown = "Replacement";
+    const [stale, empty, replaced] = (await reviewChanges(plugin, batch)).map(render);
+    assert.match(stale, /Target replaced/);
+    assert.match(empty, /Empty block/);
+    assert.match(replaced, /aria-label="After"><ins>Replacement<\/ins><\/span>/);
 });
 
 test("built-in decisions stay scoped to reviewed item IDs, preserve failures and reject stale selections", async () => {

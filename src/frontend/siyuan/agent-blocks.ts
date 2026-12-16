@@ -3,8 +3,8 @@ import { createRoot } from "react-dom/client";
 import { Check, Link, Undo2 } from "lucide-react";
 import { fetchSyncPost, getAllModels, showMessage, type IEventBusMap, type IProtyle, type Plugin } from "siyuan";
 
-import { collectEditableText, highlightChanges, MODIFIED_BLOCKS, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights, syncDeletedBlocks } from "./agent-native-diff";
-import { BATCH_ID, BEFORE_AGENT, NEW_BLOCK, acceptAgentBlock, isDeletedBlock, revertAgentBlock } from "./agent-snapshot";
+import { clearDeletionHint, collectEditableText, highlightChanges, MODIFIED_BLOCKS, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights } from "./agent-native-diff";
+import { BATCH_ID, BEFORE_AGENT, NEW_BLOCK, acceptAgentBlock, revertAgentBlock } from "./agent-snapshot";
 import { diffText } from "./agent-text-diff";
 import type { registerPendingDock } from "./pending";
 
@@ -100,7 +100,6 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             frame = 0;
             if (!alive) return;
             const viewport = content.getBoundingClientRect();
-            syncDeletedBlocks(editor);
             if (titleAttrs.id !== protyle.block.rootID) titleAttrs = {};
             editorHighlights.set(editor, highlightChanges(editor, protyle.title?.element, titleAttrs[BEFORE_AGENT]));
             syncHighlights(editorHighlights);
@@ -132,7 +131,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             actions.toggleAttribute("data-pending", !!batch || !!before);
             actions.toggleAttribute("data-source", !!batch || !!uri);
             actions.title = batch ? label : uri;
-            const modified = !!before && before !== NEW_BLOCK && !isDeletedBlock(target);
+            const modified = !!before && before !== NEW_BLOCK;
             controls.hidden = !modified;
             if (!modified) preview.remove();
             else {
@@ -219,6 +218,9 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         content.addEventListener("pointermove", move, options);
         content.addEventListener("pointerover", move, options);
         content.addEventListener("pointerleave", leave, options);
+        content.addEventListener("click", event => {
+            if ((event.target as Element).hasAttribute("data-ontology-deleted-label")) { preserveSelection(event); editor.blur(); }
+        }, { ...options, capture: true });
         for (const event of ["scroll", "focusin", "focusout"]) content.addEventListener(event, refresh, options);
         doc.addEventListener("selectionchange", refresh, options);
         actions.addEventListener("mousedown", preserveSelection, options);
@@ -231,7 +233,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
                 alive = false;
                 cancelAnimationFrame(frame);
                 observer.disconnect();
-                syncDeletedBlocks(editor, false);
+                editor.querySelectorAll<HTMLElement>("[data-ontology-deleted-label]").forEach(clearDeletionHint);
                 listeners.abort();
                 icons.unmount();
                 editorHighlights.delete(editor);

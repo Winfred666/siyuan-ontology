@@ -1,23 +1,13 @@
-import { BEFORE_AGENT, NEW_BLOCK, deletedLabel, isDeletedBlock } from "./agent-snapshot";
+import { BEFORE_AGENT, NEW_BLOCK, deletedEditable, deletedLabel } from "./agent-snapshot";
 import { diffText, type CharRange } from "./agent-text-diff";
 
 export const PENDING_BLOCKS = `[data-node-id][${BEFORE_AGENT}]:not([${BEFORE_AGENT}=""]):not(.protyle-wysiwyg__embed *)`;
 export const MODIFIED_BLOCKS = `${PENDING_BLOCKS}:not([${BEFORE_AGENT}="${NEW_BLOCK}"])`;
 
-export function syncDeletedBlocks(editor: HTMLElement, enabled = true) {
-    for (const block of editor.querySelectorAll<HTMLElement>(`${PENDING_BLOCKS},[data-ontology-deleted-label]`)) {
-        const deleted = enabled && isDeletedBlock(block);
-        const editable = block.querySelector<HTMLElement>(":scope > [contenteditable]");
-        if (deleted) {
-            block.setAttribute("data-ontology-deleted-label", deletedLabel(block.getAttribute(BEFORE_AGENT)!));
-            block.setAttribute("contenteditable", "false");
-            editable?.setAttribute("contenteditable", "false");
-        } else if (block.hasAttribute("data-ontology-deleted-label")) {
-            block.removeAttribute("data-ontology-deleted-label");
-            block.removeAttribute("contenteditable");
-            editable?.setAttribute("contenteditable", "true");
-        }
-    }
+export function clearDeletionHint(block: HTMLElement) {
+    block.removeAttribute("data-ontology-deleted-label");
+    block.removeAttribute("contenteditable");
+    block.querySelector(":scope > [contenteditable]")?.setAttribute("contenteditable", "true");
 }
 
 interface TextSegment {
@@ -132,10 +122,17 @@ export function highlightChanges(editor: HTMLElement, title?: HTMLElement, title
         ranges.push(...buildRanges(editor.ownerDocument, segments, added));
     };
     if (title && titleBefore) add(title, titleBefore);
-    for (const block of editor.querySelectorAll<HTMLElement>(PENDING_BLOCKS)) {
-        const before = block.getAttribute(BEFORE_AGENT);
-        if (!before || before === NEW_BLOCK || block.querySelector(MODIFIED_BLOCKS)) continue;
-        add(block, before);
+    for (const block of editor.querySelectorAll<HTMLElement>(`${MODIFIED_BLOCKS},[data-ontology-deleted-label]`)) {
+        const before = block.getAttribute(BEFORE_AGENT) ?? "";
+        const deleted = deletedEditable(block, before);
+        if (deleted) {
+            block.setAttribute("data-ontology-deleted-label", deletedLabel(before));
+            block.setAttribute("contenteditable", "false");
+            deleted.setAttribute("contenteditable", "false");
+            continue;
+        }
+        if (block.hasAttribute("data-ontology-deleted-label")) clearDeletionHint(block);
+        if (before && before !== NEW_BLOCK && !block.querySelector(MODIFIED_BLOCKS)) add(block, before);
     }
     return ranges;
 }

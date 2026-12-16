@@ -29,29 +29,21 @@ test('source routing keeps OpenUI internal and uses browser/Electron for externa
   assert.equal(opened[1], 'https://example.com/');
 });
 
-
-test('deletion placeholder is read-only, prefix-only and removed when live content returns', async () => {
-  const { syncDeletedBlocks } = await import(native);
-  const attrs = new Map([['custom-ontology-before-agent', 'one two three four five six seven eight'], ['data-type', 'NodeParagraph']]);
-  let text = '';
-  const editable = { get textContent() { return text; }, querySelector: () => null, setAttribute: (key, value) => { editable[key] = value; } };
+test('the deletion hint locks only the empty block and clears with its baseline', async () => {
+  const { highlightChanges } = await import(native);
+  const baseline = 'custom-ontology-before-agent', hint = 'data-ontology-deleted-label';
+  const attrs = new Map([[baseline, 'one two three four'], ['data-type', 'NodeParagraph']]);
+  const input = { textContent: '', querySelector: () => null, setAttribute(key, value) { this[key] = value; } };
   const block = {
-    getAttribute: key => attrs.get(key), hasAttribute: key => attrs.has(key),
+    getAttribute: key => attrs.get(key), hasAttribute: key => attrs.has(key), querySelector: () => input,
     setAttribute: (key, value) => attrs.set(key, value), removeAttribute: key => attrs.delete(key),
-    querySelector: () => editable,
   };
-  const editor = { querySelectorAll: () => [block] };
-  syncDeletedBlocks(editor);
-  assert.equal(attrs.get('data-ontology-deleted-label'), '“one two three four five six…” is deleted');
-  assert.equal(attrs.get('contenteditable'), 'false');
-  assert.equal(editable.contenteditable, 'false');
-  text = 'replacement after deletion';
-  syncDeletedBlocks(editor);
-  assert(!attrs.has('data-ontology-deleted-label'));
-  assert(!attrs.has('contenteditable'));
-  assert.equal(editable.contenteditable, 'true');
-  text = ''; syncDeletedBlocks(editor); syncDeletedBlocks(editor, false);
-  assert(!attrs.has('data-ontology-deleted-label'), 'unload restores the native editor');
+  const render = () => highlightChanges({ querySelectorAll: () => [block] });
+  render();
+  assert.deepEqual([attrs.get(hint), attrs.get('contenteditable'), input.contenteditable], ['“one two three…” is deleted', 'false', 'false']);
+  attrs.delete(baseline);
+  render();
+  assert.deepEqual([attrs.has(hint), attrs.has('contenteditable'), input.contenteditable], [false, false, 'true']);
 });
 
 test('native title highlights use the nested input once and clear independently of body edits', async t => {
@@ -65,7 +57,7 @@ test('native title highlights use the nested input once and clear independently 
     querySelectorAll: selector => selector === '.protyle-title__input' ? [titleText] : [titleText, titleText],
   };
   const body = {
-    matches: () => false, getAttribute: () => 'Body original text', querySelector: () => null,
+    matches: () => false, hasAttribute: () => false, getAttribute: () => 'Body original text', querySelector: () => null,
     querySelectorAll: () => [{ nodeType: 3, data: 'Body fresh text' }],
   };
   const editor = {

@@ -80,8 +80,8 @@ test('Accept deletes a fresh empty original, but keeps human replacement content
   assert.equal(calls.at(-1).route, '/api/attr/setBlockAttrs');
   assert.deepEqual(calls.at(-1).data.attrs, { [BEFORE_AGENT]: '' });
   assert(!calls.some(c => c.route === '/api/block/deleteBlock'));
-  assert.equal(deletedLabel('one two three four five six seven eight'), '“one two three four five six…” is deleted');
-  assert(deletedLabel('测试'.repeat(100)).length < 70);
+  assert.equal(deletedLabel('测试'.repeat(100)), '“' + '测试'.repeat(8) + '…” is deleted');
+  assert.equal(deletedLabel('\u200b'), 'Empty block is deleted');
 });
 
 test('document reviews clear only the baseline, remove NEW documents, or restore the title without paragraph writes', async () => {

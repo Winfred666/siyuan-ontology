@@ -4,6 +4,7 @@ import { Check, ChevronDown, ChevronRight, FilePlus2, FolderInput, FolderMinus, 
 import { fetchSyncPost, getFrontend, openMobileFileById, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 import type { PendingDecision } from "../../contracts/pending-batch";
 import { openAgentUri } from "./agent-blocks";
+import { deletedLabel } from "./agent-snapshot";
 import type { CharRange } from "./agent-text-diff";
 import { NativeDocumentIcon } from "./document-icon";
 import { registerPendingCapabilities } from "./pending-capabilities";
@@ -47,13 +48,15 @@ export function Preview({ change, open }: { change: Change; open: () => void }) 
     const [Icon, notification] = actions[action];
     const description = canReject(change) ? action.replace("_", " ") : notification;
     const title = `${description} · ${change.label}`;
+    const after = "diff" in change && (change.after ? marked(change.after, change.diff.added, "ins")
+        : action === "delete_block" && <ins>{deletedLabel(change.before)}</ins>);
     return <>
         <button type="button" className="ontology-pending-target" title={title} disabled={!change.navigable} onClick={open}>
             <Icon size={14} aria-label={action.replace("_", " ")} />
             {"diff" in change ? <span className="ontology-pending-diff">
                 {change.before && <span aria-label="Before">{marked(change.before, change.diff.removed, "del")}</span>}
-                {change.after && <span aria-label="After">{marked(change.after, change.diff.added, "ins")}</span>}
-                {!change.before && !change.after && "Empty block"}
+                {after && <span aria-label="After">{after}</span>}
+                {!change.before && !after && "Empty block"}
             </span> : <span>{title}</span>}
         </button>
         {"error" in change && <div role="alert">{change.error}</div>}
