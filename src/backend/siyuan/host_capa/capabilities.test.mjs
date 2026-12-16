@@ -79,6 +79,14 @@ test('registers one native table with strict schemas/effects, publishes host IDs
     const f = registry(), caps = createAgentCapabilities(f.api);
     await caps.start();
     assert.deepEqual([...f.tools.keys()], ['write_batch','canvas','attr','agent_contract']);
+    for (const { record } of f.tools.values()) {
+        assert.match(record.description, /agent_contract first.*prefab usage.*OpenUI blocks\/URIs.*troubleshooting/);
+        assert.match(record.description, /NEVER read or grep compiled \.js\/\.cjs bundles.*index\.js.*kernel\.js.*deployed prefabs/);
+    }
+    const discovery = f.tools.get('agent_contract').record;
+    assert.match(discovery.description, /^Runtime: deployed bundles and manifest only, no source/);
+    assert.match(discovery.description, /sidechat\.overrides.*ai\.agent\.capabilityPolicy.*policy\.overrides.*ai\.mcp\.exposurePolicy/);
+    assert.deepEqual(discovery.effects, { localRead: true, localWrite: false });
     const contract = await f.tools.get('agent_contract').handler({});
     assert.equal(contract.endpoint, '/mcp');
     assert.equal(contract.capabilities.length, 4);
@@ -166,39 +174,61 @@ test('shared attr patches only user fields and reads back sets and clears withou
     }
 });
 
-test('the shared /mcp and sidechat agent_contract passes through the live Prefab Manifest', async () => {
+test('agent_contract separates live prefab discovery and usage from source and setup', async () => {
     const f = registry();
     f.api.storage = { put: async () => {}, remove: async () => {} };
     const caps = createAgentCapabilities(f.api);
     await caps.start();
-    const { handler } = f.tools.get('agent_contract');
+    const { handler, record } = f.tools.get('agent_contract');
+    const authoring = /OpenUI URI and block syntax.*agent_contract with \{\}.*omit prefab/;
+    assert.match(record.description, authoring);
+    assert.match(record.inputSchema.properties.prefab.description, authoring);
     const initial = await handler({});
-    assert.ok(!('prefabs' in initial));
+    assert.match(initial.about, /deployed bundles and manifest only, no source.*NEVER read or grep/);
+    assert.match(initial.openui.uri, /openui:\/\/Name\?prop=value.*URLSearchParams/);
+    assert.match(initial.openui.block, /argumentOrder.*\n;;;ontology\/openui\nroot = Name\("value"\)\n;;;/);
+    assert.match(initial.prefabHelp, /"prefab":"list".*"prefab":"Name".*debugging.*redevelopment.*redeploy.*"prefab":"source"/);
+    const source = () => handler({ prefab: 'source' });
+    const list = () => handler({ prefab: 'list' });
+    assert.deepEqual(await source(), { sourceUri: null });
+    assert.match((await list()).error, authoring);
     const slot = prefabSlot(f.api);
     const install = (sourceUri, banner) => slot.put({
         sourceUri, frontCjs: 'throw Error("not a schema")',
         schemasCjs: banner + '\r\nexports.Item = require("@openuidev/lang-core").defineComponent({ name: "Item", props: require("zod/v4").object({}) });',
     });
     const sourceUri = 'file://studio.local/workspace/my%20prefabs';
-    const params = { type: 'object', properties: { code: { type: 'string' } }, required: ['code'], additionalProperties: false };
+    const params = { type: 'object', properties: { code: { type: 'string' }, caption: { type: 'string' } }, required: ['code'], additionalProperties: false };
     const manifest = {
-        catalog: { Item: { description: 'Render code.', params } },
+        catalog: { Item: { description: 'Render code.', params }, Other: { description: 'Unrelated prefab.' } },
         openuiUsageGuidance: 'Use Item("hello").\nKeep the quotes.',
         editGuidance: 'Read CONTRIBUTING.md before editing.',
     };
     const prefix = '// Prefab manifest: ';
     await install(sourceUri, prefix + JSON.stringify({ ...manifest, sourceUri: 'file://wrong/repo', names: ['Wrong'] }));
-    assert.deepEqual(await handler({}), { ...initial, prefabs: { sourceUri, ...manifest } });
+    const repo = { sourceUri, editGuidance: manifest.editGuidance };
+    assert.deepEqual(await handler({}), { ...initial, repo });
+    assert.deepEqual(await source(), repo);
+    assert.deepEqual(await list(), { names: ['Item', 'Other'] });
+    assert.deepEqual(await handler({ prefab: 'Item' }), {
+        name: 'Item', usage: manifest.catalog.Item, argumentOrder: ['code', 'caption'], openuiUsageGuidance: manifest.openuiUsageGuidance,
+    });
 
     const next = { catalog: { Item: { description: 'Show an item.', params: { type: 'object' } } },
         openuiUsageGuidance: 'Use Item().', editGuidance: 'Commit to deploy.' };
     const moved = 'file://build-host/srv/prefabs';
     await install(moved, prefix + JSON.stringify(next));
-    assert.deepEqual(await handler({}), { ...initial, prefabs: { sourceUri: moved, ...next } });
+    assert.deepEqual(await source(), { sourceUri: moved, editGuidance: next.editGuidance });
+    assert.deepEqual(await list(), { names: ['Item'] });
+    const unknown = await handler({ prefab: 'Other' });
+    assert.match(unknown.error, /Unknown prefab.*"prefab":"list"/);
+    assert.match(unknown.error, authoring);
+    assert.deepEqual((await handler({ prefab: 'Item' })).usage, next.catalog.Item);
 
     for (const invalid of [prefix + '{catalog: {}}', prefix + 'null', '\n' + prefix + JSON.stringify(manifest)]) {
         await install(moved, invalid);
-        assert.deepEqual(await handler({}), { ...initial, prefabs: { sourceUri: moved } });
+        assert.deepEqual(await source(), { sourceUri: moved });
+        assert.match((await list()).error, /manifest/);
     }
     await slot.delete();
     assert.deepEqual(await handler({}), initial);

@@ -39,23 +39,29 @@ export const requiredNativeDeny = Object.keys(nativeWritePaths).map(name => `nat
 const manualReview = ["plugin/frontend/ontology/accept_pending", "plugin/frontend/ontology/reject_pending"];
 const review = "Use write_batch for one or many edits. Put all operations for one logical change in one batch with a short reason. Continue with its batch_id, the same source and reason. Check each result; retry only failed operations. Leave decisions to the user in Pending.";
 
+const runtimeLimit = "Runtime: deployed bundles and manifest only, no source.";
+const bundleWarning = "NEVER read or grep compiled .js/.cjs bundles (index.js, kernel.js, deployed prefabs).";
+const prefabFirst = "Call agent_contract first for prefab usage, OpenUI blocks/URIs and troubleshooting. " + bundleWarning + "\n";
+const authoring = "For OpenUI URI and block syntax, call agent_contract with {} (omit prefab) before looking up names.";
+const prefabHelp = authoring + ' Query the live manifest via agent_contract: {"prefab":"list"} for names, {"prefab":"Name"} for exact-name usage. '
+    + 'For source, debugging, redevelopment or redeploy, return the top-level repo JSON including sourceUri directly. Get just that JSON with {"prefab":"source"}.';
+const contractInput = z.strictObject({
+    prefab: z.string().min(1).optional().describe(prefabHelp),
+});
 const prefabManifest = z.object({
     catalog: z.record(z.string(), z.unknown()),
     openuiUsageGuidance: z.string(),
     editGuidance: z.string(),
 });
+const prefabProps = z.object({ params: z.object({ properties: z.record(z.string(), z.unknown()) }) });
 
-function livePrefabs(api: ISiyuan) {
-    const bundle = prefabSlot(api).snapshot();
-    if (!bundle) return;
-    const { sourceUri, schemasCjs } = bundle;
-    const repo = sourceUri ? { sourceUri } : undefined;
-    const banner = /^\/\/ Prefab manifest: (.+)/.exec(schemasCjs);
-    if (!banner) return repo;
+function liveManifest(schemasCjs?: string) {
+    const banner = schemasCjs && /^\/\/ Prefab manifest: (.+)/.exec(schemasCjs);
+    if (!banner) return;
     try {
-        return { ...repo, ...prefabManifest.parse(JSON.parse(banner[1])) };
+        return prefabManifest.parse(JSON.parse(banner[1]));
     } catch {
-        return repo;
+        return;
     }
 }
 
@@ -92,17 +98,34 @@ export function createAgentCapabilities(api: ISiyuan) {
         pending = operation.then(() => {}, () => {});
         return operation;
     }
-    function contract() {
+    function contract({ prefab }: z.infer<typeof contractInput> = {}) {
+        const { sourceUri, schemasCjs } = prefabSlot(api).snapshot() ?? {};
+        const manifest = liveManifest(schemasCjs);
+        const repo = { sourceUri: sourceUri || null, ...(manifest && { editGuidance: manifest.editGuidance }) };
+        if (prefab === "source") return repo;
+        if (prefab) {
+            if (!manifest) return { error: "No live prefab manifest available. " + authoring };
+            const { catalog, openuiUsageGuidance } = manifest;
+            if (prefab === "list") return { names: Object.keys(catalog) };
+            if (!Object.hasOwn(catalog, prefab)) return { error: "Unknown prefab. " + authoring + ' Use {"prefab":"list"} for deployed names.' };
+            const usage = catalog[prefab];
+            const props = prefabProps.safeParse(usage).data?.params.properties;
+            return { name: prefab, usage, argumentOrder: Object.keys(props ?? {}), openuiUsageGuidance };
+        }
         const overrides: Record<string, string> = { "native/backend/bookmark": "allow" };
         for (const id of requiredNativeDeny) overrides[id] = "deny";
         for (const tool of registered.values()) overrides[tool.id] = "allow";
         const sidechatOverrides = { ...overrides };
         for (const id of requiredNativeDeny) sidechatOverrides[id] = "allow";
         for (const id of manualReview) sidechatOverrides[id] = "deny";
-        const prefabs = livePrefabs(api);
-        return { endpoint: "/mcp", authentication: "Native SiYuan API token (Authorization: Token <token>); enable native access authentication for unauthenticated 401.",
+        return { about: runtimeLimit + " " + bundleWarning, repo,
+            openui: {
+                uri: "openui://Name?prop=value uses exact prop keys. Encode values with URLSearchParams, using JSON for non-strings.",
+                block: 'In write_batch, pass positional arguments in argumentOrder, not sorted params.properties order. Fence on separate lines, not backticks:\n;;;ontology/openui\nroot = Name("value")\n;;;',
+            },
+            prefabHelp,
+            endpoint: "/mcp", authentication: "Native SiYuan API token (Authorization: Token <token>); enable native access authentication for unauthenticated 401.",
             capabilities: [...registered.values()].map(({ id, name }) => ({ id, name })), requiredNativeDeny, nativeWritePaths,
-            ...(prefabs && { prefabs }),
             policy: { overrides }, sidechat: { overrides: sidechatOverrides }, manualReview, policyTargets: ["ai.agent.capabilityPolicy", "ai.mcp.exposurePolicy"],
             nativeRequirements: ["Initialize the native data repo key before sidechat write tools; SiYuan snapshots localWrite capabilities before dispatch.", "Enable native access authentication for unauthenticated HTTP 401.",
                 "Native http_request blocks private IPs. If your SiYuan API is publicly reachable, restrict HTTP access separately. Never forward the API token."],
@@ -130,8 +153,8 @@ export function createAgentCapabilities(api: ISiyuan) {
     async function start() {
         stopped = false;
         try {
-            await bind("write_batch", WriteBatch, review + "\ncreate_node requires type (e.g. project for type/project); see meta/ for vault types.\n"
-                + "Document moves and deletions execute immediately. Confirm acknowledges them; Reject cannot undo them. Fence OpenUI with ;;;ontology/openui and ;;; on separate lines, not backticks. Written blocks: id, type, content. SiYuan blocks.type: d/p/h/c/custom (document/paragraph/heading/code/custom). " + proseRule, async input => {
+            await bind("write_batch", WriteBatch, prefabFirst + review + "\ncreate_node requires type (e.g. project for type/project); see meta/ for vault types.\n"
+                + "Document moves and deletions execute immediately. Confirm acknowledges them; Reject cannot undo them. Written blocks: id, type, content. SiYuan blocks.type: d/p/h/c/custom (document/paragraph/heading/code/custom). " + proseRule, async input => {
                 for (const op of input.operations) if (op.action === "create_node") validatePath(op.path);
                 const checks = input.operations.map(op => inspectMarkdown("markdown" in op ? op.markdown : ""));
                 const sources = checks.flatMap(check => check.sources);
@@ -148,7 +171,7 @@ export function createAgentCapabilities(api: ISiyuan) {
                     return { ...batch, error: "Write applied; block readback failed: " + String(error) };
                 }
             });
-            await bind("canvas", canvas, "Read or update parent-relative geometry. Layout pack/stack/align/distribute/move_group on same-parent documents only. Geometry-only changes preserve content baselines and provenance. No hierarchy moves.", async input => {
+            await bind("canvas", canvas, prefabFirst + "Read or update parent-relative geometry. Layout pack/stack/align/distribute/move_group on same-parent documents only. Geometry-only changes preserve content baselines and provenance. No hierarchy moves.", async input => {
                 if (input.action === "read") return Object.fromEntries(await Promise.all(input.node_ids.map(async id => [id, await geometry.geometry(id)])));
                 const agent_uri = agentURI(input.agent_uri ?? "");
                 if (input.action === "update") {
@@ -158,7 +181,7 @@ export function createAgentCapabilities(api: ISiyuan) {
                 }
                 return geometry.layout({ ...input, action: input.action, agent_uri });
             }, false, Object.fromEntries(["update", "pack", "stack", "align", "distribute", "move_group"].map(action => [action, { localRead: true, localWrite: true }])));
-            await bind("attr", attr, "Get block or document attributes by id, or set user attributes immediately without touching Pending or provenance. Read first before replacing comma-separated tags. Use write_batch for note content.", async ({ action, id, attrs }) => {
+            await bind("attr", attr, prefabFirst + "Get block or document attributes by id, or set user attributes immediately without touching Pending or provenance. Read first before replacing comma-separated tags. Use write_batch for note content.", async ({ action, id, attrs }) => {
                 if (action === "set") {
                     if (!attrs || !Object.keys(attrs).length) throw new Error("set requires user attributes.");
                     const patch = Object.fromEntries(Object.entries(attrs).map(([key, value]) => [key, value ?? ""]));
@@ -167,7 +190,8 @@ export function createAgentCapabilities(api: ISiyuan) {
                 } else if (attrs) throw new Error("get takes only an id.");
                 return notes.attrs(id);
             }, false, { set: { localRead: true, localWrite: true } });
-            await bind("agent_contract", z.object({}).strict(), "Merge sidechat.overrides into ai.agent.capabilityPolicy and policy.overrides into ai.mcp.exposurePolicy. Preserve defaults and unrelated overrides. Leave Pending decisions to the user.", contract, false);
+            await bind("agent_contract", contractInput, runtimeLimit + " " + prefabFirst + authoring + "\n"
+                + "Merge sidechat.overrides into ai.agent.capabilityPolicy and policy.overrides into ai.mcp.exposurePolicy. Preserve defaults and unrelated overrides. Leave Pending decisions to the user.", contract, false);
         } catch (error) { await stop(); throw error; }
     }
     return { start, stop, contract };
