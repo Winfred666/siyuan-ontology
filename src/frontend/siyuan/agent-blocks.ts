@@ -268,7 +268,9 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
     for (const event of events) plugin.eventBus.on(event, loaded);
     plugin.eventBus.on("destroy-protyle", destroyed);
     plugin.eventBus.on("click-blockicon", menu);
-    for (const model of getAllModels().editor) mount(model.editor.protyle);
+    if (typeof getAllModels === "function") {
+        for (const model of getAllModels().editor) mount(model.editor.protyle);
+    }
     return () => {
         active = false;
         for (const event of events) plugin.eventBus.off(event, loaded);

@@ -30,7 +30,9 @@ export function registerCanvasTab(plugin: Plugin, runtime: OpenUIHost) {
     const selections = new WeakMap<HTMLElement, readonly string[]>();
     const DocumentEditor = createDocumentEditor(plugin.app);
     const graph = createVaultGraph(plugin, id => cards.openInTab(id), () => active);
-    const current = getAllModels().editor.find(model => model.parent === getActiveTab());
+    const current = typeof getAllModels === "function" && typeof getActiveTab === "function"
+        ? getAllModels().editor.find(model => model.parent === getActiveTab())
+        : undefined;
     const focus = createDocumentFocus(current?.editor.protyle.block.rootID);
     const cards = registerCardTab(plugin, graph, runtime, DocumentEditor, focus.activate);
     const { host, openOpenUiUri, openInTab } = cards;

@@ -13,7 +13,8 @@ const sdk = `data:text/javascript;base64,${Buffer.from(`
         state.query = body.stmt;
         return { code: 0, data: state.rows };
     };
-    export const showMessage = () => {}, getAllModels = () => ({editor: []}), openTab = () => {};
+    export const getFrontend = () => "browser-mobile", getAllModels = undefined;
+    export const showMessage = () => {}, openMobileFileById = () => {}, openTab = () => {};
 `).toString("base64")}`;
 const { state } = await import(sdk);
 const hooks = registerHooks({
@@ -30,6 +31,7 @@ const hooks = registerHooks({
     },
 });
 const { Preview, DecisionButtons } = await import("./pending.tsx");
+const { registerAgentBlocks } = await import("./agent-blocks.ts");
 const { canReject, listActive, reviewChanges, decide, inlineReview } = await import("./pending-review.ts");
 const { registerPendingCapabilities } = await import("./pending-capabilities.ts");
 hooks.deregister();
@@ -45,6 +47,17 @@ const subtree = { ...add, item_id: "tree-subtree" };
 const removedTree = { ...drop, item_id: "tree-drop" };
 const batch = { batch_id: "batch", batch_uri: "siyuan://plugins/ontology/pending?batch=batch", reason: "Plan", agent_uri: "https://example.org/test", items: [edit, add, drop, move] };
 const render = change => renderToStaticMarkup(createElement(Preview, { change }));
+
+test("mobile agent blocks still open Pending from the block menu without desktop models", () => {
+    const listeners = new Map(), opened = [];
+    const eventBus = { on: (name, fn) => listeners.set(name, fn), off: name => listeners.delete(name) };
+    const dispose = registerAgentBlocks({ eventBus }, () => false, { open: (...args) => opened.push(args) });
+    const block = { dataset: { nodeId: a }, getAttribute: key => key === "custom-ontology-batch-id" ? batch.batch_id : null };
+    listeners.get("click-blockicon")({ detail: { blockElements: [block], menu: { addItem: item => item.click() } } });
+    assert.deepEqual(opened, [[batch.batch_id, a]]);
+    dispose();
+    assert.equal(listeners.size, 0);
+});
 
 test("one active batch contains only current members, with superseded edits on their new owner", async () => {
     const superseded = { ...edit, decision: { status: "superseded" } };
