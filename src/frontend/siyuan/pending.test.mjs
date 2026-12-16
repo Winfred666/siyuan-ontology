@@ -13,7 +13,7 @@ const sdk = `data:text/javascript;base64,${Buffer.from(`
         state.query = body.stmt;
         return { code: 0, data: state.rows };
     };
-    export const getFrontend = () => "browser-mobile", getAllModels = undefined;
+    export const getFrontend = () => state.frontend ?? "browser-mobile", getAllModels = undefined;
     export const showMessage = () => {}, openMobileFileById = () => {}, openTab = () => {};
 `).toString("base64")}`;
 const { state } = await import(sdk);
@@ -30,9 +30,9 @@ const hooks = registerHooks({
         return { shortCircuit: true, format: "module", source: outputText };
     },
 });
-const { Preview, DecisionButtons } = await import("./pending.tsx");
+const { BatchCard, Preview, DecisionButtons } = await import("./pending.tsx");
 const { registerAgentBlocks } = await import("./agent-blocks.ts");
-const { canReject, listActive, reviewChanges, decide, inlineReview } = await import("./pending-review.ts");
+const { canReject, listActive, listPendingCards, reviewChanges, decide, inlineReview } = await import("./pending-review.ts");
 const { registerPendingCapabilities } = await import("./pending-capabilities.ts");
 hooks.deregister();
 
@@ -67,6 +67,54 @@ test("one active batch contains only current members, with superseded edits on t
         { ...batch, batch_id: "gone", items: [superseded] }, next,
     ] };
     assert.deepEqual(await listActive({ kernel: { rpc: { call } } }), [{ ...batch, items: [add] }, next]);
+});
+
+test("collapsed cards show local creation time and active folders without loading diffs", async () => {
+    const created = new Date("2026-12-16T01:23:45Z");
+    const batch_id = created.getTime().toString(36) + "-abc";
+    const items = [edit, add, { ...drop, decision: { status: "accepted" } }];
+    const call = { listPendingBatches: async () => [{ ...batch, batch_id, items }] };
+    state.rows = [{ id: a, hpath: "/topology/sandbox/One" }, { id: b, hpath: "/topology/sandbox/Two" }];
+    const [card] = await listPendingCards({ kernel: { rpc: { call } } });
+    assert(!state.query.includes(c));
+    assert.doesNotMatch(state.query, /markdown|attributes/i);
+    assert.equal(card.summary, "2 in sandbox, topology");
+    const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(created);
+    for (const frontend of ["browser-desktop", "browser-mobile"]) {
+        state.frontend = frontend;
+        const html = renderToStaticMarkup(createElement(BatchCard, { batch: card }));
+        assert.match(html, /aria-expanded="false".*>2 in sandbox, topology<\/small>/);
+        assert(html.includes(`<time dateTime="${created.toISOString()}">${created.toLocaleDateString()} <span>${time}</span></time>`));
+    }
+});
+
+test("cards combine saved and live paths deepest first and distinguish root documents from unknown paths", async () => {
+    const call = {
+        listPendingBatches: async () => [
+            { ...batch, items: [edit, removed] },
+            { ...batch, batch_id: "root", items: [add] },
+            { ...batch, batch_id: "unknown", items: [move] },
+        ],
+        getPendingLabels: async id => {
+            assert.equal(id, batch.batch_id);
+            return { [removed.item_id]: "/topology/sandbox/nested/Deleted" };
+        },
+    };
+    state.rows = [{ id: a, hpath: "/topology/Live" }, { id: b, hpath: "/Root" }];
+    const cards = await listPendingCards({ kernel: { rpc: { call } } });
+    assert.deepEqual(cards.map(card => card.summary), ["2 in nested, sandbox, topology", "1 in /", "1"]);
+});
+
+test("mixed depths list repeated folders once at their deepest level and root last", async () => {
+    const call = { listPendingBatches: async () => [batch] };
+    state.rows = [
+        { id: a, hpath: "/Root" },
+        { id: b, hpath: "/shared/One" },
+        { id: c, hpath: "/topology/sandbox/shared/field/Two" },
+        { id: root, hpath: "/topology/sandbox/shared/field/Three" },
+    ];
+    const [card] = await listPendingCards({ kernel: { rpc: { call } } });
+    assert.equal(card.summary, "4 in field, shared, sandbox, topology, /");
 });
 
 test("expanded members have isolated Markdown diffs and one structural preview, not a diff per descendant", async () => {

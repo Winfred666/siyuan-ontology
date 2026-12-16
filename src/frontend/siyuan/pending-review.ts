@@ -15,15 +15,55 @@ export const canReject = (item: PendingItem) => !item.item_id.startsWith("tree-"
 const deleted = (item: PendingItem) => item.target.action === "delete_document"
     || (item.target.action === "delete_block" && !canReject(item));
 
+function targetIds(items: PendingItem[]) {
+    const ids = new Set(items.map(({ target }) => TargetId.parse(target.id)));
+    return [...ids].map(id => `'${id}'`).join(",");
+}
+
+function deletedLabels(plugin: Plugin, batch: PendingBatch) {
+    if (batch.items.some(deleted)) return pluginBackend(plugin).getPendingLabels(batch.batch_id);
+}
+
+export async function listPendingCards(plugin: Plugin) {
+    const batches = await listActive(plugin);
+    const ids = targetIds(batches.flatMap(batch => batch.items).filter(item => !deleted(item)));
+    const paths = new Map<string, string>();
+    if (ids) {
+        const result = await fetchSyncPost("/api/query/sql", {
+            stmt: `SELECT id, hpath FROM blocks WHERE id IN (${ids}) LIMIT -1`,
+        }).catch(() => undefined);
+        if (result?.code === 0) for (const row of result.data ?? []) {
+            if (typeof row?.id === "string" && typeof row.hpath === "string") paths.set(row.id, row.hpath);
+        }
+    }
+    return Promise.all(batches.map(async batch => {
+        const labels = await deletedLabels(plugin, batch)?.catch(() => undefined);
+        const parents = new Set<string>();
+        for (const item of batch.items) {
+            const path = labels?.[item.item_id] || paths.get(item.target.id);
+            if (path) parents.add(path.substring(0, path.lastIndexOf("/")) || "/");
+        }
+        const folders: string[][] = [];
+        for (const parent of parents) {
+            parent.split("/").filter(Boolean).forEach((name, depth) => {
+                (folders[depth] ??= []).push(name);
+            });
+        }
+        const names = new Set(folders.reverse().flat());
+        if (parents.has("/")) names.add("/");
+        const summary = names.size ? `${batch.items.length} in ${[...names].join(", ")}` : String(batch.items.length);
+        return { ...batch, summary };
+    }));
+}
+
 export async function reviewChanges(plugin: Plugin, batch: PendingBatch) {
-    const ids = new Set(batch.items.map(({ target }) => TargetId.parse(target.id)));
     const needsBaseline = batch.items.some(item => canReject(item) && item.target.action !== "new_block");
     const [result, baselines, labels] = await Promise.all([fetchSyncPost("/api/query/sql", {
         stmt: `SELECT b.id, b.markdown, b.hpath, a.value AS owner
             FROM blocks b LEFT JOIN attributes a ON a.block_id=b.id AND a.name='custom-ontology-batch-id'
-            WHERE b.id IN (${[...ids].map(id => `'${id}'`).join(",")}) LIMIT -1`,
+            WHERE b.id IN (${targetIds(batch.items)}) LIMIT -1`,
     }), needsBaseline ? pluginBackend(plugin).getPendingBaselines(batch.batch_id) : undefined,
-    batch.items.some(deleted) ? pluginBackend(plugin).getPendingLabels(batch.batch_id) : undefined]);
+    deletedLabels(plugin, batch)]);
     if (result.code !== 0 || result.truncated) throw new Error(result.msg || "Could not load all Pending targets.");
     type Block = { id: string; markdown: string; hpath: string; owner: string };
     const rows = new Map(((result.data ?? []) as Block[]).map(row => [row.id, row]));

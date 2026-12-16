@@ -6,7 +6,10 @@ import type { PendingBatch, PendingDecision } from "../../contracts/pending-batc
 import { openAgentUri } from "./agent-blocks";
 import type { CharRange } from "./agent-text-diff";
 import { registerPendingCapabilities } from "./pending-capabilities";
-import { canReject, decide, inlineReview, listActive, reviewChanges, type Change } from "./pending-review";
+import { canReject, decide, inlineReview, listPendingCards, reviewChanges, type Change } from "./pending-review";
+
+const localDate = new Intl.DateTimeFormat();
+const localTime = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
 const actions = {
     new_block: [Plus, "Added subtree"], edit_block: [Pencil, "Updated subtree"], delete_block: [Minus, "Deleted subtree"],
@@ -57,24 +60,24 @@ export function Preview({ change, open }: { change: Change; open: () => void }) 
 }
 
 interface CardProps {
-    batch: PendingBatch;
+    batch: PendingBatch & { summary: string };
     plugin: Plugin;
     focus?: { batchId: string; blockId?: string };
     openOpenUiUri: (uri: string) => boolean;
     refresh: () => void;
 }
 
-function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) {
+export function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) {
     const [expanded, expand] = useState(false);
     const [jump, setJump] = useState<CardProps["focus"]>();
     const [changes, setChanges] = useState<Map<string, Change>>();
     const [loadError, setLoadError] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
-    const { batch_id, reason, agent_uri, items } = batch;
+    const { batch_id, reason, agent_uri, items, summary } = batch;
     const frontend = getFrontend();
     const mobile = frontend === "browser-mobile" || frontend === "mobile";
-    const createdBase36 = mobile && /^([0-9a-z]{8})-[0-9a-z]+$/.exec(batch_id)?.[1];
+    const createdBase36 = /^([0-9a-z]{8})-[0-9a-z]+$/.exec(batch_id)?.[1];
     const created = createdBase36 && new Date(parseInt(createdBase36, 36));
     useEffect(() => {
         if (focus) { expand(true); setJump(focus); }
@@ -123,10 +126,11 @@ function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) 
         <header ref={jump && !jump.blockId ? reveal : undefined}>
             <button className="ontology-pending-toggle" type="button" aria-expanded={expanded} onClick={() => expand(!expanded)}>
                 {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                <span title={reason}>{reason}</span>
-                <small>{items.length} pending
-                    {created && <><br /><time dateTime={created.toISOString()}>{created.toLocaleDateString()}</time></>}
-                </small>
+                <span title={reason}>
+                    {created && <time dateTime={created.toISOString()}>{localDate.format(created)} <span>{localTime.format(created)}</span></time>}
+                    {reason}
+                    <small title={summary}>{summary}</small>
+                </span>
             </button>
             <DecisionButtons all rejectable={items.some(canReject)} busy={busy} apply={apply} />
             <button className="ontology-pending-source" type="button" title={agent_uri}
@@ -164,7 +168,7 @@ export function registerPendingDock(plugin: Plugin, openOpenUiUri: CardProps["op
         if (!active || !views.size) return;
         const version = ++request;
         try {
-            const batches = await listActive(plugin);
+            const batches = await listPendingCards(plugin);
             if (!active || version !== request) return;
             if (focus && !batches.some(batch => batch.batch_id === focus?.batchId)) showMessage("This batch is no longer pending.");
             for (const root of views.values()) root.render(batches.length ? batches.map(batch =>
