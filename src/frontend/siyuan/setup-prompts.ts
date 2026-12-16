@@ -1,6 +1,6 @@
 export const instructionMarker = "<!-- siyuan-ontology:cli-mcp -->";
 
-export const siyuanInstructions = "Write nothing to SiYuan by default. Read /index and relevant /meta rules. Search notes and Pending first. Skip known conclusions. Never overwrite Pending. At closeout, record only new, durable knowledge. Add at most one block per type: entity, protocol, important issue. Keep each in its canonical note. Lead with the conclusion. Use one sentence under 200 characters per block. Verify links. Omit operational details. Use only Ontology write_batch for notes and attr for user attributes. Verify results. Never alter provenance or review decisions.";
+export const siyuanInstructions = "Write nothing to SiYuan by default. Read /index and relevant /meta. Search notes and Pending. Never overwrite Pending. Skip known subjects unless the conclusion changed. Ignore extra details. No Git links, files, commands, tests, logs or raw scores. Use separate canonical notes: entity, protocol, issue (decision, evidence and cost). One sentence per type under 200 characters. Verify links. Use Ontology write_batch for notes and attr for user attributes. Verify results. Never alter provenance or review.";
 
 export function setupInstructions(content: string) {
     const marked = instructionMarker + "\n" + siyuanInstructions;
