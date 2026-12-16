@@ -88,8 +88,8 @@ test("collapsed cards show local creation time and active folders without loadin
     for (const frontend of ["browser-desktop", "browser-mobile"]) {
         state.frontend = frontend;
         const html = renderToStaticMarkup(createElement(BatchCard, { batch: card }));
-        assert.match(html, /aria-expanded="false".*>2 in sandbox, topology<\/small>/);
-        assert(html.includes(`<time dateTime="${created.toISOString()}">${created.toLocaleDateString()} <span>${time}</span></time>`));
+        assert.match(html, /aria-expanded="false".*<small><span[^>]*>2 in sandbox, topology<\/span><time /);
+        assert(html.includes(`<time dateTime="${created.toISOString()}">${created.toLocaleDateString()} ${time}</time></small>`));
     }
 });
 

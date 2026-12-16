@@ -129,12 +129,14 @@ export function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: Card
     return <article className="ontology-pending-card" data-batch={batch_id} aria-label={reason} aria-busy={busy}>
         <header ref={jump && !jump.blockId ? reveal : undefined}>
             <button className="ontology-pending-toggle" type="button" aria-expanded={expanded} onClick={() => expand(!expanded)}>
-                {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 <span title={reason}>
-                    {created && <time dateTime={created.toISOString()}>{localDate.format(created)} <span>{localTime.format(created)}</span></time>}
+                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                     {reason}
-                    <small title={summary}>{summary}</small>
                 </span>
+                <small>
+                    <span title={summary}>{summary}</span>
+                    {created && <time dateTime={created.toISOString()}>{localDate.format(created)} {localTime.format(created)}</time>}
+                </small>
             </button>
             <DecisionButtons all rejectable={items.some(canReject)} busy={busy} apply={apply} />
             <button className="ontology-pending-source" type="button" aria-label="Open agent source"
