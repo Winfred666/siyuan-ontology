@@ -54,9 +54,9 @@ test("only the owned paragraph changes, once, with the exact shared prompt", () 
     assert.equal(setupInstructions(`${old}\n\n${user}\n\n${old}`), expected);
     assert.equal(setupInstructions(expected), expected);
     assert.equal(siyuanInstructions, "Write nothing to SiYuan by default. Read /index and relevant /meta. Search notes and Pending. Never overwrite Pending. Skip known subjects unless the conclusion changed. Ignore extra details. No Git links, files, commands, tests, logs or raw scores. Use separate canonical notes: entity, protocol, issue (decision, evidence and cost). One sentence per type under 200 characters. Verify links. Use Ontology write_batch for notes and attr for user attributes. Verify results. Never alter provenance or review.");
-    assert.doesNotMatch(agentHandoff("http://localhost:1234/mcp"), /agent_uri|agent_ontology_doc_uri/);
-    assert.ok(agentHandoff("http://localhost:1234/mcp").endsWith(`${instructionMarker}\n${siyuanInstructions}`));
-    assert.match(agentHandoff("http://localhost:1234/mcp"), /Streamable HTTP and Authorization: Token <existing SiYuan API token>/);
+    assert.equal(agentHandoff("http://localhost:1234/mcp"), `1. Connect to http://localhost:1234/mcp (Streamable HTTP). Use Settings → About → API token:\n   Authorization: Token <SIYUAN API TOKEN>
+2. Pass agent_uri and agent_ontology_doc_uri explicitly on every write_batch per its schema.
+3. Replace only the plugin-marked paragraph in your persistent host/workspace system prompt:\n\n${instructionMarker}\n${siyuanInstructions}`);
 });
 
 test("Apply and reapply restore sidechat attributes without widening MCP or replacing unrelated settings", async t => {
