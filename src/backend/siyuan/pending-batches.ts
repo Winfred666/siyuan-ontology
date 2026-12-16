@@ -16,6 +16,8 @@ const notification = (item: PendingItem) => item.item_id.startsWith("tree-");
 const StoredBatch = PendingBatch.safeExtend({ labels: z.record(PendingId, z.string()).optional() });
 type StoredBatch = z.infer<typeof StoredBatch>;
 const publicBatch = ({ labels: _, ...batch }: StoredBatch) => batch;
+const sameSource = (batch: PendingBatch, source: PendingBatch | WriteBatch) =>
+    batch.agent_uri === source.agent_uri && batch.agent_ontology_doc_uri === source.agent_ontology_doc_uri;
 type Operation = WriteBatch["operations"][number];
 type Proposal = { target: PendingItem["target"]; attrs?: Record<string, string>; label?: string };
 type Warnings = Awaited<ReturnType<ReturnType<typeof createAgentNotes>["write"]>>["warnings"];
@@ -139,7 +141,7 @@ function createPendingBatches(api: ISiyuan) {
     async function apply(batch: StoredBatch, records: StoredBatch[], op: Operation, warn: (warnings: Warnings) => void): Promise<WriteBatchResult["results"][number]> {
         await notes.flush();
         const pending = records.flatMap(record => record.items.filter(item => active(item) && !notification(item)));
-        const cancellation = op.action === "delete_document" && records.filter(record => record.agent_uri === batch.agent_uri)
+        const cancellation = op.action === "delete_document" && records.filter(record => sameSource(record, batch))
             .flatMap(record => record.items).find(item => creation(item) && item.target.id === op.id);
         const prior = cancellation || "id" in op && pending.find(item => item.target.id === op.id);
         const previous = prior && records.find(record => record.items.includes(prior));
@@ -178,15 +180,17 @@ function createPendingBatches(api: ISiyuan) {
                 const dom = await request<string>("/api/lute/html2BlockDOM", { dom: html });
                 if (inspectAgentDOM(dom).size !== 1) throw new Error("Update one leaf at a time; insert new subtrees separately.");
             }
+            const { agent_uri, agent_ontology_doc_uri, reason } = parsed;
+            const source = agent_ontology_doc_uri.slice("siyuan://blocks/".length);
+            if ((await notes.readBlocks([source]))?.[0]?.type !== "d") throw new Error("The source must be an existing SiYuan document.");
             const records = await batches();
-            const { agent_uri, reason } = parsed;
             const id = parsed.batch_id ?? newId();
             let record = records.find(batch => batch.batch_id === id);
             if (!parsed.batch_id) {
-                record = { batch_id: id, batch_uri: `siyuan://plugins/ontology/pending?batch=${id}`, agent_uri, reason, items: [] };
+                record = { batch_id: id, batch_uri: `siyuan://plugins/ontology/pending?batch=${id}`, agent_uri, agent_ontology_doc_uri, reason, items: [] };
                 records.push(record);
             }
-            if (!record || record.agent_uri !== agent_uri || record.reason !== reason) throw new Error("Continue an open batch with its original agent session and reason.");
+            if (!record || !sameSource(record, parsed) || record.reason !== reason) throw new Error("Continue an open batch with its original agent session, source document and reason.");
             const results: WriteBatchResult["results"] = [];
             for (const [index, op] of parsed.operations.entries()) {
                 try { results.push(await apply(record, records, op, warnings => onWarnings?.(index, warnings))); }

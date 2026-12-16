@@ -4,6 +4,8 @@ export const PendingId = z.string().regex(/^[\w-]+$/);
 export const TargetId = z.string().regex(/^\d{14}-[a-z0-9]{7}$/);
 export const AgentUri = z.string().regex(/^[a-z][a-z\d+.-]*:(?:\/\/)?[^/\\?#\s]\S*$/i)
     .pipe(z.url({ protocol: /^(?!(?:javascript|data|vbscript)$)/i })).describe("Real session, issue, thread or run URI from the outer agent host. Never invent one.");
+const AgentOntologyDocUri = z.templateLiteral(["siyuan://blocks/", TargetId])
+    .describe("Existing SiYuan document for the source agent or platform: siyuan://blocks/<document-id>. Never infer it from the session link.");
 export const BatchReason = z.string().regex(/^[^\r\n\v\f\u0085\u2028\u2029]*$/, "Use one line.").trim().min(1)
     .refine(text => [...text].length <= 50, "Use at most 50 Unicode characters.").describe("One short sentence explaining why, at most 50 Unicode characters after trimming.");
 
@@ -24,7 +26,8 @@ export const WriteOperation = z.discriminatedUnion("action", [
     MoveDocument, DeleteDocument,
 ]);
 export const WriteBatch = z.strictObject({
-    agent_uri: AgentUri, reason: BatchReason, operations: z.array(WriteOperation).min(1).describe("Document moves and deletions execute immediately. Confirm acknowledges them; Reject cannot undo them."),
+    agent_uri: AgentUri, agent_ontology_doc_uri: AgentOntologyDocUri, reason: BatchReason,
+    operations: z.array(WriteOperation).min(1).describe("Document moves and deletions execute immediately. Confirm acknowledges them; Reject cannot undo them."),
     batch_id: PendingId.optional().describe("Continue an open batch; omit to start one."),
 });
 export type WriteBatch = z.infer<typeof WriteBatch>;
@@ -56,7 +59,9 @@ export const PendingItem = z.strictObject({
     ]),
 });
 export type PendingItem = z.infer<typeof PendingItem>;
-export const PendingBatch = PendingBatchLink.safeExtend({ agent_uri: AgentUri, reason: BatchReason, items: z.array(PendingItem) });
+export const PendingBatch = PendingBatchLink.safeExtend({
+    agent_uri: AgentUri, agent_ontology_doc_uri: AgentOntologyDocUri.optional(), reason: BatchReason, items: z.array(PendingItem),
+});
 export type PendingBatch = z.infer<typeof PendingBatch>;
 
 export const PendingDecision = z.strictObject({

@@ -37,7 +37,7 @@ const nativeWritePaths = {
 };
 export const requiredNativeDeny = Object.keys(nativeWritePaths).map(name => `native/backend/${name}`);
 const manualReview = ["plugin/frontend/ontology/accept_pending", "plugin/frontend/ontology/reject_pending"];
-const review = "Use write_batch for one or many edits. Put all operations for one logical change in one batch with a short reason and your real agent_uri. Continue with its batch_id, the same agent_uri and reason. Check each result; retry only failed operations. Leave decisions to the user in Pending.";
+const review = "Use write_batch for one or many edits. Put all operations for one logical change in one batch with a short reason. Continue with its batch_id, the same source and reason. Check each result; retry only failed operations. Leave decisions to the user in Pending.";
 
 const prefabManifest = z.object({
     catalog: z.record(z.string(), z.unknown()),

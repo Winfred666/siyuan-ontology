@@ -15,6 +15,7 @@ const [BOX, DOC, CHILD, DEST, FIRST, SECOND, CREATED, EXTRA] = [..."abcdefgh"].m
 const BATCH = "custom-ontology-batch-id", BEFORE = "custom-ontology-before-agent", URI = "custom-agent-uri";
 const PRIOR = "custom-ontology-before-agent-uri";
 const agent_uri = "https://example.org/session/review", reason = "Archive experiments";
+const agent_ontology_doc_uri = "siyuan://blocks/" + DEST;
 const move = { action: "move_document", id: DOC, destination_id: DEST };
 const remove = { action: "delete_document", id: DOC };
 const edit = (id, markdown) => ({ action: "update", id, markdown });
@@ -104,7 +105,7 @@ function fixture(t) {
         return {
             ...rpc,
             async write(operations, batch_id, overrides) {
-                const result = await pendingBatches(api).writeBatch({ agent_uri, reason, operations, batch_id, ...overrides });
+                const result = await pendingBatches(api).writeBatch({ agent_uri, agent_ontology_doc_uri, reason, operations, batch_id, ...overrides });
                 return WriteBatchResult.parse(result);
             },
             async decide(result, decision, item_ids = result.results.flatMap(r => r.item_ids)) {
@@ -115,6 +116,27 @@ function fixture(t) {
     const changes = () => calls.filter(c => ["removeDocByID","moveDocsByID","deleteBlock"].includes(c.route));
     return { ...load(), load, db, files, storage, client, calls, row, document, request, attrs, changes };
 }
+
+test("a missing or non-document source stops the batch before deletion", async t => {
+    const f = fixture(t);
+    for (const id of [EXTRA, FIRST]) {
+        await assert.rejects(f.write([remove], undefined, { agent_ontology_doc_uri: "siyuan://blocks/" + id }), /existing SiYuan document/);
+    }
+    assert.deepEqual(f.changes(), []);
+    assert.equal(f.files.size, 0);
+});
+
+test("legacy batches without a source document remain reviewable after reload", async t => {
+    const f = fixture(t);
+    const result = await f.write([edit(FIRST, "Proposed")]);
+    const path = "pending-batches/" + result.batch_id + ".json";
+    const record = await (await f.storage.get(path)).json();
+    delete record.agent_ontology_doc_uri;
+    await f.storage.put(path, JSON.stringify(record));
+    assert.deepEqual(await f.load().listPendingBatches(), [record]);
+    await f.load().decide(result, "reject");
+    assert.equal(f.row(FIRST).markdown, "Original");
+});
 
 test("one stored record, guarded preflight, scoped partial decisions survive reload", async t => {
     const f = fixture(t);
@@ -130,6 +152,7 @@ test("one stored record, guarded preflight, scoped partial decisions survive rel
     assert.deepEqual(partial.items.map(i => i.decision.status), ["accepted", "pending"]);
     assert.equal(partial.reason, reason);
     assert.equal(partial.agent_uri, agent_uri);
+    assert.equal(partial.agent_ontology_doc_uri, agent_ontology_doc_uri);
     assert(!f.attrs(FIRST)[BATCH] && !f.attrs(FIRST)[BEFORE]);
     assert.deepEqual(await f.load().listPendingBatches(), [partial]);
     await assert.rejects(f.load().decide(r, "accept"), /Stale/);
@@ -146,6 +169,7 @@ test("repeat writes with and without a batch ID supersede the previous owner and
     const initial = await f.write([edit(FIRST, "One")]);
     assert.equal(f.attrs(FIRST)[BATCH], initial.batch_id);
     await assert.rejects(f.write([edit(FIRST, "Other session")], initial.batch_id, { agent_uri: agent_uri + "#other" }), /session/);
+    await assert.rejects(f.write([edit(FIRST, "Other source")], initial.batch_id, { agent_ontology_doc_uri: "siyuan://blocks/" + DOC }), /source document/);
     const repeat = await f.write([edit(FIRST, "Two")], initial.batch_id);
     assert.equal(repeat.batch_uri, initial.batch_uri);
     assert.equal((await f.getPendingBatch(initial.batch_id)).items.length, 1);
@@ -293,12 +317,12 @@ test("read failure leaves Pending intact until the block is confirmed gone", asy
     assert(!f.calls.slice(count).some(c => ["getBlockAttrs", "setBlockAttrs"].includes(c.route)));
 });
 
-test("accepted creations and other sessions still produce deletion notifications", async t => {
+test("accepted creations and other sources still produce deletion notifications", async t => {
     const f = fixture(t);
-    for (const accepted of [true, false]) {
+    for (const other of [undefined, { agent_uri: agent_uri + "/other" }, { agent_ontology_doc_uri: "siyuan://blocks/" + DOC }]) {
         const r = await createNode(f);
-        if (accepted) await f.decide(r, "accept");
-        const deleted = await f.write([removeCreated], undefined, accepted ? {} : { agent_uri: agent_uri + "/other" });
+        if (!other) await f.decide(r, "accept");
+        const deleted = await f.write([removeCreated], undefined, other);
         const [batch] = await f.listPendingBatches();
         assert.deepEqual(batch.items.map(item => item.target.action), ["delete_document"]);
         await f.decide(deleted, "accept");
@@ -375,6 +399,7 @@ test("one batch continues across heading siblings", async t => {
     assert.deepEqual(continued.results.map(r => r.status), ["applied", "applied"]);
     const [batch] = await f.load().listPendingBatches();
     assert.equal(batch.agent_uri, agent_uri);
+    assert.equal(batch.agent_ontology_doc_uri, agent_ontology_doc_uri);
     assert.equal(batch.reason, reason);
     assert.equal(batch.batch_id, start.batch_id);
     assert.deepEqual(batch.items.map(i => i.target.id), [SECOND, FIRST]);

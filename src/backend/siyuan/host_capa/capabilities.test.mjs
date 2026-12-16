@@ -15,7 +15,7 @@ const ROOT = '20261211000000-aaaaaaa', BLOCK = '20261211000000-bbbbbbb';
 const URI = 'https://example.org/session/test';
 const update = markdown => ({ action: 'update', id: BLOCK, markdown });
 const createNode = markdown => ({ action: 'create_node', notebook: ROOT, path: '/New', near: BLOCK, type: 'project', markdown });
-const batch = (...operations) => ({ agent_uri: URI, reason: 'Revise examples', operations });
+const batch = (...operations) => ({ agent_uri: URI, agent_ontology_doc_uri: 'siyuan://blocks/' + ROOT, reason: 'Revise examples', operations });
 
 test('one batch validates the entire reason, provenance and every payload before mutation', async () => {
     const f = registry(), calls = [];
@@ -33,6 +33,7 @@ test('one batch validates the entire reason, provenance and every payload before
     const input = batch(update('Ready'));
     for (const reason of ['   ', 'line\nbreak', 'line\r', '😀'.repeat(51)]) await assert.rejects(handler({ ...input, reason }));
     for (const agent_uri of ['', 'missing-uri', 'javascript:alert(1)', 'data:text/plain,test']) await assert.rejects(handler({ ...input, agent_uri }));
+    for (const agent_ontology_doc_uri of [undefined, URI, 'siyuan://blocks/invalid']) await assert.rejects(handler({ ...input, agent_ontology_doc_uri }));
     await assert.rejects(handler(batch()));
     await assert.rejects(handler(batch(update('{: custom-foo="invalid"}'))), /IAL/);
     for (const type of [undefined, '   ']) await assert.rejects(handler(batch(update('Ready'), { ...createNode('New'), type })), /type must be nonblank/);
@@ -111,9 +112,10 @@ test('registers one native table with strict schemas/effects, publishes host IDs
     assert.deepEqual(attr.actionEffects.set, { localRead: true, localWrite: true });
     const { record, handler: write } = f.tools.get('write_batch');
     assert.ok(record.description.includes(contract.review));
-    assert.match(contract.review, /one logical change.*batch_id.*same agent_uri and reason/);
+    assert.doesNotMatch(record.description, /agent_uri|agent_ontology_doc_uri/);
+    assert.match(contract.review, /one logical change.*batch_id.*same source and reason/);
     assert.deepEqual(record.effects, { localRead: true, localWrite: true });
-    assert.deepEqual(record.inputSchema.required, ['agent_uri', 'reason', 'operations']);
+    assert.deepEqual(record.inputSchema.required, ['agent_uri', 'agent_ontology_doc_uri', 'reason', 'operations']);
     assert(!record.inputSchema.properties.reason.pattern.includes('\\u'));
     await assert.rejects(write(batch({ ...update('x'), attrs: {} })));
     await assert.rejects(write(batch({ action: 'accept', id: BLOCK })));
