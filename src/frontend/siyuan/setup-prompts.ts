@@ -15,7 +15,7 @@ export function setupInstructions(content: string) {
 }
 
 export function agentHandoff(endpoint: string) {
-    return `Connect to ${endpoint} using Streamable HTTP and Authorization: Token <existing SiYuan API token> (Settings > About > API token). Use the plugin's registered tools and supply your real conversation/issue URI as agent_uri for mutations.
+    return `Connect to ${endpoint} using Streamable HTTP and Authorization: Token <existing SiYuan API token> (Settings > About > API token). Follow the input schema of each registered tool.
 Replace only the plugin-owned marked paragraph in your persistent host/workspace system prompt; preserve all other text:
 
 ${instructionMarker}

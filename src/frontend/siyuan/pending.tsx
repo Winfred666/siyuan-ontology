@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Check, ChevronDown, ChevronRight, FilePlus2, FolderInput, FolderMinus, Minus, Pencil, Plus, Undo2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FilePlus2, FolderInput, FolderMinus, Link, Minus, Pencil, Plus, Undo2 } from "lucide-react";
 import { fetchSyncPost, getFrontend, openMobileFileById, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
-import type { PendingBatch, PendingDecision } from "../../contracts/pending-batch";
+import type { PendingDecision } from "../../contracts/pending-batch";
 import { openAgentUri } from "./agent-blocks";
 import type { CharRange } from "./agent-text-diff";
+import { NativeDocumentIcon } from "./document-icon";
 import { registerPendingCapabilities } from "./pending-capabilities";
 import { canReject, decide, inlineReview, listPendingCards, reviewChanges, type Change } from "./pending-review";
 
@@ -60,7 +61,7 @@ export function Preview({ change, open }: { change: Change; open: () => void }) 
 }
 
 interface CardProps {
-    batch: PendingBatch & { summary: string };
+    batch: Awaited<ReturnType<typeof listPendingCards>>[number];
     plugin: Plugin;
     focus?: { batchId: string; blockId?: string };
     openOpenUiUri: (uri: string) => boolean;
@@ -74,7 +75,7 @@ export function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: Card
     const [loadError, setLoadError] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
-    const { batch_id, reason, agent_uri, items, summary } = batch;
+    const { batch_id, reason, agent_uri, items, summary, source } = batch;
     const frontend = getFrontend();
     const mobile = frontend === "browser-mobile" || frontend === "mobile";
     const createdBase36 = /^([0-9a-z]{8})-[0-9a-z]+$/.exec(batch_id)?.[1];
@@ -133,8 +134,10 @@ export function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: Card
                 </span>
             </button>
             <DecisionButtons all rejectable={items.some(canReject)} busy={busy} apply={apply} />
-            <button className="ontology-pending-source" type="button" title={agent_uri}
-                onClick={() => openAgentUri(agent_uri, openOpenUiUri)}>{agent_uri}</button>
+            <button className="ontology-pending-source" type="button" aria-label="Open agent source"
+                title={source ? `${source.title}\n${agent_uri}` : agent_uri} onClick={() => openAgentUri(agent_uri, openOpenUiUri)}>
+                {source ? <NativeDocumentIcon icon={source.icon} size={15} /> : <Link size={15} />}
+            </button>
         </header>
         {error && <div role="alert">{error}</div>}
         {expanded && loadError && <div role="alert">{loadError}</div>}

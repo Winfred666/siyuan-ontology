@@ -9,6 +9,10 @@ import ts from "typescript";
 const sdk = `data:text/javascript;base64,${Buffer.from(`
     export const state = { rows: [] };
     export const fetchSyncPost = async (route, body) => {
+        if (route === "/api/attr/batchGetBlockAttrs") {
+            state.sourceIds = body.ids;
+            return { code: 0, data: state.docs };
+        }
         if (route !== "/api/query/sql") throw Error(route);
         state.query = body.stmt;
         return { code: 0, data: state.rows };
@@ -20,6 +24,7 @@ const { state } = await import(sdk);
 const hooks = registerHooks({
     resolve(name, context, next) {
         if (name === "siyuan") return next(sdk, context);
+        if (name === "./document-icon") return next(name + ".tsx", context);
         return next(name.startsWith(".") && !/\.\w+$/.test(name) ? name + ".ts" : name, context);
     },
     load(url, context, next) {
@@ -86,6 +91,33 @@ test("collapsed cards show local creation time and active folders without loadin
         assert.match(html, /aria-expanded="false".*>2 in sandbox, topology<\/small>/);
         assert(html.includes(`<time dateTime="${created.toISOString()}">${created.toLocaleDateString()} <span>${time}</span></time>`));
     }
+});
+
+test("source buttons use live document attributes, never the session URL or a saved icon", async t => {
+    const previous = globalThis.window;
+    globalThis.window = { siyuan: {} };
+    t.after(() => { if (previous) globalThis.window = previous; else delete globalThis.window; });
+    const sourced = { ...batch, batch_id: "sourced", agent_ontology_doc_uri: "siyuan://blocks/" + child };
+    const call = { listPendingBatches: async () => [batch, sourced] };
+    const cards = async () => (await listPendingCards({ kernel: { rpc: { call } } }))
+        .map(batch => renderToStaticMarkup(createElement(BatchCard, { batch })));
+    state.docs = { [child]: { type: "doc", title: "Source", icon: "1f680" } };
+    const [legacy, current] = await cards();
+    assert.deepEqual(state.sourceIds, [child]);
+    assert.match(legacy, /lucide-link/);
+    assert(legacy.includes(`title="${batch.agent_uri}"`));
+    assert(current.includes(`title="Source\n${batch.agent_uri}"`));
+    assert.match(current, /🚀/);
+    for (const card of [legacy, current]) {
+        assert.equal(card.split("ontology-pending-source").length, 2);
+        assert(!card.includes(`>${batch.agent_uri}<`));
+    }
+    state.docs[child] = { type: "doc", title: "Renamed", icon: "uploaded/source.png" };
+    const updated = (await cards())[1];
+    assert(updated.includes(`title="Renamed\n${batch.agent_uri}"`));
+    assert(updated.includes('src="/emojis/uploaded/source.png"'));
+    state.docs[child] = null;
+    assert.match((await cards())[1], /lucide-link/);
 });
 
 test("cards combine saved and live paths deepest first and distinguish root documents from unknown paths", async () => {

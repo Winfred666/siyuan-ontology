@@ -27,6 +27,9 @@ function deletedLabels(plugin: Plugin, batch: PendingBatch) {
 export async function listPendingCards(plugin: Plugin) {
     const batches = await listActive(plugin);
     const ids = targetIds(batches.flatMap(batch => batch.items).filter(item => !deleted(item)));
+    const sourceIds = batches.map(batch => batch.agent_ontology_doc_uri?.slice("siyuan://blocks/".length));
+    const documents = [...new Set(sourceIds.filter(id => id !== undefined))];
+    const attrs = documents.length ? fetchSyncPost("/api/attr/batchGetBlockAttrs", { ids: documents }).catch(() => undefined) : undefined;
     const paths = new Map<string, string>();
     if (ids) {
         const result = await fetchSyncPost("/api/query/sql", {
@@ -36,7 +39,11 @@ export async function listPendingCards(plugin: Plugin) {
             if (typeof row?.id === "string" && typeof row.hpath === "string") paths.set(row.id, row.hpath);
         }
     }
-    return Promise.all(batches.map(async batch => {
+    const sources = await attrs;
+    return Promise.all(batches.map(async (batch, index) => {
+        const id = sourceIds[index];
+        const doc = id && sources?.code === 0 ? sources.data[id] : undefined;
+        const source = doc?.type === "doc" ? { title: doc.title, icon: doc.icon } : undefined;
         const labels = await deletedLabels(plugin, batch)?.catch(() => undefined);
         const parents = new Set<string>();
         for (const item of batch.items) {
@@ -52,7 +59,7 @@ export async function listPendingCards(plugin: Plugin) {
         const names = new Set(folders.reverse().flat());
         if (parents.has("/")) names.add("/");
         const summary = names.size ? `${batch.items.length} in ${[...names].join(", ")}` : String(batch.items.length);
-        return { ...batch, summary };
+        return { ...batch, summary, source };
     }));
 }
 
