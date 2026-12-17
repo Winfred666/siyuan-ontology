@@ -10,13 +10,16 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse, Response
 
-from . import commands
+from . import commands, file_api
 from .command_stream import CommandResponse
 from .elevation import Elevation, answer
 
-app = FastAPI(redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(lifespan=file_api.lifespan, redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None)
 trusted_origin = os.environ.get('ONTOLOGY_TRUSTED_ORIGIN')
-app.add_middleware(CORSMiddleware, allow_origins=[trusted_origin or '*'], allow_methods=['POST'], allow_headers=['Content-Type'])
+app.add_middleware(CORSMiddleware, allow_origins=[trusted_origin or '*'],
+                   allow_methods=['POST', 'GET', 'HEAD', 'PUT'],
+                   allow_headers=['Content-Type', 'If-Match', 'If-None-Match', 'Range'],
+                   expose_headers=['ETag', 'Content-Range', 'Accept-Ranges'])
 
 
 async def read_body(request: Request):
@@ -46,6 +49,15 @@ def require_trusted(request: Request):
         raise HTTPException(403, 'Trusted host required')
 
 
+def check_origin(request: Request):
+    if trusted_origin and 'origin' in request.headers:
+        require_trusted(request)
+
+
+app.add_api_route('/fs/{runtime}/{path:path}', file_api.files, methods=['GET', 'HEAD', 'PUT'],
+                  dependencies=[Depends(check_origin)])
+
+
 @app.post('/exec/auth', dependencies=[Depends(require_trusted)])
 def authorize(data: Annotated[dict, Depends(read_json)]):
     answer(data)
@@ -57,10 +69,10 @@ def execute(request: Request, data: Annotated[dict, Depends(read_json)]):
     elevate = data.pop('elevate', False)
     if not isinstance(elevate, bool):
         raise TypeError('expected boolean elevate')
-    if elevate or (trusted_origin and 'origin' in request.headers):
-        require_trusted(request)
     if elevate:
+        require_trusted(request)
         return CommandResponse(data, Elevation())
+    check_origin(request)
     if data.get('stream') is True:
         return CommandResponse(data)
     return JSONResponse(commands.execute(data), headers={'Cache-Control': 'no-store'})
