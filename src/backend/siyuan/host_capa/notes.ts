@@ -21,7 +21,7 @@ export function nativeID(value: string) {
 }
 
 export function agentMarkdown(value: string) {
-    if (/\{:[^\n]*\}|<\/?(?:div|iframe|script)\b/i.test(value)) throw new Error("Use Markdown content without native IAL/DOM or embedded executable HTML. Attributes are owned by the guarded writer.");
+    if (/\{:[^\n]*\}|<\/?(?:div|iframe|script)\b/i.test(value)) throw new Error("Use Markdown content without native IAL/DOM, div, iframe or script tags. Attributes are owned by the guarded writer.");
     checkMarkdownLinks(value.replace(/\r\n?/g, "\n"));
     return value;
 }

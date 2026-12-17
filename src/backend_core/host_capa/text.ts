@@ -26,7 +26,7 @@ export function inspectAgentDOM(dom: string): Map<string, AgentBlock> {
             if (stack[stack.length - 1]?.editable) for (const block of owners()) block.visible += nativeText(token).replace(/[\u200b\u2060]/g, "");
             continue;
         }
-        const tag = /^<\/?([\w-]+)/.exec(token)?.[1]?.toLowerCase();
+        const tag = token.match(/^<\/?([\w-]+)/)?.[1]?.toLowerCase();
         if (!tag) continue;
         if (token.startsWith("</")) {
             let index = stack.length - 1;

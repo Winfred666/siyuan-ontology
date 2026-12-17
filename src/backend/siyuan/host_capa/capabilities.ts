@@ -56,7 +56,7 @@ const prefabManifest = z.object({
 const prefabProps = z.object({ params: z.object({ properties: z.record(z.string(), z.unknown()) }) });
 
 function liveManifest(schemasCjs?: string) {
-    const banner = schemasCjs && /^\/\/ Prefab manifest: (.+)/.exec(schemasCjs);
+    const banner = schemasCjs?.match(/^\/\/ Prefab manifest: (.+)/);
     if (!banner) return;
     try {
         return prefabManifest.parse(JSON.parse(banner[1]));
@@ -154,7 +154,7 @@ export function createAgentCapabilities(api: ISiyuan) {
         stopped = false;
         try {
             await bind("write_batch", WriteBatch, prefabFirst + review + "\ncreate_node requires type (e.g. project for type/project); see meta/ for vault types.\n"
-                + "Document moves and deletions execute immediately. Confirm acknowledges them; Reject cannot undo them. Written blocks: id, type, content. SiYuan blocks.type: d/p/h/c/custom (document/paragraph/heading/code/custom). " + proseRule, async input => {
+                + "Document moves and deletions take effect immediately. Confirm acknowledges them; Reject cannot undo them. Written blocks: id, type, content. SiYuan blocks.type: d/p/h/c/custom (document/paragraph/heading/code/custom). " + proseRule, async input => {
                 for (const op of input.operations) if (op.action === "create_node") validatePath(op.path);
                 const checks = input.operations.map(op => inspectMarkdown("markdown" in op ? op.markdown : ""));
                 const sources = checks.flatMap(check => check.sources);
