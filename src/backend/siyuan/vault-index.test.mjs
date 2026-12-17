@@ -14,9 +14,9 @@ const { readVaultIndex } = backend;
 test('native Markdown links resolve block endpoints to documents and share reference deduplication', async t => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  db.exec(`CREATE TABLE blocks (id TEXT, root_id TEXT, type TEXT, content TEXT, box TEXT, path TEXT, markdown TEXT, tag TEXT DEFAULT '');
-    CREATE TABLE refs (root_id TEXT, def_block_root_id TEXT);
-    CREATE TABLE spans (block_id TEXT, root_id TEXT, type TEXT, markdown TEXT);`);
+  db.prepare("CREATE TABLE blocks (id TEXT, root_id TEXT, type TEXT, content TEXT, box TEXT, path TEXT, markdown TEXT, tag TEXT DEFAULT '')").run();
+  db.prepare('CREATE TABLE refs (root_id TEXT, def_block_root_id TEXT)').run();
+  db.prepare('CREATE TABLE spans (block_id TEXT, root_id TEXT, type TEXT, markdown TEXT)').run();
   const [frame, left, right, outside, leftBlock, rightBlock] = ['aaaaaaa', 'bbbbbbb', 'ccccccc', 'ddddddd', 'eeeeeee', 'fffffff']
     .map(suffix => `20261205000000-${suffix}`);
   const insertBlock = db.prepare('INSERT INTO blocks (id, root_id, type, content, box, path, markdown) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -57,9 +57,9 @@ test('failed native reads do not silently replace a prefab with empty content', 
 test('index forwards native OpenUI blocks in document order without parsing source or code fences', async t => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  db.exec(`CREATE TABLE blocks (id TEXT, root_id TEXT, type TEXT, content TEXT, box TEXT, path TEXT, markdown TEXT, tag TEXT DEFAULT '');
-    CREATE TABLE refs (root_id TEXT, def_block_root_id TEXT);
-    CREATE TABLE spans (root_id TEXT, type TEXT, markdown TEXT);`);
+  db.prepare("CREATE TABLE blocks (id TEXT, root_id TEXT, type TEXT, content TEXT, box TEXT, path TEXT, markdown TEXT, tag TEXT DEFAULT '')").run();
+  db.prepare('CREATE TABLE refs (root_id TEXT, def_block_root_id TEXT)').run();
+  db.prepare('CREATE TABLE spans (root_id TEXT, type TEXT, markdown TEXT)').run();
   const insert = db.prepare('INSERT INTO blocks (id, root_id, type, content, box, path, markdown) VALUES (?, ?, ?, ?, ?, ?, ?)');
   insert.run('doc', 'doc', 'd', 'Document', 'box', '/doc.sy', '');
   for (const [id, type, source, prefix] of [['native', 'custom', 'root = Text("native")', ';;;ontology/openui'],
@@ -86,7 +86,7 @@ test('index forwards native OpenUI blocks in document order without parsing sour
   assert.deepEqual(node.prefab, { type: 'openui', source: 'root = Text("native")', blockId: 'native' });
   first = 'invalid';
   assert.deepEqual((await readVaultIndex()).nodes[0].prefab, { type: 'openui', source: 'broken source', blockId: 'invalid' });
-  db.exec("DELETE FROM blocks WHERE id IN ('native', 'invalid')");
+  db.prepare("DELETE FROM blocks WHERE id IN ('native', 'invalid')").run();
   assert.equal((await readVaultIndex()).nodes[0].prefab, undefined);
   assert.equal(db.prepare("SELECT content FROM blocks WHERE id = 'code'").get().content, 'root = Text("code")');
   db.prepare("UPDATE blocks SET tag = ? WHERE id = 'doc'").run('#topic/project# #prototype#');

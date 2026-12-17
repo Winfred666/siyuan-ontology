@@ -3,7 +3,6 @@ import { createPluginBackend } from "./backend";
 import { createKernelRequest } from "./api";
 import { PrefabBundleMethod, PrefabBundlePath } from "../../contracts/prefab-bundle";
 import { prefabSlot } from "./prefabs";
-import { CommandConfiguration } from "./command-config";
 import { createAgentCapabilities } from "./host_capa/capabilities";
 import type {
     CaptureBroadcast,
@@ -29,19 +28,16 @@ export class CaptureService {
     private readonly boundMethods: string[] = [];
 
     private readonly prefabs;
-    private readonly commands: CommandConfiguration;
     private readonly capabilities: ReturnType<typeof createAgentCapabilities>;
 
     constructor(private readonly api: kernel.ISiyuan) {
         this.prefabs = prefabSlot(api);
-        this.commands = new CommandConfiguration(api);
         this.capabilities = createAgentCapabilities(api);
     }
 
     async start(): Promise<void> {
         this.stopped = false;
         await this.prefabs.load();
-        await this.commands.load();
         this.config = await this.readJson(CONFIG_FILE, this.config);
         this.recentCaptures = await this.readJson(HISTORY_FILE, []);
         if (this.stopped) return;
@@ -94,12 +90,6 @@ export class CaptureService {
                 return { statusCode: 204 };
             }
             if (path === "/agent/capabilities" && method === "GET") return jsonResponse(200, this.capabilities.contract());
-            if (path === "/command/config" && method === "GET") {
-                return jsonResponse(200, this.commands.snapshot());
-            }
-            if (path === "/command/config" && method === "PUT") {
-                return jsonResponse(200, await this.commands.update(await readJsonBody(request)));
-            }
             if (method === "GET" && path === "/status") {
                 return jsonResponse(200, this.snapshot());
             }

@@ -23,8 +23,8 @@ const edit = (id, markdown) => ({ action: "update", id, markdown });
 function fixture(t) {
     const db = new DatabaseSync(":memory:");
     t.after(() => db.close());
-    db.exec(`CREATE TABLE blocks(id TEXT PRIMARY KEY, root_id, parent_id, box, path, hpath, type, content, markdown, hash);
-        CREATE TABLE attributes(block_id, name, value, PRIMARY KEY(block_id,name));`);
+    db.prepare("CREATE TABLE blocks(id TEXT PRIMARY KEY, root_id, parent_id, box, path, hpath, type, content, markdown, hash)").run();
+    db.prepare("CREATE TABLE attributes(block_id, name, value, PRIMARY KEY(block_id,name))").run();
     const row = id => db.prepare("SELECT * FROM blocks WHERE id=?").get(id);
     const attrs = id => Object.fromEntries(db.prepare("SELECT name,value FROM attributes WHERE block_id=?").all(id).map(a => [a.name, a.value]));
     function add(id, root, path, content) {
