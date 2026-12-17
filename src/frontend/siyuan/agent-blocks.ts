@@ -1,13 +1,15 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Check, Link, Undo2 } from "lucide-react";
-import { fetchSyncPost, getAllModels, showMessage, type IEventBusMap, type IProtyle, type Plugin } from "siyuan";
+import * as siyuan from "siyuan";
+import type { IEventBusMap, IProtyle, Plugin } from "siyuan";
 
 import { clearDeletionHint, collectEditableText, highlightChanges, MODIFIED_BLOCKS, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights } from "./agent-native-diff";
 import { BATCH_ID, BEFORE_AGENT, NEW_BLOCK, acceptAgentBlock, revertAgentBlock } from "./agent-snapshot";
 import { diffText } from "./agent-text-diff";
 import type { registerPendingDock } from "./pending";
 
+const { fetchSyncPost, getAllModels, getFrontend, showMessage } = siyuan;
 const linkLabel = (batch: string | null) => batch ? "Review Pending diff" : "Open agent source";
 const actionIcon = (Icon: typeof Link, key: string, label: string) => createElement(Icon, {
     key, className: `ontology-agent-${key}`, size: 16, role: "button", tabIndex: 0, "aria-label": label,
@@ -27,6 +29,7 @@ export function openAgentUri(uri: string, openInternalUri: (uri: string) => bool
 }
 
 export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string) => boolean, pending: ReturnType<typeof registerPendingDock>) {
+    const mobileWeb = getFrontend() === "browser-mobile";
     let active = true;
     const editors = new Map<HTMLElement, { refresh: () => void; clearTitle: (ids: string[]) => void; dispose: () => void }>();
     const editorHighlights = new Map<HTMLElement, Range[]>();
@@ -111,7 +114,8 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             const selecting = selection && !selection.isCollapsed && preview.contains(selection.anchorNode);
             const hovered = inside(underPointer) || selecting ? retained : find(underPointer);
             const focused = inside(doc.activeElement) ? retained
-                : content.contains(doc.activeElement) ? find(doc.getSelection()?.focusNode ?? doc.activeElement) : undefined;
+                : mobileWeb ? find(selection?.focusNode ?? null)
+                : content.contains(doc.activeElement) ? find(selection?.focusNode ?? doc.activeElement) : undefined;
             target = hovered || focused || undefined;
             if (!target) { hide(); return; }
             const rect = target.getBoundingClientRect();
