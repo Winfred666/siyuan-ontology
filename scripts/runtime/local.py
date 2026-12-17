@@ -1,46 +1,15 @@
 import json
-import os
 import shutil
 import subprocess
 import sys
-import urllib.request
 from pathlib import Path
 
 
-def connection(workspace):
+def check_workspace(workspace):
     conf = json.loads((workspace / 'conf/conf.json').read_text())
     native_workspace = Path(conf['system']['workspaceDir'])
     if native_workspace.resolve() != workspace.resolve():
         raise ValueError('The native configuration belongs to another workspace.')
-    windows = sys.platform == 'win32'
-    kernel = str(Path(conf['system']['appDir']) / ('kernel/SiYuan-Kernel.exe' if windows else 'kernel/SiYuan-Kernel'))
-    registry = Path(conf['system']['homeDir']) / '.config/siyuan/port.json'
-    for pid, port in json.loads(registry.read_text()).items():
-        if windows:
-            from service import powershell
-            process = json.loads(powershell(f'Get-CimInstance Win32_Process -Filter "ProcessId={int(pid)}" '
-                '| Select-Object ExecutablePath,CommandLine | ConvertTo-Json -Compress').stdout or 'null')
-            if not process or os.path.normcase(process['ExecutablePath'] or '') != os.path.normcase(kernel):
-                continue
-            command = (process['CommandLine'] or '').casefold()
-        else:
-            command = subprocess.run(['ps', '-p', str(int(pid)), '-o', 'command='],
-                                     check=False, capture_output=True, text=True).stdout
-        if ((windows or kernel in command) and (str(native_workspace).casefold() if windows else str(native_workspace)) in command
-                and '--workspace' in command and 0 < int(port) < 65536):
-            os.environ['SIYUAN_URL'] = f'http://127.0.0.1:{int(port)}'
-            os.environ['SIYUAN_TOKEN'] = conf['api']['token']
-            return
-    raise ValueError('Open this workspace in SiYuan before running setup.')
-
-
-def bind_execution(endpoint):
-    body = {'endpoint': endpoint, 'runtime': 'mac', 'cwd': str(Path.home())}
-    req = urllib.request.Request(os.environ['SIYUAN_URL'] + '/plugin/private/ontology/command/config',
-        data=json.dumps(body).encode(), method='PUT',
-        headers={'Content-Type': 'application/json', 'Authorization': 'Token ' + os.environ['SIYUAN_TOKEN']})
-    with urllib.request.urlopen(req, timeout=60) as response:
-        json.load(response)
 
 
 def runtime_path():
@@ -48,6 +17,7 @@ def runtime_path():
 
 
 def install(workspace):
+    check_workspace(workspace)
     windows = sys.platform == 'win32'
     uv = shutil.which('uv') or str(Path.home() / ('.local/bin/uv.exe' if windows else '.local/bin/uv'))
     if not Path(uv).is_file():
@@ -83,15 +53,9 @@ if __name__ == '__main__':
         marker = source.with_name('workspace.json')
         workspace = Path(json.loads(marker.read_text())) if marker.exists() else source.parents[4]
         if sys.argv[2] == 'install':
-            connection(workspace)
             runtime = install(workspace)
             endpoint = configure(runtime, True)
-            try:
-                bind_execution(endpoint)
-            except BaseException:
-                configure(runtime, False)
-                raise
-            message = 'Execution service installed. You can close this terminal. See Setup for the stop command.'
+            message = f'Execution service installed at {endpoint}. You can close this terminal. See Setup for the stop command.'
         else:
             runtime = runtime_path()
             configure(runtime, False)
@@ -101,4 +65,4 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         pass
     except (OSError, ValueError, subprocess.SubprocessError):
-        sys.exit('Local setup failed. Open the workspace in SiYuan and run its installer again.')
+        sys.exit('Local setup failed. Check the workspace and try again.')

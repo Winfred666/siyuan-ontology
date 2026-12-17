@@ -11,33 +11,21 @@ from service import configure, service_file
 
 
 class UserServiceTest(unittest.TestCase):
-    def test_connection_accepts_the_same_native_workspace_through_a_path_alias(self):
-        from local import connection
+    def test_workspace_check_accepts_a_path_alias(self):
+        from local import check_workspace
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             workspace = home / 'native notes'
             (workspace / 'conf').mkdir(parents=True)
             alias = home / 'launch notes'
             alias.symlink_to(workspace, target_is_directory=True)
-            (home / '.config/siyuan').mkdir(parents=True)
-            (home / '.config/siyuan/port.json').write_text('{"41":1234}')
-            kernel = str(home / 'app/kernel/SiYuan-Kernel')
-            conf = {'system': {'appDir': str(home / 'app'), 'homeDir': str(home), 'workspaceDir': str(alias)},
-                    'api': {'token': 'private-token'}}
-            (workspace / 'conf/conf.json').write_text(json.dumps(conf))
-            with patch('local.subprocess.run') as run, patch.dict(os.environ):
-                run.return_value.stdout = f'{kernel} serve --workspace {alias} --port 0'
-                for path in (alias, alias.resolve()):
-                    connection(path)
-                    self.assertEqual(os.environ['SIYUAN_URL'], 'http://127.0.0.1:1234')
-                    self.assertEqual(os.environ['SIYUAN_TOKEN'], 'private-token')
-                run.return_value.stdout = f'{kernel} serve --workspace {home / "other"} --port 0'
-                with self.assertRaises(ValueError):
-                    connection(workspace)
-                conf['system']['workspaceDir'] = str(home / 'other')
-                (workspace / 'conf/conf.json').write_text(json.dumps(conf))
-                with self.assertRaises(ValueError):
-                    connection(workspace)
+            config = workspace / 'conf/conf.json'
+            config.write_text(json.dumps({'system': {'workspaceDir': str(alias)}}))
+            check_workspace(alias)
+            check_workspace(workspace)
+            config.write_text(json.dumps({'system': {'workspaceDir': str(home / 'other')}}))
+            with self.assertRaises(ValueError):
+                check_workspace(workspace)
 
     def test_native_managers_own_the_process_without_native_credentials(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -80,36 +68,22 @@ class UserServiceTest(unittest.TestCase):
                     self.assertFalse(path.exists())
                     configure(runtime, False)
 
-    def test_windows_installer_and_connection_use_native_paths_and_process_identity(self):
-        from local import connection, install, write_status
+    def test_windows_installer_uses_native_paths(self):
+        from local import install, write_status
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             workspace = home / "CEO's notes"
             (workspace / 'conf').mkdir(parents=True)
             (workspace / 'data/plugins/ontology/runtime').mkdir(parents=True)
-            (home / '.config/siyuan').mkdir(parents=True)
-            (home / '.config/siyuan/port.json').write_text('{"41":1234}')
-            kernel = str(home / 'app/kernel/SiYuan-Kernel.exe')
-            conf = {'system': {'appDir': str(home / 'app'), 'homeDir': str(home), 'workspaceDir': str(workspace)},
-                    'api': {'token': 'private-token'}}
-            (workspace / 'conf/conf.json').write_text(json.dumps(conf))
+            (workspace / 'conf/conf.json').write_text(json.dumps({'system': {'workspaceDir': str(workspace)}}))
             with patch('local.sys.platform', 'win32'), patch('local.Path.home', return_value=home), \
-                    patch('local.shutil.which', return_value=__file__), patch('local.subprocess.run') as run, \
-                    patch('service.powershell') as ps, patch.dict(os.environ):
-                ps.return_value.stdout = json.dumps({'ExecutablePath': kernel, 'CommandLine': f'"{kernel}" --workspace "{workspace}"'})
-                connection(workspace)
-                self.assertEqual(os.environ['SIYUAN_URL'], 'http://127.0.0.1:1234')
-                self.assertEqual(os.environ['SIYUAN_TOKEN'], 'private-token')
-                self.assertIn('Win32_Process', ps.call_args.args[0])
+                    patch('local.shutil.which', return_value=__file__), patch('local.subprocess.run') as run:
                 runtime = install(workspace)
                 write_status(workspace, runtime)
                 self.assertIn('--frozen', run.call_args.args[0])
                 self.assertEqual(json.loads((workspace / 'data/storage/petal/ontology/installation.json').read_text()),
                                  {'service': False})
                 self.assertTrue((runtime / 'workspace.json').is_file())
-                ps.return_value.stdout = json.dumps({'ExecutablePath': '/wrong/kernel.exe', 'CommandLine': f'--workspace "{workspace}"'})
-                with self.assertRaises(ValueError):
-                    connection(workspace)
 
 
 if __name__ == '__main__':

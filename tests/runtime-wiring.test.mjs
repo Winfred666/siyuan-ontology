@@ -12,7 +12,7 @@ test('runtime package includes execution and its installer, without test modules
     'scripts/runtime/pyproject.toml': '[project]',
     'scripts/runtime/uv.lock': 'version = 1',
     'scripts/runtime/.python-version': '3.12',
-    'scripts/runtime/local.py': 'def connection(): pass',
+    'scripts/runtime/local.py': 'def install(): pass',
     'scripts/runtime/service.py': 'def configure(): pass',
     'scripts/runtime/install.command': '#!/bin/sh',
     'scripts/runtime/install.ps1': '$ErrorActionPreference = "Stop"',
