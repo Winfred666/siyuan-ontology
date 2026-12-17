@@ -5,7 +5,7 @@ import { z } from "zod/v4";
 import { mediaType, remoteMedia } from "./RemoteMedia.props";
 import { HttpMedia } from "./http-media";
 import { mediaUrl } from "./media-url";
-import { readFile, errorMessage } from "./runtime-files";
+import { readJson, errorMessage } from "./runtime-files";
 import { useVisibleReads } from "./visible-reads";
 import "./runtime-prefabs.css";
 
@@ -29,7 +29,7 @@ const Player = memo(MediaFile);
 function LiveMedia({ path, runtime }: { path: string; runtime: string }) {
     const { ref, options } = useVisibleReads();
     const { data: items = [], error, isLoading } = useSWR(["media", runtime, path], async () =>
-        list.parse(JSON.parse(await readFile(runtime, "/", path))), options);
+        list.parse(await readJson(runtime, "/", path)), options);
     const [selected, setSelected] = useState("");
     const item = items.find(entry => entry.src === selected) ?? items[0];
     useEffect(() => { if (item) setSelected(item.src); }, [item?.src]);

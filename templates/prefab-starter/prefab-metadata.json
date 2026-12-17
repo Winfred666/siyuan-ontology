@@ -1,9 +1,9 @@
 {
     "catalog": {
         "Diagram": { "description": "Render D2 source in code." },
-        "FileExplorer": { "description": "Browse path under cwd on the selected runtime. Edit text or preview images, video and audio over HTTP (set FILE_BASE_URL at prefab build)." },
+        "FileExplorer": { "description": "Browse path under cwd on the selected runtime. Edit text or preview images, video and audio over HTTP (set FILE_BASE_URL or EXEC_BASE_URL at prefab build)." },
         "Git": { "description": "Inspect changes and history for an absolute repository cwd." },
-        "RemoteMedia": { "description": "RemoteMedia(src, runtime?, type?): HTTP(S) URL or runtime file (set FILE_BASE_URL at prefab build). For live scores use an absolute runtime .json path containing an array of {src, type?, title?, score?: number}. Keep only the reference in the note." }
+        "RemoteMedia": { "description": "RemoteMedia(src, runtime?, type?): HTTP(S) URL or runtime file (set FILE_BASE_URL or EXEC_BASE_URL at prefab build). For live scores use an absolute runtime .json path containing an array of {src, type?, title?, score?: number}. Keep only the reference in the note." }
     },
     "openuiUsageGuidance": "In an OpenUI block, call a catalog entry with positional arguments in params.properties order. Example:\n;;;ontology/openui\nroot = Diagram(\"a -> b\")\n;;;",
     "editGuidance": "In the repo at sourceUri, edit Name.schema.ts and Name.tsx together, keeping their props in sync. Update the description in prefab-metadata.json, then commit to rebuild and deploy."

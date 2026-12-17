@@ -1,32 +1,51 @@
+import { z } from "zod/v4";
 import { runExec } from "./Exec";
+import { fileUrl } from "./media-url";
 
-export interface DirectoryEntry { name: string; directory: boolean; }
+const listing = z.array(z.object({ name: z.string(), isDir: z.boolean() }));
+export type DirectoryEntry = z.infer<typeof listing>[number];
 export const errorMessage = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 
-interface CommandOptions { signal?: AbortSignal; stdin?: string; accept?: number[] }
-
-export async function command(runtime: string, cwd: string, argv: string[], options?: CommandOptions) {
-    options?.signal?.throwIfAborted();
-    const result = await runExec({ runtime, cwd, argv, ...(options?.stdin !== undefined && { stdin: options.stdin }) }, options?.signal);
-    options?.signal?.throwIfAborted();
-    if (!(options?.accept ?? [0]).includes(result.exit_code)) throw new Error(result.stderr.trim() || `Command exited with code ${result.exit_code}`);
+export async function command(runtime: string, cwd: string, argv: string[], { signal }: { signal?: AbortSignal } = {}) {
+    signal?.throwIfAborted();
+    const result = await runExec({ runtime, cwd, argv }, signal);
+    signal?.throwIfAborted();
+    if (result.exit_code !== 0) throw new Error(result.stderr.trim() || `Command exited with code ${result.exit_code}`);
     return result.stdout;
 }
 
-const runPython = (runtime: string, cwd: string, script: string, args: string[], options?: CommandOptions) =>
-    command(runtime, cwd, ["python3", "-c", script, ...args], options);
+async function request(url: string, options: RequestInit) {
+    const response = await fetch(url, { cache: "no-store", credentials: "same-origin", redirect: "error", ...options });
+    if (response.status === 412) throw new Error("File changed on disk; reopen before saving");
+    if (!response.ok) throw new Error(`File request failed (HTTP ${response.status}).`);
+    return response;
+}
 
-export const readFile = (runtime: string, cwd: string, path: string, signal?: AbortSignal) =>
-    runPython(runtime, cwd, 'import pathlib,sys; sys.stdout.write(pathlib.Path(sys.argv[1]).read_bytes().decode("utf-8"))', [path], { signal });
+function editTag(response: Response) {
+    const tag = response.headers.get("ETag");
+    if (!tag?.startsWith('"')) throw new Error("Missing file revision.");
+    return tag;
+}
+
+export async function readFile(runtime: string, cwd: string, path: string, signal?: AbortSignal) {
+    const response = await request(fileUrl(runtime, cwd, path) + "?edit=true", { signal });
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await response.arrayBuffer());
+    return { text, etag: editTag(response) };
+}
+
+export async function writeFile(runtime: string, cwd: string, path: string, text: string, etag: string) {
+    return editTag(await request(fileUrl(runtime, cwd, path), {
+        method: "PUT", headers: { "If-Match": etag }, body: text,
+    }));
+}
+
+export async function readJson(runtime: string, cwd: string, path: string, signal?: AbortSignal): Promise<unknown> {
+    const response = await request(fileUrl(runtime, cwd, path), { signal });
+    return response.json();
+}
 
 export async function listFiles(runtime: string, cwd: string, path: string, signal?: AbortSignal) {
-    const raw = await runPython(runtime, cwd,
-        'import os,json,sys; print(json.dumps(sorted([{"name":e.name,"directory":e.is_dir()} for e in os.scandir(sys.argv[1])],key=lambda e:(not e["directory"],e["name"]))))', [path], { signal });
-    const entries: unknown = JSON.parse(raw);
-    if (!Array.isArray(entries) || !entries.every((entry: unknown): entry is DirectoryEntry =>
-        typeof entry === "object" && entry !== null && "name" in entry && typeof entry.name === "string" &&
-        "directory" in entry && typeof entry.directory === "boolean")) throw new Error("Invalid folder listing");
-    return entries;
+    return listing.parse(await readJson(runtime, cwd, path, signal));
 }
 
 export function checkEntryName(name: string) {
@@ -35,38 +54,20 @@ export function checkEntryName(name: string) {
 }
 
 export const createEntry = (runtime: string, cwd: string, path: string, directory: boolean) =>
-    runPython(runtime, cwd, `import sys
-from pathlib import Path
-p=Path(sys.argv[2])
-if sys.argv[1]=="folder": p.mkdir()
-else: p.open("xb").close()`, [directory ? "folder" : "file", path]);
+    directory ? command(runtime, cwd, ["mkdir", "--", path])
+        : request(fileUrl(runtime, cwd, path), { method: "PUT", headers: { "If-None-Match": "*" }, body: "" });
 
 export const deleteEntry = (runtime: string, cwd: string, path: string, directory: boolean) =>
-    runPython(runtime, cwd, `import shutil,sys
+    command(runtime, cwd, ["python3", "-c", `import shutil,sys
 from pathlib import Path
 p=Path(sys.argv[1])
 if sys.argv[2]=="folder" and not p.is_symlink(): shutil.rmtree(p)
-else: p.unlink()`, [path, directory ? "folder" : "file"]);
+else: p.unlink()`, path, directory ? "folder" : "file"]);
 
 export const renameEntry = (runtime: string, cwd: string, path: string, target: string) =>
-    runPython(runtime, cwd, `import os,sys
+    command(runtime, cwd, ["python3", "-c", `import os,sys
 from pathlib import Path
 source,target=map(Path,sys.argv[1:])
 if os.path.lexists(target) and (target.name in os.listdir(target.parent) or not os.path.samefile(source,target)):
     sys.exit("A file or folder already exists with that name")
-source.rename(target)`, [path, target]);
-
-export const writeFile = (runtime: string, cwd: string, path: string, text: string, expected: string | null) => command(runtime, cwd, ['python3', '-c', `import json,os,pathlib,sys,tempfile
-p=pathlib.Path(sys.argv[1]); d=json.load(sys.stdin)
-def current(): return p.read_bytes().decode('utf-8') if p.exists() else None
-if current()!=d['expected']: sys.exit('File changed on disk; reopen before saving')
-with tempfile.NamedTemporaryFile(mode='wb',dir=p.parent,delete=False) as f:
-    tmp=pathlib.Path(f.name)
-    try:
-        f.write(d['text'].encode('utf-8')); f.flush(); os.fsync(f.fileno())
-        if p.exists(): os.chmod(tmp,p.stat().st_mode)
-        if current()!=d['expected']: sys.exit('File changed on disk; reopen before saving')
-        os.replace(tmp,p)
-    finally:
-        try: tmp.unlink()
-        except FileNotFoundError: pass`, path], { stdin: JSON.stringify({ text, expected }) });
+source.rename(target)`, path, target]);

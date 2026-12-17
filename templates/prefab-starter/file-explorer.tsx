@@ -1,10 +1,11 @@
 import { ArrowLeft } from 'lucide-react';
-import { childPath } from './explorer-tree';
+import { absolutePath } from './media-url';
 import { MediaFile } from './RemoteMedia';
 import { mediaKind } from './http-media';
+import { draftKey } from './file-drafts';
 import { FileSession } from './file-editor';
 import { useEffect, useRef, useState } from 'react';
-import { RuntimeTree, runtimePath, UnsavedMark } from './runtime-tree';
+import { RuntimeTree, UnsavedMark } from './runtime-tree';
 import './file-explorer.css';
 
 export default function FileExplorer({ runtime, cwd, path = '.', selectedFile, lines, onSelectedFileChange, onLinesChange }: {
@@ -18,7 +19,7 @@ export default function FileExplorer({ runtime, cwd, path = '.', selectedFile, l
   const open = (file: string | null) => {
     setSelected(file);
     onLinesChange?.(null);
-    onSelectedFileChange?.(file ? runtimePath(file) : null);
+    onSelectedFileChange?.(file);
   };
   useEffect(() => {
     if (selected && !tree.current?.getClientRects().length) back.current?.focus({ preventScroll: true });
@@ -34,8 +35,8 @@ export default function FileExplorer({ runtime, cwd, path = '.', selectedFile, l
         </button>
         <h3 title={selected}>{selected} <UnsavedMark runtime={runtime} cwd={cwd} path={selected} /></h3>
         {kind ? <MediaFile key={selected} runtime={runtime} type={kind} title={selected}
-          src={selected.startsWith('/') ? selected : childPath(runtimePath(cwd), runtimePath(selected))} />
-          : <FileSession key={selected} runtime={runtime} cwd={cwd} path={selected} lines={lines} onLinesChange={onLinesChange} />}
+          src={absolutePath(cwd, selected)} />
+          : <FileSession key={draftKey(runtime, cwd, selected)} runtime={runtime} cwd={cwd} path={selected} lines={lines} onLinesChange={onLinesChange} />}
       </section>}
     </div>
   </div></>;

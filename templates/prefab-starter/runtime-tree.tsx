@@ -1,11 +1,9 @@
 import { FileExplorerSkeleton } from './prefab-skeleton';
+import { absolutePath } from './media-url';
 import { hasFileDraft, subscribeDrafts } from './file-drafts';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { atOrBelow, childPath, ExplorerTree, parentPath, type ExplorerEntry } from './explorer-tree';
 import { checkEntryName, createEntry, deleteEntry, errorMessage, listFiles, renameEntry, type DirectoryEntry } from './runtime-files';
-
-export const runtimePath = (path: string) => path.replace(/^(\.\/)+/, '').replace(/\/$/, '') || (path.startsWith('/') ? '/' : '.');
-const entryId = (path: string) => 'path:' + path;
 
 export function UnsavedMark({ runtime, cwd, path }: { runtime: string; cwd: string; path: string }) {
   const dirty = useSyncExternalStore(subscribeDrafts, () => hasFileDraft(runtime, cwd, path), () => false);
@@ -15,12 +13,16 @@ export function UnsavedMark({ runtime, cwd, path }: { runtime: string; cwd: stri
 export function RuntimeTree({ runtime, cwd, path, selected, onOpen }: {
   runtime: string; cwd: string; path: string; selected: string | null; onOpen: (path: string | null) => void;
 }) {
-  const root = runtimePath(path);
+  const root = absolutePath(cwd, path);
+  const file = selected && absolutePath(cwd, selected);
+  const prefix = absolutePath(cwd, '.').replace(/\/$/, '') + '/';
+  const selection = useCallback((path: string) => path.startsWith(prefix) ? path.slice(prefix.length) : path, [prefix]);
   const [folders, setFolders] = useState<Record<string, DirectoryEntry[]>>({});
   const reads = useRef(new Map<string, AbortController>());
   const [error, setError] = useState('');
 
-  const load = useCallback(async (directory: string) => {
+  const load = useCallback(async (directory: string, refresh = false) => {
+    if (!refresh && (folders[directory] || reads.current.has(directory))) return;
     reads.current.get(directory)?.abort();
     const controller = new AbortController();
     reads.current.set(directory, controller);
@@ -35,7 +37,7 @@ export function RuntimeTree({ runtime, cwd, path, selected, onOpen }: {
     } finally {
       if (reads.current.get(directory) === controller) reads.current.delete(directory);
     }
-  }, [runtime, cwd]);
+  }, [runtime, cwd, folders]);
 
   useEffect(() => {
     const inflight = reads.current;
@@ -44,33 +46,28 @@ export function RuntimeTree({ runtime, cwd, path, selected, onOpen }: {
 
   const ancestors = useMemo(() => {
     const paths = [];
-    for (let directory = selected ? parentPath(runtimePath(selected)) : ''; directory && directory !== root; ) {
-      if (root !== '.' && !atOrBelow(directory, root)) break;
+    for (let directory = file ? parentPath(file) : ''; directory && directory !== root; ) {
+      if (!atOrBelow(directory, root)) break;
       paths.unshift(directory);
-      const parent = parentPath(directory);
-      if (parent === directory) break;
-      directory = parent;
+      directory = parentPath(directory);
     }
     return paths;
-  }, [root, selected]);
-  const revealed = useMemo(() => ancestors.map(entryId), [ancestors]);
+  }, [root, file]);
   useEffect(() => {
-    for (const directory of [root, ...ancestors]) {
-      if (!Object.prototype.hasOwnProperty.call(folders, directory) && !reads.current.has(directory)) void load(directory);
-    }
-  }, [root, ancestors, folders, load]);
+    for (const directory of [root, ...ancestors]) void load(directory);
+  }, [root, ancestors, load]);
 
   const entries = useMemo(() => {
-    const fileUri = (selectedFile: string) => `openui://FileExplorer?${new URLSearchParams({ runtime, cwd, path, selectedFile })}`;
+    const fileUri = (selectedFile: string) => `openui://FileExplorer?${new URLSearchParams({ runtime, cwd, path, selectedFile: selection(selectedFile) })}`;
     function contents(parent: string): ExplorerEntry[] {
-      return (Object.prototype.hasOwnProperty.call(folders, parent) ? folders[parent] : []).map(({ directory, name }) => {
-        const path = childPath(parent === '.' ? '' : parent, name);
-        return { id: entryId(path), path, name, ...(directory ? { children: contents(path) }
+      return (folders[parent] ?? []).map(({ isDir, name }) => {
+        const path = childPath(parent, name);
+        return { id: path, path, name, ...(isDir ? { children: contents(path) }
           : { uri: fileUri(path), marker: <UnsavedMark runtime={runtime} cwd={cwd} path={path} /> }) };
       });
     }
     return contents(root);
-  }, [root, folders, runtime, cwd, path]);
+  }, [root, folders, runtime, cwd, path, selection]);
 
   function forget(path: string) {
     for (const [directory, request] of reads.current) {
@@ -80,26 +77,22 @@ export function RuntimeTree({ runtime, cwd, path, selected, onOpen }: {
   }
 
   return <ExplorerTree entries={entries} rootPath={root} label="Runtime files"
-    loading={!Object.prototype.hasOwnProperty.call(folders, root) && !error ? <FileExplorerSkeleton /> : undefined} loadError={error}
-    selected={selected ? entryId(runtimePath(selected)) : undefined} revealed={revealed} onOpen={entry => onOpen(entry.path)}
-    onToggle={(id, open) => {
-      const directory = id.slice('path:'.length);
-      if (open && !Object.prototype.hasOwnProperty.call(folders, directory) && !reads.current.has(directory)) void load(directory);
-    }}
+    loading={!folders[root] && !error ? <FileExplorerSkeleton /> : undefined} loadError={error}
+    selected={file || undefined} revealed={ancestors} onOpen={entry => onOpen(selection(entry.path))}
+    onToggle={(directory, open) => { if (open) void load(directory); }}
     create={async (kind, directory, name) => {
       await createEntry(runtime, cwd, childPath(directory, checkEntryName(name)), kind === 'folder');
-      await load(directory);
+      await load(directory, true);
     }}
     move={async (entry, directory, name) => {
-      const target = runtimePath(childPath(directory, name === undefined ? entry.name : checkEntryName(name)));
+      const target = childPath(directory, name === undefined ? entry.name : checkEntryName(name));
       if (target === entry.path) return;
       if (hasFileDraft(runtime, cwd, entry.path) || hasFileDraft(runtime, cwd, target)) throw new Error('Save unsaved files before moving or renaming');
       await renameEntry(runtime, cwd, entry.path, target);
       forget(entry.path);
-      const file = selected && runtimePath(selected);
-      if (file && atOrBelow(file, entry.path)) onOpen(target + file.slice(entry.path.length));
-      const parent = parentPath(entry.path) || root;
-      await Promise.all([load(parent), parent !== directory && load(directory)]);
+      if (file && atOrBelow(file, entry.path)) onOpen(selection(target + file.slice(entry.path.length)));
+      const parent = parentPath(entry.path);
+      await Promise.all([load(parent, true), parent !== directory && load(directory, true)]);
     }}
     remove={async entry => {
       if (hasFileDraft(runtime, cwd, entry.path)) throw new Error('Save unsaved files before deleting');
@@ -108,8 +101,8 @@ export function RuntimeTree({ runtime, cwd, path, selected, onOpen }: {
       if (!window.confirm(`Delete ${kind}?\n${runtime}: ${cwd}\n${JSON.stringify(entry.path)}`)) return;
       await deleteEntry(runtime, cwd, entry.path, directory);
       forget(entry.path);
-      if (selected && atOrBelow(runtimePath(selected), entry.path)) onOpen(null);
-      await load(parentPath(entry.path) || root);
+      if (file && atOrBelow(file, entry.path)) onOpen(null);
+      await load(parentPath(entry.path), true);
     }}
   />;
 }
