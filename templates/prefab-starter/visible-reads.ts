@@ -9,5 +9,5 @@ export function useVisibleReads() {
         observer.observe(element);
         return () => observer.disconnect();
     }, []);
-    return { ref, options: { refreshInterval: 10_000, isVisible: () => visible.current && !document.hidden } };
+    return { ref, options: { shouldRetryOnError: false, refreshInterval: 10_000, isVisible: () => visible.current && !document.hidden } };
 }

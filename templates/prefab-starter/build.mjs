@@ -4,15 +4,6 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
-const { FILE_BASE_URL, EXEC_BASE_URL } = process.env;
-const fileBase = (FILE_BASE_URL || (EXEC_BASE_URL ? EXEC_BASE_URL.replace(/\/+$/, "") + "/fs" : "")).replace(/\/+$/, "");
-if (fileBase) {
-    const url = new URL(fileBase);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || /[?#]/.test(fileBase)) {
-        throw new Error("Use a credential-free HTTP(S) file base URL.");
-    }
-}
-
 const back = ["@openuidev/lang-core", "zod", "zod/v4"];
 const front = ["react", "react/jsx-runtime", "react-dom", "@openuidev/react-lang", "zod", "zod/v4", "./runtime-host"];
 const text = z.string().trim().min(1);
@@ -41,7 +32,6 @@ function bundle(outfile, platform, externals) {
     return build({
         stdin: { contents, resolveDir: process.cwd() },
         outfile, platform, bundle: true, format: "cjs", minify: true, write: false,
-        define: browser ? { FILE_BASE_URL: JSON.stringify(fileBase) } : {},
         plugins: [{
             name: "prefabs",
             setup(builder) {

@@ -207,9 +207,10 @@ function Checkout({ runtime, cwd: path, selectedFile, lines, message, setMessage
       const file = { path, staged, status, revision };
       const text = await fileDiff(runtime, cwd, file);
       const metadata = patchMetadata(text);
-      const contents = metadata.includes('Binary file') ? undefined : await fileDiffContents(runtime, cwd, file);
+      const contents = metadata.includes('Binary file') ? undefined : await fileDiffContents(runtime, cwd, file, text);
       return { text, metadata, contents };
-    }, selected?.revision ? { revalidateOnFocus: false, revalidateOnReconnect: false } : { ...options, dedupingInterval: 0 });
+    }, selected?.revision ? { shouldRetryOnError: false, revalidateOnFocus: false, revalidateOnReconnect: false }
+      : { ...options, dedupingInterval: 0 });
   async function mutate(action: Mutation, committed = false) {
     if (busy) return;
     setBusy(true); setActionError('');

@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { ContextMenu } from '@base-ui/react/context-menu';
-import { MouseSensor, TouchSensor, type SensorProps } from '@dnd-kit/core';
+import { TouchSensor, type SensorProps } from '@dnd-kit/core';
 import { Tree } from 'react-arborist';
 import type { NodeRendererProps, RowRendererProps, TreeApi } from 'react-arborist';
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -54,23 +54,23 @@ class FileDragSensor {
 
 const sensors = [
   { sensor: FileDragSensor, options: {} },
-  { sensor: MouseSensor, options: { activationConstraint: { distance: 5 } } },
   { sensor: TouchSensor, options: { activationConstraint: { delay: 250, tolerance: 5 } } },
 ];
 
 function Row({ node, attrs, innerRef, children }: RowRendererProps<ExplorerEntry>) {
   const uri = node.data.uri;
   return <div {...attrs} ref={innerRef} data-entry-id={node.id} aria-expanded={node.isInternal ? node.isOpen : undefined}
-    onMouseDown={uri ? undefined : attrs.onMouseDown}
     onDragStart={event => {
-      if (!uri || node.isEditing || !node.isDraggable) return;
+      if (node.isEditing || !node.isDraggable) return;
       event.stopPropagation();
-      event.dataTransfer.setData('text/uri-list', uri);
-      event.dataTransfer.setData('text/plain', uri);
-      const link = event.currentTarget.ownerDocument.createElement('a');
-      link.href = uri;
-      link.textContent = node.data.name;
-      event.dataTransfer.setData('text/html', link.outerHTML);
+      if (uri) {
+        event.dataTransfer.setData('text/uri-list', uri);
+        event.dataTransfer.setData('text/plain', uri);
+        const link = event.currentTarget.ownerDocument.createElement('a');
+        link.href = uri;
+        link.textContent = node.data.name;
+        event.dataTransfer.setData('text/html', link.outerHTML);
+      }
       attrs.onDragStart?.(event);
     }}
     onFocus={event => event.stopPropagation()}
@@ -110,7 +110,7 @@ function NameInput({ node }: Pick<NodeRendererProps<ExplorerEntry>, 'node'>) {
 function Entry({ node, style, dragHandle }: NodeRendererProps<ExplorerEntry>) {
   const Arrow = node.isOpen ? ChevronDown : ChevronRight;
   return <div ref={dragHandle} data-drop={node.willReceiveDrop} className="ontology-explorer-entry" style={style} title={node.data.name}
-    draggable={!!node.data.uri && node.isDraggable && !node.isEditing}
+    draggable={node.isDraggable && !node.isEditing}
     onClick={() => { if (node.isInternal && !node.isEditing) node.toggle(); }}>
     <span className="ontology-explorer-arrow" aria-hidden="true">{node.isInternal && <Arrow size={14} />}</span>
     <FileIcon path={node.data.name} folder={node.isInternal ? node.isOpen ? 'open' : 'closed' : undefined} />
@@ -222,7 +222,9 @@ export function ExplorerTree({ entries, label, onOpen, selected, revealed, onTog
         const element = details.event.target;
         if (element instanceof Element) setTarget(element.closest<HTMLElement>('[data-entry-id]')?.dataset.entryId);
       }}>
-        <ContextMenu.Trigger className="ontology-explorer-trigger" ref={bindTrigger} tabIndex={-1} onKeyDownCapture={event => {
+        {/* Base UI stops touchstart. A lone touchend makes SiYuan treat a tap as a long press. */}
+        <ContextMenu.Trigger className="ontology-explorer-trigger" ref={bindTrigger} tabIndex={-1}
+          onTouchEnd={event => event.stopPropagation()} onKeyDownCapture={event => {
           if (!(event.target instanceof HTMLElement) || event.target.closest('input')) return;
           if (event.metaKey && event.altKey && !event.ctrlKey && !event.shiftKey && event.code === 'KeyC') {
             const id = event.target.dataset.entryId;

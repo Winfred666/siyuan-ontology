@@ -79,7 +79,7 @@ export function RuntimeTree({ runtime, cwd, path, selected, onOpen }: {
   return <ExplorerTree entries={entries} rootPath={root} label="Runtime files"
     loading={!folders[root] && !error ? <FileExplorerSkeleton /> : undefined} loadError={error}
     selected={file || undefined} revealed={ancestors} onOpen={entry => onOpen(selection(entry.path))}
-    onToggle={(directory, open) => { if (open) void load(directory); }}
+    onToggle={(directory, open) => { if (open) void load(directory, true); }}
     create={async (kind, directory, name) => {
       await createEntry(runtime, cwd, childPath(directory, checkEntryName(name)), kind === 'folder');
       await load(directory, true);

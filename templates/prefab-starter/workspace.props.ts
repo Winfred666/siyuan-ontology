@@ -14,7 +14,7 @@ export const fileExplorer = (mark: MarkReactive) => ({
     name: "FileExplorer",
     description: "Runtime file explorer",
     props: z.object({
-        cwd: z.string(), path: z.string().default("."), runtime: z.string().default(""), ...selection(mark),
+        cwd: z.string(), path: z.string().default("."), runtime: z.string().min(1), ...selection(mark),
     }),
 });
 
@@ -22,6 +22,6 @@ export const git = (mark: MarkReactive) => ({
     name: "Git",
     description: "Source control workspace",
     props: z.object({
-        cwd: z.string().startsWith("/"), runtime: z.string().default(""), ...selection(mark),
+        cwd: z.string().startsWith("/"), runtime: z.string().min(1), ...selection(mark),
     }),
 });

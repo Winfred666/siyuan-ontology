@@ -1,5 +1,3 @@
-declare const FILE_BASE_URL: string;
-
 export function isHttpUrl(src: string) {
     return /^https?:\/\//i.test(src) && URL.canParse(src);
 }
@@ -13,11 +11,24 @@ export function absolutePath(cwd: string, path: string) {
     return "/" + parts.join("/");
 }
 
+export function runtimeUrls(runtime?: string) {
+    if (typeof runtime !== "string" || !/^[A-Za-z][\w-]*$/.test(runtime)) throw new Error("Expected a named runtime.");
+    const port = (window as Window & { prefabCompanionPort?: number }).prefabCompanionPort;
+    if (port === undefined) {
+        const exec = location.origin + "/_svc/exec";
+        return { exec, files: exec + "/fs" };
+    }
+    const url = new URL(location.origin);
+    if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || !Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new Error("Expected a loopback Gallery and a valid companion port.");
+    }
+    url.port = String(port);
+    return { exec: url.origin + "/exec", files: url.origin + "/fs" };
+}
+
 export function fileUrl(runtime: string, cwd: string, path: string) {
-    if (!/^[A-Za-z][\w-]*$/.test(runtime)) throw new Error("Expected a named runtime.");
-    if (!FILE_BASE_URL) throw new Error("Set FILE_BASE_URL or EXEC_BASE_URL when building the prefab.");
     const encoded = absolutePath(cwd, path).split("/").map(encodeURIComponent).join("/");
-    return `${FILE_BASE_URL}/${runtime}${encoded}`;
+    return `${runtimeUrls(runtime).files}/${runtime}${encoded}`;
 }
 
 export function mediaUrl(src: string, runtime?: string) {

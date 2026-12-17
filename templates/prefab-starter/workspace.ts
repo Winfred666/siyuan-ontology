@@ -1,5 +1,5 @@
 import { git as executeGit } from "./git-cms-model";
-import { command } from "./runtime-files";
+import { readText } from "./runtime-files";
 
 export interface CommitEntry { hash: string; message: string; author: string; date: string }
 export interface DiffFile { path: string; status: string; staged?: boolean; revision?: string; added?: string; deleted?: string }
@@ -44,12 +44,16 @@ export function createWorkspace() {
     return git(runtime, cwd, ['diff', ...diffFlags, ...(file.staged ? ['--cached'] : []), '--', file.path], { signal });
   }
 
-  async function fileDiffContents(runtime: string, cwd: string, file: DiffFile, signal?: AbortSignal) {
+  async function fileDiffContents(runtime: string, cwd: string, file: DiffFile, patch: string, signal?: AbortSignal) {
     const { path, revision, staged, status } = file;
     const blob = (ref: string) => git(runtime, cwd, ['cat-file', 'blob', `${ref}:${path}`], { signal });
-    const worktree = () => command(runtime, cwd, ['python3', '-c',
-      'import os,pathlib,sys; p=pathlib.Path(sys.argv[1]); sys.stdout.buffer.write(os.fsencode(os.readlink(p)) if p.is_symlink() else p.read_bytes())',
-      path], { signal });
+    const worktree = () => {
+      if (/^(?:index \S+|new (?:file )?mode) 120000$/m.test(patch)) {
+        const hunk = patch.slice(patch.lastIndexOf('\n@@'));
+        return hunk.split('\n').filter(line => line.startsWith('+')).map(line => line.slice(1)).join('\n');
+      }
+      return readText(runtime, cwd, path, signal);
+    };
     const [original, modified] = await Promise.all([
       status === 'A' || status === '?' ? '' : blob(revision ? revision + '^1' : staged ? 'HEAD' : ':0'),
       status === 'D' ? '' : revision ? blob(revision) : staged ? blob(':0') : worktree(),

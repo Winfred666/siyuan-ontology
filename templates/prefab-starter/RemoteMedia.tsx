@@ -4,7 +4,7 @@ import useSWR from "swr";
 import { z } from "zod/v4";
 import { mediaType, remoteMedia } from "./RemoteMedia.props";
 import { HttpMedia } from "./http-media";
-import { mediaUrl } from "./media-url";
+import { absolutePath, mediaUrl } from "./media-url";
 import { readJson, errorMessage } from "./runtime-files";
 import { useVisibleReads } from "./visible-reads";
 import "./runtime-prefabs.css";
@@ -52,7 +52,7 @@ export const RemoteMedia = defineComponent({
     component: ({ props }) => {
         const { src, runtime } = props;
         if (runtime && /^\/[^/].*\.json$/i.test(src)) {
-            return <LiveMedia key={JSON.stringify([runtime, src])} path={src} runtime={runtime} />;
+            return <LiveMedia key={JSON.stringify([runtime, src])} path={absolutePath("/", src)} runtime={runtime} />;
         }
         return <MediaFile {...props} />;
     },
