@@ -16,6 +16,7 @@ import anyio
 import asyncssh
 from fastapi import Depends, HTTPException, Request
 from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.staticfiles import StaticFiles
 
 from .commands import TransportUnavailable
 from .runtime_routes import runtime_routes
@@ -23,7 +24,8 @@ from .runtime_routes import runtime_routes
 IDLE_SECONDS = 300
 MISSING = (FileNotFoundError, asyncssh.SFTPNoSuchFile, asyncssh.SFTPNoSuchPath)
 DENIED = (PermissionError, asyncssh.SFTPPermissionDenied)
-NO_STORE = {'Cache-Control': 'no-store'}
+REVALIDATE = {'Cache-Control': 'private, no-cache'}
+is_not_modified = StaticFiles().is_not_modified
 
 
 class LocalFiles:
@@ -150,18 +152,36 @@ async def listing(fs, path):
                 continue
         result.append({'name': name, 'size': info.size, 'mtime': info.mtime, 'isDir': stat.S_ISDIR(info.permissions)})
     result.sort(key=lambda e: (not e['isDir'], e['name']))
-    return JSONResponse(result, headers=NO_STORE)
+    return JSONResponse(result)
 
 
 class RuntimeFile(FileResponse):
     def _open_file(self):
         return nullcontext(self.reader)
 
+    def revalidate(self, headers, edit):
+        # Starlette strips W/ from request tags only. Compare before marking metadata tags weak.
+        matched = is_not_modified(self.headers, headers)
+        if not edit:
+            self.headers['etag'] = 'W/' + self.headers['etag']
+        if matched:
+            return Response(status_code=304, headers={**REVALIDATE, 'ETag': self.headers['etag'],
+                                                      'Last-Modified': self.headers['last-modified']})
+        return self
 
-async def content_tag(reader):
+
+async def content_tag(reader, size=None, snapshot=None):
     digest = hashlib.sha256()
-    while chunk := await reader.read(FileResponse.chunk_size):
+    while size != 0:
+        length = FileResponse.chunk_size if size is None else min(size, FileResponse.chunk_size)
+        chunk = await reader.read(length)
+        if not chunk:
+            break
         digest.update(chunk)
+        if size is not None:
+            size -= len(chunk)
+        if snapshot is not None:
+            await snapshot.write(chunk)
     return f'"{digest.hexdigest()}"'
 
 
@@ -202,7 +222,7 @@ async def save(request, fs, path):
             with suppress(*MISSING):
                 await fs.remove(temp)
         raise
-    return Response(status_code=204 if expected else 201, headers={**NO_STORE, 'ETag': f'"{digest.hexdigest()}"'})
+    return Response(status_code=204 if expected else 201, headers={'ETag': f'"{digest.hexdigest()}"'})
 
 
 async def files(request: Request, runtime: str, path: str, stack: Annotated[AsyncExitStack, Depends(resources)],
@@ -227,12 +247,21 @@ async def files(request: Request, runtime: str, path: str, stack: Annotated[Asyn
         return await listing(fs, path)
     if not stat.S_ISREG(info.permissions):
         raise HTTPException(403, 'Not a regular file')
-    metadata = SimpleNamespace(st_size=info.size, st_mtime=info.mtime)
-    response = RuntimeFile(path, stat_result=metadata, headers=NO_STORE)
-    response.headers['etag'] = 'W/' + response.headers['etag']
-    if request.method == 'GET':
-        response.reader = await stack.enter_async_context(fs.open(path, 'rb'))
-        if edit and 'range' not in request.headers:
-            response.headers['etag'] = await content_tag(response.reader)
-            await response.reader.seek(0)
-    return response
+    reader = await stack.enter_async_context(fs.open(path, 'rb'))
+    metadata = (await asyncio.to_thread(os.fstat, reader.fileno()) if fs is local else
+                SimpleNamespace(st_size=info.size, st_mtime=info.mtime))
+    response = RuntimeFile(path, stat_result=metadata, headers=REVALIDATE)
+    response.reader = reader
+    if edit:
+        snapshot = None
+        if request.method == 'GET':
+            snapshot = await stack.enter_async_context(anyio.SpooledTemporaryFile(max_size=response.chunk_size))
+        response.headers['etag'] = await content_tag(reader, metadata.st_size, snapshot)
+        if snapshot is not None:
+            response.headers['content-length'] = str(await snapshot.tell())
+            await snapshot.seek(0)
+            response.reader = snapshot
+    elif fs is local:
+        version = (metadata.st_dev, metadata.st_ino, metadata.st_size, metadata.st_mtime_ns, metadata.st_ctime_ns)
+        response.headers['etag'] = '"' + '-'.join(format(value, 'x') for value in version) + '"'
+    return response.revalidate(request.headers, edit)

@@ -6,6 +6,7 @@ import subprocess
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse, Response
@@ -14,12 +15,25 @@ from . import commands, file_api
 from .command_stream import CommandResponse
 from .elevation import Elevation, answer
 
+
+def no_store_by_default(app):
+    async def middleware(scope, receive, send):
+        async def respond(message):
+            if message['type'] == 'http.response.start':
+                MutableHeaders(scope=message).setdefault('Cache-Control', 'no-store')
+            await send(message)
+
+        await app(scope, receive, respond)
+    return middleware
+
+
 app = FastAPI(lifespan=file_api.lifespan, redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None)
 trusted_origin = os.environ.get('ONTOLOGY_TRUSTED_ORIGIN')
 app.add_middleware(CORSMiddleware, allow_origins=[trusted_origin or '*'],
                    allow_methods=['POST', 'GET', 'HEAD', 'PUT'],
-                   allow_headers=['Content-Type', 'If-Match', 'If-None-Match', 'Range'],
+                   allow_headers=['Content-Type', 'If-Match', 'If-None-Match', 'If-Modified-Since', 'Range', 'If-Range'],
                    expose_headers=['ETag', 'Content-Range', 'Accept-Ranges'])
+app.add_middleware(no_store_by_default)
 
 
 async def read_body(request: Request):
@@ -61,7 +75,7 @@ app.add_api_route('/fs/{runtime}/{path:path}', file_api.files, methods=['GET', '
 @app.post('/exec/auth', dependencies=[Depends(require_trusted)])
 def authorize(data: Annotated[dict, Depends(read_json)]):
     answer(data)
-    return Response(status_code=204, headers={'Cache-Control': 'no-store'})
+    return Response(status_code=204)
 
 
 @app.post('/exec', operation_id='execute_command')
@@ -75,7 +89,7 @@ def execute(request: Request, data: Annotated[dict, Depends(read_json)]):
     check_origin(request)
     if data.get('stream') is True:
         return CommandResponse(data)
-    return JSONResponse(commands.execute(data), headers={'Cache-Control': 'no-store'})
+    return JSONResponse(commands.execute(data))
 
 
 async def error_response(request: Request, error: Exception):
@@ -88,7 +102,7 @@ async def error_response(request: Request, error: Exception):
                                if isinstance(error, kind))
         if request.scope['path'] == '/exec/auth':
             message = 'Invalid authorization response'
-    return JSONResponse({'error': message}, status_code=status, headers={'Cache-Control': 'no-store'})
+    return JSONResponse({'error': message}, status_code=status)
 
 
 failures = [(commands.TransportUnavailable, 501, None),

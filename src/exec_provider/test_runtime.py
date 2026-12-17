@@ -37,7 +37,33 @@ class FileApiTest(unittest.TestCase):
         self.conn.request(method, self.url + name, body, headers or {})
         with self.conn.getresponse() as response:
             self.assertEqual(response.status, status)
+            if method == 'PUT' or status >= 400:
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
             return response.headers, response.read()
+
+    def test_revalidate_after_same_size_external_rewrite(self):
+        file = self.root / 'data.txt'
+        file.write_bytes(b'first')
+        before = file.stat()
+        headers, _ = self.request('GET', file.name, 200)
+        self.assertEqual(headers['Cache-Control'], 'private, no-cache')
+        cond = {'If-None-Match': '"old", ' + headers['ETag'], 'If-Modified-Since': headers['Last-Modified']}
+        for method in ('GET', 'HEAD'):
+            cached, body = self.request(method, file.name, 304, cond)
+            self.assertEqual((cached['ETag'], cached['Cache-Control'], body),
+                             (headers['ETag'], headers['Cache-Control'], b''))
+        file.write_bytes(b'fresh')
+        os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))
+        self.assertEqual(self.request('GET', file.name, 200, cond)[1], b'fresh')
+
+    def test_media_validators_before_range(self):
+        file = self.root / 'video.mp4'
+        file.write_bytes(b'frame' * 20000)
+        headers, _ = self.request('HEAD', file.name, 200)
+        self.assertTrue(headers['ETag'].startswith('W/"'))
+        self.request('HEAD', file.name, 304, {'If-Modified-Since': headers['Last-Modified']})
+        cached, body = self.request('GET', file.name, 304, {'Range': 'bytes=2-4', 'If-None-Match': headers['ETag']})
+        self.assertEqual((cached['Last-Modified'], body), (headers['Last-Modified'], b''))
 
     def test_seek_and_conditional_save_through_workspace_link(self):
         file = self.root / '.repos' / 'a b.txt'
@@ -49,8 +75,12 @@ class FileApiTest(unittest.TestCase):
         headers, partial = self.request('GET', name, 206, {'Range': 'bytes=2-4'})
         self.assertEqual(headers['Content-Range'], 'bytes 2-4/6')
         self.assertEqual(partial, b'cde')
+        self.request('GET', name, 200, {'Range': 'bytes=2-4', 'If-Range': headers['ETag']})
+        self.request('GET', name, 416, {'Range': 'bytes=6-'})
         headers, original = self.request('GET', name + '?edit=true', 200)
         self.assertEqual(original, b'abcdef')
+        self.request('GET', name + '?edit=true', 304, {'If-None-Match': 'W/' + headers['ETag']})
+        self.request('GET', name + '?edit=true', 206, {'Range': 'bytes=2-4', 'If-Range': headers['ETag']})
         guard = {'If-Match': headers['ETag']}
         before = file.stat()
         self.request('PUT', name, 204, guard, b'edited')
