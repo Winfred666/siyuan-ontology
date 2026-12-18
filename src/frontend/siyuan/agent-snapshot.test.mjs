@@ -48,6 +48,19 @@ test('Revert reads only fresh raw native text, preserves human attrs, and delete
   }
 });
 
+test('Revert leaves unversioned paragraphs and their literal baseline intact after reopening', async t => {
+  const original = globalThis.document;
+  t.after(() => { if (original === undefined) delete globalThis.document; else globalThis.document = original; });
+  globalThis.document = { createElement: () => ({ firstElementChild: { getAttribute: () => 'NodeParagraph' } }) };
+  responses.set('/api/attr/getBlockAttrs', { code: 0, data: {
+    [BEFORE_AGENT]: '[Target](siyuan://blocks/target) and [Search](https://example.org/?a=1&b=2)',
+    'custom-agent-uri': 'siyuan://blocks/source', memo: 'keep',
+  } });
+  responses.set('/api/block/getBlockDOM', { code: 0, data: { dom: '<div>Human correction</div>' } });
+  calls.length = 0;
+  await assert.rejects(revertAgentBlock('block'), /no saved revision/);
+  assert.deepEqual(calls.map(c => c.route), ['/api/sqlite/flushTransaction', '/api/attr/getBlockAttrs', '/api/block/getBlockDOM']);
+});
 
 test('Accept clears only the baseline, and a failed fresh read never rejects stale content', async () => {
   calls.length = 0;

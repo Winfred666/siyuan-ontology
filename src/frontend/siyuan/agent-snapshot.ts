@@ -88,6 +88,9 @@ export async function revertAgentBlock(id: string, extraClearIds: string[] = [],
     const native = document.createElement("div");
     native.innerHTML = domResp.data.dom;
     const current = native.firstElementChild!;
+    if (current.getAttribute("data-type") === "NodeParagraph") {
+        throw new Error("This older edit has no saved revision. Copy the previous text from the preview to restore it manually.");
+    }
     const block = document.createElement("div");
     block.setAttribute("data-node-id", id);
     block.setAttribute("data-type", "NodeParagraph");
