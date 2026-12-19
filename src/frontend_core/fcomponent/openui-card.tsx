@@ -7,17 +7,18 @@ import { ViewError } from "./view-error";
 import { useNodeState } from "./use-node-state";
 import "./openui.scss";
 
-type ContentProps = Pick<PrefabProps, "node" | "mode" | "interactive" | "host">;
+type ContentProps = Pick<PrefabProps, "node" | "mode" | "interactive" | "host"> & { writable?: boolean };
 
 export function OpenUIContent(props: ContentProps) {
     return <PersistentContent key={props.node.prefab?.blockId ?? props.node.id} {...props} />;
 }
 
-function PersistentContent({ node, mode, host, interactive = mode === "tab" }: ContentProps) {
+function PersistentContent({ node, mode, host, interactive = mode === "tab", writable = true }: ContentProps) {
     const { onAction, toolsForSource } = host;
+    const enabled = interactive && writable;
     const source = node.prefab?.source ?? "";
-    const toolProvider = useMemo(() => interactive ? toolsForSource?.(source) : undefined, [interactive, toolsForSource, source]);
-    const state = useNodeState(node.prefab?.blockId ?? node.id, host);
+    const toolProvider = useMemo(() => enabled ? toolsForSource?.(source) : undefined, [enabled, toolsForSource, source]);
+    const state = useNodeState(node.prefab?.blockId ?? node.id, host, writable);
     const latest = useRef<Record<string, unknown> | undefined>(undefined);
     const update = useCallback((snapshot: Record<string, unknown>) => {
         latest.current = snapshot;
@@ -33,7 +34,7 @@ function PersistentContent({ node, mode, host, interactive = mode === "tab" }: C
         {state.error && <ViewError error={state.error} />}
         {errors.map((error, index) => <ViewError key={index} error={error.message} />)}
         {state.initial ? <OpenUIRenderer key={session.key} host={host} toolProvider={toolProvider} response={source}
-            initialState={session.initial} onStateUpdate={interactive ? update : undefined} onError={onError} onAction={interactive ? onAction : undefined} />
+            initialState={session.initial} onStateUpdate={enabled ? update : undefined} onError={onError} onAction={enabled ? onAction : undefined} />
             : !state.error && <div role="status">Loading saved state…</div>}
     </div>;
 }

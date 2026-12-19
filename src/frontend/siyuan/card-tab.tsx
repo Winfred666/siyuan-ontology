@@ -4,13 +4,14 @@ import { DocumentIconRenderer } from "../../frontend_core/fcomponent/document-ic
 import { NativeDocumentIcon } from "./document-icon";
 import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { getAllTabs, openTab, showMessage, type Custom, type Plugin } from "siyuan";
+import { Dialog, getAllTabs, getFrontend, openMobileFileById, openTab, showMessage, type Custom, type Plugin } from "siyuan";
 import type { VaultNode } from "../../contracts/vault-graph";
 import { Prefab, canOpenPrefabView, type PrefabProps } from "../../frontend_core/fcomponent/prefab-registry";
 import type { ActionEvent } from "@openuidev/react-lang";
 import { parseOpenUiUri, createPrefabNameResolver, type OpenUiUri } from "../../frontend_core/fgeneral/openui-uri";
 import { OpenUIPrefab } from "../../frontend_core/fcomponent/openui-prefab";
 import { observeDocumentTab } from "./document-focus";
+import { canInteract } from "./openui-block";
 
 const TAB_TYPE = "ontology_card";
 
@@ -49,10 +50,52 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
     const type = plugin.name + TAB_TYPE;
     const components = Object.values(host.library.components);
     const prefabName = createPrefabNameResolver(host.library);
+    const frontend = getFrontend();
+    const mobile = frontend === "browser-mobile" || frontend === "mobile";
+    let viewer: { dialog: Dialog; root: Root } | undefined;
     let active = true;
     let order = 0;
     const views = new Map<string, Entry>();
     const error = (reason: unknown) => { if (active) showMessage(reason instanceof Error ? reason.message : String(reason), 5000, "error"); };
+
+    function content(target: Target, order: number, close: () => void) {
+        return "nodeId" in target
+            ? <DocumentIconRenderer value={NativeDocumentIcon}><NativeCardTab key={target.nodeId} host={host} nodeId={target.nodeId}
+                graph={graph} DocumentEditor={DocumentEditor} close={close} /></DocumentIconRenderer>
+            : <OpenUIPrefab key={order} host={host} {...target} onAction={onAction}
+                onError={errors => errors.forEach(item => error(item.message))} />;
+    }
+
+    function openMobile(target: Target, title: string, requested: number) {
+        if (!viewer) {
+            const back = () => dialog.destroy();
+            const dialog = new Dialog({
+                width: "100vw", height: "100dvh", hideCloseIcon: true,
+                content: '<div class="ontology-root ontology-card-tab"></div>',
+                destroyCallback() {
+                    window.removeEventListener("popstate", back);
+                    if (history.state?.ontologyCard === requested) history.back();
+                    root.unmount();
+                    viewer = undefined;
+                },
+            });
+            const root = createRoot(dialog.element.querySelector(".ontology-card-tab")!);
+            viewer = { dialog, root };
+            if (frontend === "browser-mobile") {
+                history.pushState({ ontologyCard: requested }, "");
+                window.addEventListener("popstate", back);
+            }
+        }
+        const { dialog, root } = viewer;
+        const close = () => dialog.destroy();
+        root.render(<>
+            <div className="block__icons">
+                <button type="button" className="b3-button b3-button--text" onClick={close}>Back</button>
+                <span className="fn__ellipsis">{title}</span>
+            </div>
+            {content(target, requested, close)}
+        </>);
+    }
 
     function render({ target, title, order, view }: Entry) {
         if (!view) return;
@@ -61,16 +104,8 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
         model.data = target;
         if (tab.title !== title) tab.updateTitle(title);
         view.disposeFocus?.();
-        view.disposeFocus = undefined;
-        if ("nodeId" in target) {
-            const { nodeId } = target;
-            view.disposeFocus = observeDocumentTab(tab, () => activateDocument(nodeId));
-            root.render(<DocumentIconRenderer value={NativeDocumentIcon}><NativeCardTab key={nodeId} host={host} nodeId={nodeId}
-                graph={graph} DocumentEditor={DocumentEditor} close={() => tab.close()} /></DocumentIconRenderer>);
-        } else {
-            root.render(<OpenUIPrefab key={order} host={host} {...target} onAction={onAction}
-                onError={errors => errors.forEach(item => error(item.message))} />);
-        }
+        view.disposeFocus = "nodeId" in target ? observeDocumentTab(tab, () => activateDocument(target.nodeId)) : undefined;
+        root.render(content(target, order, () => tab.close()));
         if (order) container.focus({ preventScroll: true });
     }
 
@@ -85,7 +120,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
         }
     }
 
-    plugin.addTab({
+    if (!mobile) plugin.addTab({
         type: TAB_TYPE,
         init() {
             if (!active) { this.tab.close(); return; }
@@ -113,6 +148,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
     });
 
     function open(target: Target, title: string, requested = ++order) {
+        if (mobile) return openMobile(target, title, requested);
         const key = tabKey(target);
         const existing = views.get(key);
         if (existing) {
@@ -145,7 +181,8 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
         try {
             const note = /^siyuan:\/\/blocks\/(\d{14}-[a-z0-9]{7})(?:[/?#]|$)/i.exec(href);
             if (note) {
-                void openTab({ app: plugin.app, doc: { id: note[1], action: ["cb-get-context", "cb-get-focus"] } }).catch(error);
+                if (mobile) openMobileFileById(plugin.app, note[1], ["cb-get-context", "cb-get-focus"]);
+                else void openTab({ app: plugin.app, doc: { id: note[1], action: ["cb-get-context", "cb-get-focus"] } }).catch(error);
                 return true;
             }
             const binding = parseOpenUiUri(href, components);
@@ -167,9 +204,10 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
         const target = event.target;
         const link = target instanceof Element ? target.closest('[data-type~="a"][data-href], a[href]') : null;
         const href = link?.getAttribute("data-href") ?? link?.getAttribute("href");
-        if (!href || !/^openui:/i.test(href) || !openInternalUri(href, link?.textContent ?? undefined)) return;
+        if (!link || !href || !/^openui:/i.test(href)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (canInteract(link.closest(".protyle-wysiwyg"))) openInternalUri(href, link.textContent ?? undefined);
     };
     document.addEventListener("click", click, true);
 
@@ -183,7 +221,10 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
                 const node = nodes.find(node => node.id === nodeId);
                 if (!node) throw new Error("Node is no longer available.");
                 if (!canOpenPrefabView(node)) {
-                    if (node.hasDocument !== false) graph.openNode(nodeId);
+                    if (node.hasDocument !== false) {
+                        if (mobile) openMobileFileById(plugin.app, nodeId);
+                        else graph.openNode(nodeId);
+                    }
                     return;
                 }
                 open({ nodeId, prefabName: prefabName(node.prefab.source) }, node.label, requested);
@@ -192,6 +233,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
         dispose() {
             active = false;
             document.removeEventListener("click", click, true);
+            viewer?.dialog.destroy();
             for (const { view } of views.values()) if (view) destroy(view.model);
             views.clear();
         },

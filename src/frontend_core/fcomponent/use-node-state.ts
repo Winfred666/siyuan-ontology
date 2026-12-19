@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { debounce } from "../fgeneral/debounce";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
 
-export function useNodeState(nodeId: string, host: HostCapabilities) {
+export function useNodeState(nodeId: string, host: HostCapabilities, writable: boolean) {
     const [initial, setInitial] = useState<Record<string, unknown>>();
     const [error, setError] = useState("");
-    const save = useMemo(() => debounce((snapshot: Record<string, unknown>) => host.setNodeState(nodeId, snapshot)), [nodeId, host]);
+    const canSave = useRef(writable);
+    canSave.current = writable;
+    const save = useMemo(() => debounce((snapshot: Record<string, unknown>) => {
+        if (canSave.current) return host.setNodeState(nodeId, snapshot);
+    }), [nodeId, host]);
     useEffect(() => {
         let active = true;
         void host.getNodeState(nodeId).then(value => { if (active) setInitial(value ?? {}); },
