@@ -8,7 +8,7 @@ import { deletedLabel } from "./agent-snapshot";
 import type { CharRange } from "./agent-text-diff";
 import { NativeDocumentIcon } from "./document-icon";
 import { registerPendingCapabilities } from "./pending-capabilities";
-import { canReject, decide, inlineReview, listPendingCards, reviewChanges, type Change } from "./pending-review";
+import { canReject, decide, filterPendingCards, inlineReview, listPendingCards, reviewChanges, type Change } from "./pending-review";
 
 const localDate = new Intl.DateTimeFormat();
 const localTime = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
@@ -179,12 +179,27 @@ export function registerPendingDock(plugin: Plugin, openOpenUiUri: CardProps["op
             const batches = await listPendingCards(plugin);
             if (!active || version !== request) return;
             if (focus && !batches.some(batch => batch.batch_id === focus?.batchId)) showMessage("This batch is no longer pending.");
-            for (const root of views.values()) root.render(batches.length ? batches.map(batch =>
-                <BatchCard key={batch.batch_id} batch={batch} plugin={plugin} refresh={refresh}
-                    focus={batch.batch_id === focus?.batchId ? focus : undefined} openOpenUiUri={openOpenUiUri} />) : "No pending decisions");
+            const folders = [...new Set(batches.flatMap(batch => batch.items.map(item => item.folder)))].filter(Boolean).sort();
+            for (const [element, root] of views) {
+                const filter = element.querySelector("select")!;
+                const selected = focus ? "" : filter.value;
+                filter.disabled = !folders.length;
+                filter.replaceChildren(new Option("All folders", ""), ...folders.map(path => new Option(path, path, false, path === selected)));
+                const render = () => {
+                    const cards = filterPendingCards(batches, filter.value);
+                    root.render(cards.length ? cards.map(batch =>
+                        <BatchCard key={batch.batch_id} batch={batch} plugin={plugin} refresh={refresh}
+                            focus={batch.batch_id === focus?.batchId ? focus : undefined} openOpenUiUri={openOpenUiUri} />) : "No pending decisions");
+                };
+                filter.onchange = render;
+                render();
+            }
             focus = undefined;
         } catch (reason) {
-            if (active && version === request) for (const root of views.values()) root.render(<div role="alert">{String(reason)}</div>);
+            if (active && version === request) for (const [element, root] of views) {
+                element.querySelector("select")!.disabled = true;
+                root.render(<div role="alert">{String(reason)}</div>);
+            }
         }
     };
     const schedule = () => {
@@ -197,8 +212,13 @@ export function registerPendingDock(plugin: Plugin, openOpenUiUri: CardProps["op
     const open = (batchId: string, blockId?: string) => {
         if (!active) return;
         focus = { batchId, blockId };
-        if (![...views.keys()].some(element => element.getClientRects().length)) {
-            document.querySelector<HTMLElement>(`.dock__item[data-type="${plugin.name}${dock.id}"]`)?.click();
+        const type = plugin.name + dock.id;
+        const mobileTab = document.querySelector(`[data-mobile-plugin-dock-tab="${type}"]`);
+        if (mobileTab) {
+            mobileTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            document.getElementById(mobileTab.closest("#sidebarRight") ? "toolbarSidebarRight" : "toolbarSidebarLeft")?.click();
+        } else if (![...views.keys()].some(element => element.getClientRects().length)) {
+            document.querySelector<HTMLElement>(`.dock__item[data-type="${type}"]`)?.click();
         }
         void refresh();
     };
@@ -220,7 +240,7 @@ export function registerPendingDock(plugin: Plugin, openOpenUiUri: CardProps["op
             this.element.innerHTML = `<div class="fn__flex-column ontology-pending">
                 <div class="block__icons">
                     <div class="block__logo"><svg class="block__logoicon"><use href="#iconCheck"></use></svg>Pending</div>
-                    <span class="fn__flex-1 fn__space"></span>
+                    <select class="b3-select fn__flex-1" style="min-width:0" aria-label="Filter Pending by folder"></select>
                     <button type="button" class="block__icon ariaLabel" aria-label="Refresh Pending"><svg><use href="#iconRefresh"></use></svg></button>
                     <span data-type="min" class="block__icon ariaLabel" aria-label="Hide Pending"><svg><use href="#iconMin"></use></svg></span>
                 </div>

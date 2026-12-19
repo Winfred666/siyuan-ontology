@@ -37,7 +37,7 @@ const hooks = registerHooks({
 });
 const { BatchCard, Preview, DecisionButtons } = await import("./pending.tsx");
 const { registerAgentBlocks } = await import("./agent-blocks.ts");
-const { canReject, listActive, listPendingCards, reviewChanges, decide, inlineReview } = await import("./pending-review.ts");
+const { canReject, filterPendingCards, listActive, listPendingCards, reviewChanges, decide, inlineReview } = await import("./pending-review.ts");
 const { registerPendingCapabilities } = await import("./pending-capabilities.ts");
 hooks.deregister();
 
@@ -135,6 +135,17 @@ test("cards combine saved and live paths deepest first and distinguish root docu
     state.rows = [{ id: a, hpath: "/topology/Live" }, { id: b, hpath: "/Root" }];
     const cards = await listPendingCards({ kernel: { rpc: { call } } });
     assert.deepEqual(cards.map(card => card.summary), ["2 in nested, sandbox, topology", "1 in /", "1"]);
+    assert.deepEqual(cards.flatMap(card => card.items.map(item => item.folder)), ["/topology", "/topology/sandbox", "/", ""]);
+});
+
+test("a Pending folder narrows mixed batches to one project, including its subfolders", async () => {
+    const call = { listPendingBatches: async () => [batch] };
+    state.rows = [{ id: a, hpath: "/work/A/nested/One" }, { id: b, hpath: "/work/AB/Two" }, { id: c, hpath: "/other/A/Three" }];
+    const cards = await listPendingCards({ kernel: { rpc: { call } } });
+    const [card] = filterPendingCards(cards, "/work/A");
+    assert.equal(card.summary, "1 in /work/A");
+    assert.deepEqual(card.items.map(item => item.item_id), ["edit"]);
+    assert.equal(filterPendingCards(cards, "")[0].items.length, 4);
 });
 
 test("mixed depths list repeated folders once at their deepest level and root last", async () => {

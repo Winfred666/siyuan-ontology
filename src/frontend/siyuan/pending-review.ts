@@ -46,10 +46,12 @@ export async function listPendingCards(plugin: Plugin) {
         const source = doc?.type === "doc" ? { title: doc.title, icon: doc.icon } : undefined;
         const labels = await deletedLabels(plugin, batch)?.catch(() => undefined);
         const parents = new Set<string>();
-        for (const item of batch.items) {
+        const items = batch.items.map(item => {
             const path = labels?.[item.item_id] || paths.get(item.target.id);
-            if (path) parents.add(path.substring(0, path.lastIndexOf("/")) || "/");
-        }
+            const parent = path && (path.substring(0, path.lastIndexOf("/")) || "/");
+            if (parent) parents.add(parent);
+            return { ...item, folder: parent?.split("/", 3).join("/") ?? "" };
+        });
         const folders: string[][] = [];
         for (const parent of parents) {
             parent.split("/").filter(Boolean).forEach((name, depth) => {
@@ -59,8 +61,16 @@ export async function listPendingCards(plugin: Plugin) {
         const names = new Set(folders.reverse().flat());
         if (parents.has("/")) names.add("/");
         const summary = names.size ? `${batch.items.length} in ${[...names].join(", ")}` : String(batch.items.length);
-        return { ...batch, summary, source };
+        return { ...batch, items, summary, source };
     }));
+}
+
+export function filterPendingCards(cards: Awaited<ReturnType<typeof listPendingCards>>, folder: string) {
+    if (!folder) return cards;
+    return cards.flatMap(card => {
+        const items = card.items.filter(item => item.folder === folder);
+        return items.length ? [{ ...card, items, summary: `${items.length} in ${folder}` }] : [];
+    });
 }
 
 export async function reviewChanges(plugin: Plugin, batch: PendingBatch) {
