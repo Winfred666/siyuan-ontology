@@ -44,7 +44,7 @@ If **Install local package** is missing, close SiYuan and unzip the package into
    Verify that `index` opens, then reopen Setup.
 3. **Frontend Prefabs (optional).** Run the displayed Bash command outside the plugin and workspace.
    It creates an external `prefab-starter` project and runs `pnpm run deploy`.
-   Check for `Deployed: Diagram, FileExplorer, Git`, then reload SiYuan. Deploy updates from the same project.
+   Check for `Deployed: Diagram, Git`, then reload SiYuan. Deploy updates from the same project.
 4. **Agent Setup.** Review tool permissions with the user, then click **Apply Agent Setup**.
    With native authentication enabled, follow **External agent handoff** to connect to SiYuan’s `/mcp`
    over Streamable HTTP. Keep the API token in the client’s secret store.
