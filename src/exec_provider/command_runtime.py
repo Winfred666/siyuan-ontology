@@ -6,34 +6,19 @@ import subprocess
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
-from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse, Response
 
-from . import commands, file_api
+from . import commands
 from .command_stream import CommandResponse
 from .elevation import Elevation, answer
 
-
-def no_store_by_default(app):
-    async def middleware(scope, receive, send):
-        async def respond(message):
-            if message['type'] == 'http.response.start':
-                MutableHeaders(scope=message).setdefault('Cache-Control', 'no-store')
-            await send(message)
-
-        await app(scope, receive, respond)
-    return middleware
-
-
-app = FastAPI(lifespan=file_api.lifespan, redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None)
+NO_STORE = {'Cache-Control': 'no-store'}
+app = FastAPI(redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None)
 trusted_origin = os.environ.get('ONTOLOGY_TRUSTED_ORIGIN')
 app.add_middleware(CORSMiddleware, allow_origins=[trusted_origin or '*'],
-                   allow_methods=['POST', 'GET', 'HEAD', 'PUT'],
-                   allow_headers=['Content-Type', 'If-Match', 'If-None-Match', 'If-Modified-Since', 'Range', 'If-Range'],
-                   expose_headers=['ETag', 'Content-Range', 'Accept-Ranges'])
-app.add_middleware(no_store_by_default)
+                   allow_methods=['POST'], allow_headers=['Content-Type'])
 
 
 async def read_body(request: Request):
@@ -63,19 +48,10 @@ def require_trusted(request: Request):
         raise HTTPException(403, 'Trusted host required')
 
 
-def check_origin(request: Request):
-    if trusted_origin and 'origin' in request.headers:
-        require_trusted(request)
-
-
-app.add_api_route('/fs/{runtime}/{path:path}', file_api.files, methods=['GET', 'HEAD', 'PUT'],
-                  dependencies=[Depends(check_origin)])
-
-
 @app.post('/exec/auth', dependencies=[Depends(require_trusted)])
 def authorize(data: Annotated[dict, Depends(read_json)]):
     answer(data)
-    return Response(status_code=204)
+    return Response(status_code=204, headers=NO_STORE)
 
 
 @app.post('/exec', operation_id='execute_command')
@@ -83,13 +59,13 @@ def execute(request: Request, data: Annotated[dict, Depends(read_json)]):
     elevate = data.pop('elevate', False)
     if not isinstance(elevate, bool):
         raise TypeError('expected boolean elevate')
-    if elevate:
+    if elevate or (trusted_origin and 'origin' in request.headers):
         require_trusted(request)
+    if elevate:
         return CommandResponse(data, Elevation())
-    check_origin(request)
     if data.get('stream') is True:
         return CommandResponse(data)
-    return JSONResponse(commands.execute(data))
+    return JSONResponse(commands.execute(data), headers=NO_STORE)
 
 
 async def error_response(request: Request, error: Exception):
@@ -102,7 +78,7 @@ async def error_response(request: Request, error: Exception):
                                if isinstance(error, kind))
         if request.scope['path'] == '/exec/auth':
             message = 'Invalid authorization response'
-    return JSONResponse({'error': message}, status_code=status)
+    return JSONResponse({'error': message}, status_code=status, headers=NO_STORE)
 
 
 failures = [(commands.TransportUnavailable, 501, None),

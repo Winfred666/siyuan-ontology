@@ -24,7 +24,7 @@ class CommandResponse(StreamingResponse):
         self.events = queue.Queue(maxsize=8)
         self.workers = []
         self.frames = self.generate(data)
-        headers = {'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no'}
+        headers = {'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'}
         super().__init__(self.frames, headers=headers)
 
     async def __call__(self, scope, receive, send):
