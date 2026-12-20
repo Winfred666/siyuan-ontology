@@ -2,11 +2,8 @@ import { Tooltip } from '@base-ui/react/tooltip';
 import { ArrowUpFromLine, ArrowUp, ArrowDown, Copy, Plus, Minus, GitBranch, X } from 'lucide-react';
 import useSWR from 'swr';
 import { useVisibleReads } from './visible-reads';
-import { ScmSkeleton } from './skeleton';
-import { CodeEditorSkeleton } from './prefab-skeleton';
-import { FileExplorerSkeleton } from './prefab-skeleton';
+import { DiffSkeleton, ScmSkeleton } from './skeleton';
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
-import { IconButton } from './prefab-controls';
 import { ExpandList } from './expand-list';
 import { errorMessage } from './runtime-files';
 import { createWorkspace, type Workspace } from './workspace';
@@ -67,8 +64,10 @@ function useWorkspace() {
   return useMemo(() => createWorkspace(), []);
 }
 
-function Action({ label, icon, ...props }: ComponentProps<typeof IconButton> & { label: string }) {
-  return <IconButton variant="tertiary" size="2-extra-small" title={label} aria-label={label} icon={icon} {...props} />;
+function Action({ label, icon, className = '', ...props }: ComponentProps<'button'> & { label: string; icon: ReactNode }) {
+  return <button type="button" className={`ontology-icon-button ${className}`} title={label} aria-label={label} {...props}>
+    {icon}
+  </button>;
 }
 
 export function Files({ files, selected, onSelect, onStage, busy }: FilesProps) {
@@ -77,7 +76,7 @@ export function Files({ files, selected, onSelect, onStage, busy }: FilesProps) 
       aria-current={selected?.path === file.path && selected.revision === file.revision && selected.staged === file.staged}
       onClick={() => onSelect(file)}><FileIcon path={file.path} /><span>{file.path}</span><code className="file-badge" data-status={file.status}>{file.status === '?' ? 'U' : file.status}</code>
       {file.added === '-' ? <code className="file-counts">binary</code> : file.added != null && <code className="file-counts"><span data-status="A">+{file.added}</span> <span data-status="D">−{file.deleted}</span></code>}</button>
-    {onStage && <Action className="scm-stage-action" size="2-extra-small" disabled={busy} label={`${file.staged ? 'Unstage' : 'Stage'} ${file.path}`} icon={file.staged ? <Minus /> : <Plus />}
+    {onStage && <Action className="scm-stage-action" disabled={busy} label={`${file.staged ? 'Unstage' : 'Stage'} ${file.path}`} icon={file.staged ? <Minus /> : <Plus />}
       onClick={() => onStage(file)} />}
   </li>)}</ul>;
 }
@@ -106,7 +105,7 @@ export function CommitRow({ runtime, cwd, entry, selected, onSelect }: {
         {files && <code className="file-counts" title={`${files.length} changed files`}>{files.length}f <span data-status="A">+{added}</span> <span data-status="D">−{deleted}</span></code>}
       </span>}
       wrapTrigger={trigger => <Tooltip.Trigger render={trigger} delay={250} ref={(node: HTMLElement | null) => { portal.current = node?.closest<HTMLElement>('.ontology-root') ?? null; }} />}>
-      {error ? <p role="alert">{error}</p> : files ? files.length ? <Files files={files} selected={selected} onSelect={onSelect} /> : <p>No changed files.</p> : <FileExplorerSkeleton />}
+      {error ? <p role="alert">{error}</p> : files ? files.length ? <Files files={files} selected={selected} onSelect={onSelect} /> : <p>No changed files.</p> : <DiffSkeleton label="Loading files" />}
     </ExpandList>
     <Tooltip.Portal container={portal}>
       <Tooltip.Positioner className="scm-commit-hover-position" positionMethod="fixed" side="right" align="start" sideOffset={4}>
@@ -282,7 +281,7 @@ function Checkout({ runtime, cwd: path, selectedFile, lines, message, setMessage
         {patchText && <Action label="Copy patch" icon={<Copy />} onClick={() => { void navigator.clipboard.writeText(patchText); }} />}
         <Action label="Close diff" icon={<X />} onClick={() => { setSelection(null); onSelectedFileChange?.(null); }} />
       </div>}>
-        {!patch && !diffError ? <CodeEditorSkeleton /> : null}
+        {!patch && !diffError ? <DiffSkeleton label="Loading diff" /> : null}
       </DiffView> : <p>Select a file to see its diff.</p>}
     {diffError && <p role="alert">{errorMessage(diffError)}</p>}
   </section></section>}</div>;

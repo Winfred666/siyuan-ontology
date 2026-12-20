@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { EditorState, EditorView, lineNumbers, minimalSetup } from '@uiw/react-codemirror';
 import { MergeView, unifiedMergeView } from '@codemirror/merge';
-import { editorTheme, languageFor, selectedLines, revealLines } from './code-input';
+import { editorTheme, languageFor, selectedLines, revealLines } from './diff-editor';
 import type { Workspace } from './workspace';
 
 

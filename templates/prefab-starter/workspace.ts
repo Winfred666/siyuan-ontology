@@ -1,5 +1,5 @@
 import { git as executeGit } from "./git-cms-model";
-import { readText } from "./runtime-files";
+import { applyPatch } from "diff";
 
 export interface CommitEntry { hash: string; message: string; author: string; date: string }
 export interface DiffFile { path: string; status: string; staged?: boolean; revision?: string; added?: string; deleted?: string }
@@ -47,17 +47,12 @@ export function createWorkspace() {
   async function fileDiffContents(runtime: string, cwd: string, file: DiffFile, patch: string, signal?: AbortSignal) {
     const { path, revision, staged, status } = file;
     const blob = (ref: string) => git(runtime, cwd, ['cat-file', 'blob', `${ref}:${path}`], { signal });
-    const worktree = () => {
-      if (/^(?:index \S+|new (?:file )?mode) 120000$/m.test(patch)) {
-        const hunk = patch.slice(patch.lastIndexOf('\n@@'));
-        return hunk.split('\n').filter(line => line.startsWith('+')).map(line => line.slice(1)).join('\n');
-      }
-      return readText(runtime, cwd, path, signal);
-    };
-    const [original, modified] = await Promise.all([
+    const [original, stored] = await Promise.all([
       status === 'A' || status === '?' ? '' : blob(revision ? revision + '^1' : staged ? 'HEAD' : ':0'),
-      status === 'D' ? '' : revision ? blob(revision) : staged ? blob(':0') : worktree(),
+      status === 'D' ? '' : revision ? blob(revision) : staged ? blob(':0') : null,
     ]);
+    const modified = stored ?? (patch ? applyPatch(original, patch) : original);
+    if (modified === false) throw new Error('Working tree patch does not match the index.');
     return { original, modified };
   }
 

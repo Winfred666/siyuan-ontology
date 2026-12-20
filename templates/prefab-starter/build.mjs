@@ -42,10 +42,11 @@ function bundle(outfile, platform, externals) {
                     }
                 });
                 builder.onLoad({ filter: /material-icon-theme\/dist\/material-icons\.json$/ }, ({ path }) => {
-                    const manifest = JSON.parse(readFileSync(path, "utf8"));
-                    for (const icon of Object.values(manifest.iconDefinitions)) {
-                        const svg = readFileSync(resolve(dirname(path), icon.iconPath));
-                        icon.iconPath = "data:image/svg+xml;base64," + svg.toString("base64");
+                    const { file, fileNames, fileExtensions, iconDefinitions } = JSON.parse(readFileSync(path, "utf8"));
+                    const manifest = { file, fileNames, fileExtensions, iconDefinitions: {} };
+                    for (const id of new Set([file, ...Object.values(fileNames), ...Object.values(fileExtensions)])) {
+                        const svg = readFileSync(resolve(dirname(path), iconDefinitions[id].iconPath));
+                        manifest.iconDefinitions[id] = { iconPath: "data:image/svg+xml;base64," + svg.toString("base64") };
                     }
                     const license = readFileSync(resolve(dirname(path), "../LICENSE"), "utf8");
                     return { contents: `/*! ${license} */\nexport default ${JSON.stringify(manifest)};`, loader: "js" };

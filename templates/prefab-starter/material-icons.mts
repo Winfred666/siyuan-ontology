@@ -1,7 +1,7 @@
 import type { Manifest } from 'material-icon-theme';
 import manifest from 'material-icon-theme/dist/material-icons.json' with { type: 'json' };
 
-const { iconDefinitions, file, fileExtensions, fileNames, folder, folderExpanded, folderNames, folderNamesExpanded } = manifest;
+const { iconDefinitions, file, fileExtensions, fileNames } = manifest;
 const definitions: NonNullable<Manifest['iconDefinitions']> = iconDefinitions;
 
 function lookup(icons: Record<string, string>, key: string) {
@@ -18,9 +18,7 @@ function fileIcon(name: string) {
   return file;
 }
 
-export function resolveIcon(path: string, state?: 'open' | 'closed') {
+export function resolveIcon(path: string) {
   const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
-  const id = state === 'open' ? lookup(folderNamesExpanded, name) ?? folderExpanded
-    : state === 'closed' ? lookup(folderNames, name) ?? folder : fileIcon(name);
-  return definitions[id].iconPath;
+  return definitions[fileIcon(name)].iconPath;
 }

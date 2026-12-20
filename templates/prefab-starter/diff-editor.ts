@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
-import CodeMirror, { Compartment, defaultLightThemeOption, EditorView, oneDarkHighlightStyle, oneDarkTheme, Transaction, ViewPlugin } from '@uiw/react-codemirror';
+import { Compartment, defaultLightThemeOption, EditorView, oneDarkHighlightStyle, oneDarkTheme, Transaction, ViewPlugin } from '@uiw/react-codemirror';
 import { defaultHighlightStyle, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
 import { yaml } from '@codemirror/lang-yaml';
@@ -8,15 +7,6 @@ import { python } from '@codemirror/lang-python';
 import { json } from '@codemirror/lang-json';
 import { css } from '@codemirror/lang-css';
 import { markdown } from '@codemirror/lang-markdown';
-
-interface CodeEditorProps {
-  path: string;
-  value: string;
-  onChange: (value: string) => void;
-  saving: boolean;
-  lines?: number[] | null;
-  onLinesChange?: (lines: number[]) => void;
-}
 
 const syntaxColors = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.keyword, class: 'syntax-keyword' },
@@ -66,23 +56,4 @@ export function revealLines(view: EditorView, lines?: number[] | null) {
     annotations: Transaction.userEvent.of('select.host'),
     effects: EditorView.scrollIntoView(first.from, { y: 'center' }),
   });
-}
-
-export default function CodeEditor({ path, value, onChange, saving, lines, onLinesChange }: CodeEditorProps) {
-  const extensions = useMemo(() => [EditorView.lineWrapping, editorTheme(), languageFor(path)], [path]);
-  const editor = useRef<EditorView | null>(null);
-  const published = useRef<number[] | null>(null);
-  useEffect(() => {
-    const echo = published.current;
-    published.current = null;
-    if (echo && echo[0] === lines?.[0] && echo[1] === lines?.[1]) return;
-    if (editor.current) revealLines(editor.current, lines);
-  }, [lines?.[0], lines?.[1]]);
-  return <CodeMirror className="code-editor" value={value} onChange={onChange} extensions={extensions}
-    onUpdate={update => { if (update.selectionSet && update.view.hasFocus && !update.transactions.some(transaction => transaction.isUserEvent('select.host'))) {
-      published.current = selectedLines(update.view);
-      onLinesChange?.(published.current);
-    } }}
-    onCreateEditor={view => { editor.current = view; revealLines(view, lines); }}
-    theme="none" height="100%" editable={!saving} aria-label={`Source: ${path}`} basicSetup={{ foldGutter: false, highlightActiveLine: true }} />;
 }
