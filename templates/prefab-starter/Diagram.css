@@ -2,3 +2,8 @@
     overflow: auto;
     user-select: text;
 }
+
+.prefab-diagram::part(link) {
+    cursor: pointer;
+    -webkit-user-drag: none;
+}
