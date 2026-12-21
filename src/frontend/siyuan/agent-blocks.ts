@@ -7,6 +7,7 @@ import type { IEventBusMap, IProtyle, Plugin } from "siyuan";
 import { clearDeletionHint, collectEditableText, highlightChanges, MODIFIED_BLOCKS, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights } from "./agent-native-diff";
 import { BATCH_ID, BEFORE_AGENT, NEW_BLOCK, acceptAgentBlock, revertAgentBlock } from "./agent-snapshot";
 import { diffText } from "./agent-text-diff";
+import { parseLink } from "../../frontend_core/fgeneral/openui-uri";
 import type { registerPendingDock } from "./pending";
 
 const { fetchSyncPost, getAllModels, getFrontend, showMessage } = siyuan;
@@ -16,28 +17,20 @@ const actionIcon = (Icon: typeof Link, key: string, label: string) => createElem
 }, createElement("title", null, label));
 
 const uriFor = (block: Element, attrs?: Record<string, string>) => {
-    const uri = (attrs ? attrs["custom-agent-uri"] : block.getAttribute("custom-agent-uri"))?.trim() ?? "";
-    return /^[a-z][a-z0-9+.-]*:/i.test(uri) && !/^(javascript|data|vbscript):/i.test(uri) ? uri : "";
+    const link = parseLink((attrs ? attrs["custom-agent-uri"] : block.getAttribute("custom-agent-uri")) ?? "");
+    return link && link.kind !== "blocked" ? link.href : "";
 };
 
-export function openAgentUri(uri: string, openInternalUri: (uri: string) => boolean) {
-    if (/^(openui|siyuan):\/\//i.test(uri) && openInternalUri(uri)) return;
-    const host = window as Window & { require?: (name: string) => { shell: { openExternal(uri: string): Promise<void> } } };
-    if (host.require) {
-        void host.require("electron").shell.openExternal(uri).catch(reason => showMessage(String(reason), 5000, "error"));
-    } else window.open(uri, "_blank", "noopener,noreferrer");
-}
-
-export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string) => boolean, pending: ReturnType<typeof registerPendingDock>) {
+export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => void, pending: ReturnType<typeof registerPendingDock>) {
     const mobileWeb = getFrontend() === "browser-mobile";
     let active = true;
     const editors = new Map<HTMLElement, { refresh: () => void; clearTitle: (ids: string[]) => void; dispose: () => void }>();
     const editorHighlights = new Map<HTMLElement, Range[]>();
 
-    const openLink = (batch: string | null, id: string | undefined, uri: string) => {
+    const openSource = (batch: string | null, id: string | undefined, uri: string) => {
         if (!active) return;
         if (batch) pending.open(batch, id);
-        else if (uri) openAgentUri(uri, openOpenUiUri);
+        else if (uri) openLink(uri);
     };
     let hideCurrent: (() => void) | undefined;
     const mount = (protyle: IProtyle) => {
@@ -193,7 +186,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
             preserveSelection(event);
             const batch = batchFor(target);
             const id = idFor(target);
-            if (icon.classList.contains("ontology-agent-source")) return openLink(batch, id, sourceFor(target));
+            if (icon.classList.contains("ontology-agent-source")) return openSource(batch, id, sourceFor(target));
             if (!id || busy || (!batch && !beforeFor(target))) return;
             busy = true;
             try {
@@ -267,7 +260,7 @@ export function registerAgentBlocks(plugin: Plugin, openOpenUiUri: (uri: string)
         const [block] = detail.blockElements;
         const batch = block.getAttribute(BATCH_ID), uri = uriFor(block);
         if (batch || uri) detail.menu.addItem({
-            icon: "iconLink", label: linkLabel(batch), click: () => openLink(batch, block.dataset.nodeId, uri),
+            icon: "iconLink", label: linkLabel(batch), click: () => openSource(batch, block.dataset.nodeId, uri),
         });
     };
     const events = ["loaded-protyle-static", "loaded-protyle-dynamic", "switch-protyle"] as const;

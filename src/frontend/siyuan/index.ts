@@ -46,10 +46,10 @@ export default class OntologyCanvasPlugin extends Plugin {
         document.head.append(this.openuiStyle);
         const backend = pluginBackend(this);
         this.canvas = registerCanvasTab(this, { ...createHostCapabilities(backend), library, toolsForSource: createHttpProvider(library) });
-        const { host, openOpenUiUri, openInTab } = this.canvas;
-        const pending = registerPendingDock(this, openOpenUiUri);
+        const { host, openLink, openInTab } = this.canvas;
+        const pending = registerPendingDock(this, openLink);
         this.disposePending = pending.dispose;
-        this.disposeAgentBlocks = registerAgentBlocks(this, openOpenUiUri, pending);
+        this.disposeAgentBlocks = registerAgentBlocks(this, openLink, pending);
         registerOpenUIBlocks(this, host, openInTab);
         this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));
     }

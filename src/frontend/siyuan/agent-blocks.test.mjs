@@ -11,24 +11,6 @@ const sdk = url('export const showMessage = () => {}, fetchSyncPost = () => {}, 
 const snapshot = url((await compile('./agent-snapshot.ts')).replace('"siyuan"', JSON.stringify(sdk)));
 const diff = url(await compile('./agent-text-diff.ts'));
 const native = url((await compile('./agent-native-diff.ts')).replace('"./agent-snapshot"', JSON.stringify(snapshot)).replace('"./agent-text-diff"', JSON.stringify(diff)));
-let source = (await compile('./agent-blocks.ts')).replace('"siyuan"', JSON.stringify(sdk)).replace('"./agent-native-diff"', JSON.stringify(native)).replace('"./agent-snapshot"', JSON.stringify(snapshot)).replace('"./agent-text-diff"', JSON.stringify(diff));
-for (const name of ['react', 'react-dom/client', 'lucide-react']) source = source.replace(`"${name}"`, JSON.stringify(import.meta.resolve(name)));
-const { openAgentUri } = await import(url(source));
-
-test('source routing keeps OpenUI internal and uses browser/Electron for external URIs', t => {
-  const original = globalThis.window;
-  t.after(() => { if (original === undefined) delete globalThis.window; else globalThis.window = original; });
-  const opened = [], internal = [];
-  globalThis.window = { open: (...args) => opened.push(args) };
-  openAgentUri('https://example.com/source?q=1#comment', uri => internal.push(uri));
-  assert.deepEqual(opened, [['https://example.com/source?q=1#comment', '_blank', 'noopener,noreferrer']]);
-  globalThis.window = { require: () => ({ shell: { async openExternal(uri) { opened.push(uri); } } }) };
-  openAgentUri('openui://Text?value=source', uri => internal.push(uri));
-  openAgentUri('https://example.com/', () => false);
-  assert.deepEqual(internal, ['openui://Text?value=source']);
-  assert.equal(opened[1], 'https://example.com/');
-});
-
 test('the deletion hint locks only the empty block and clears with its baseline', async () => {
   const { highlightChanges } = await import(native);
   const baseline = 'custom-ontology-before-agent', hint = 'data-ontology-deleted-label';

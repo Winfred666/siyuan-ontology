@@ -35,7 +35,7 @@ export function registerCanvasTab(plugin: Plugin, runtime: OpenUIHost) {
         : undefined;
     const focus = createDocumentFocus(current?.editor.protyle.block.rootID);
     const cards = registerCardTab(plugin, graph, runtime, DocumentEditor, focus.activate);
-    const { host, openOpenUiUri, openInTab } = cards;
+    const { host, openLink, openInTab } = cards;
     const revealNode = (id: string) => {
         void revealDocument(backend, id, () => active).catch(() => {
             if (active) showMessage("Could not reveal document in the file explorer.", 5000, "error");
@@ -111,7 +111,7 @@ export function registerCanvasTab(plugin: Plugin, runtime: OpenUIHost) {
         catch { if (active) showMessage("Could not open canvas.", 5000, "error"); }
     };
     const topBar = plugin.addTopBar({ icon: "iconGraph", title: "Open Ontology Canvas", position: "right", callback: () => { void open(); } });
-    return { open, host, openOpenUiUri, openInTab, dispose() {
+    return { open, host, openLink, openInTab, dispose() {
         active = false;
         plugin.eventBus.off("switch-protyle", activated);
         plugin.eventBus.off("loaded-protyle-static", activated);

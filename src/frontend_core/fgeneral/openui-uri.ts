@@ -2,10 +2,19 @@ import { createParser, type DefinedComponent, type RendererProps } from "@openui
 import { isElementNode } from "@openuidev/lang-core";
 import { z } from "zod/v4";
 
-export function parseOpenUiUri(href: string, components: readonly DefinedComponent[]) {
-    let url: URL;
-    try { url = new URL(href); } catch { return null; }
-    if (url.protocol !== "openui:") return null;
+export function parseLink(input: string) {
+    const href = input.trim();
+    const url = URL.parse(href);
+    if (!url) return null;
+    if (["javascript:", "vbscript:", "data:", "blob:", "file:", "filesystem:", "about:"].includes(url.protocol)
+        || /[\r\n\t]/.test(href)) return { kind: "blocked" } as const;
+    const kind = url.protocol === "openui:" ? "openui" : url.protocol === "https:" || url.protocol === "http:" ? "web" : "app";
+    return { kind, url, href } as const;
+}
+
+export function parseOpenUiUri(link: ReturnType<typeof parseLink>, components: readonly DefinedComponent[]) {
+    if (link?.kind !== "openui") return null;
+    const { url, href } = link;
     if (!url.hostname || url.username || url.password || url.port || url.hash || (url.pathname && url.pathname !== "/")) {
         throw new Error("Use openui://PrefabName?prop=value.");
     }
@@ -15,7 +24,7 @@ export function parseOpenUiUri(href: string, components: readonly DefinedCompone
     for (const [key, value] of url.searchParams) {
         const field = prefab.props._zod.def.shape[key];
         if (!field || z.safeParse(field, value).success) continue;
-        try { input[key] = JSON.parse(value) as unknown; } catch { /* Let the source schema report invalid input. */ }
+        try { input[key] = JSON.parse(value) as unknown; } catch { continue; }
     }
     const props: Record<string, unknown> = z.parse(prefab.props, input);
     return { uri: href, prefabName: prefab.name, props };

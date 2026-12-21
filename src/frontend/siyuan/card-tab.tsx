@@ -4,13 +4,14 @@ import { DocumentIconRenderer } from "../../frontend_core/fcomponent/document-ic
 import { NativeDocumentIcon } from "./document-icon";
 import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Dialog, getAllTabs, getFrontend, openMobileFileById, openTab, showMessage, type Custom, type Plugin } from "siyuan";
+import { Dialog, Menu, getAllTabs, getFrontend, openMobileFileById, openTab, showMessage, type Custom, type Plugin } from "siyuan";
 import type { VaultNode } from "../../contracts/vault-graph";
 import { Prefab, canOpenPrefabView, type PrefabProps } from "../../frontend_core/fcomponent/prefab-registry";
 import type { ActionEvent } from "@openuidev/react-lang";
-import { parseOpenUiUri, createPrefabNameResolver, type OpenUiUri } from "../../frontend_core/fgeneral/openui-uri";
+import { parseLink, parseOpenUiUri, createPrefabNameResolver, type OpenUiUri } from "../../frontend_core/fgeneral/openui-uri";
 import { OpenUIPrefab } from "../../frontend_core/fcomponent/openui-prefab";
 import { observeDocumentTab } from "./document-focus";
+import { openExternal } from "./desktop";
 import { canInteract } from "./openui-block";
 
 const TAB_TYPE = "ontology_card";
@@ -128,7 +129,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
                 const data: unknown = this.data;
                 if (!data || typeof data !== "object") throw new Error("Invalid OpenUI tab.");
                 const { uri, nodeId, prefabName } = data as Partial<OpenUiUri & { nodeId: string }>;
-                const target = typeof uri === "string" ? parseOpenUiUri(uri, components)
+                const target = typeof uri === "string" ? parseOpenUiUri(parseLink(uri), components)
                     : typeof nodeId === "string" && nodeId ? { nodeId, prefabName } : null;
                 if (!target) throw new Error("Invalid OpenUI tab.");
                 destroy(this);
@@ -176,43 +177,52 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
         });
     }
 
-    function openInternalUri(href: string, title?: string): boolean {
-        if (!active) return false;
+    function follow(link: ReturnType<typeof parseLink>, title?: string) {
+        if (!active || !link || link.kind === "blocked") return;
+        const { href, url } = link;
         try {
-            const note = /^siyuan:\/\/blocks\/(\d{14}-[a-z0-9]{7})(?:[/?#]|$)/i.exec(href);
-            if (note) {
-                if (mobile) openMobileFileById(plugin.app, note[1], ["cb-get-context", "cb-get-focus"]);
-                else void openTab({ app: plugin.app, doc: { id: note[1], action: ["cb-get-context", "cb-get-focus"] } }).catch(error);
-                return true;
+            if (url.protocol === "siyuan:") {
+                const note = /^siyuan:\/\/blocks\/(\d{14}-[a-z0-9]{7})(?:[/?#]|$)/i.exec(href);
+                if (!note) return;
+                if (mobile) {
+                    viewer?.dialog.destroy();
+                    openMobileFileById(plugin.app, note[1], ["cb-get-context", "cb-get-focus"]);
+                } else void openTab({ app: plugin.app, doc: { id: note[1], action: ["cb-get-context", "cb-get-focus"] } }).catch(error);
+            } else if (link.kind === "openui") {
+                const binding = parseOpenUiUri(link, components);
+                if (binding) open(binding, title || binding.prefabName);
+            } else if (navigator.userActivation?.isActive !== false) {
+                void openExternal(href).catch(() => {
+                    if (!active) return;
+                    const menu = new Menu();
+                    menu.addItem({ label: "Could not open link", type: "readonly" });
+                    menu.addItem({ label: "Copy Link", icon: "iconCopy", click: () => navigator.clipboard.writeText(href).catch(error) });
+                    menu.open({ x: innerWidth / 2, y: innerHeight / 2 });
+                });
             }
-            const binding = parseOpenUiUri(href, components);
-            if (!binding) return false;
-            open(binding, title || binding.prefabName);
         } catch (reason) { error(reason); }
-        return true;
     }
 
     function onAction(event: ActionEvent) {
-        if (!active || event.type !== "open_url" || typeof event.params?.url !== "string") return;
-        const url = URL.parse(event.params.url);
-        if (!url || ["javascript:", "data:", "vbscript:"].includes(url.protocol) || openInternalUri(url.href)) return;
-        window.open(url.href, "_blank", "noopener,noreferrer");
+        if (event.type === "open_url" && typeof event.params?.url === "string") follow(parseLink(event.params.url));
     }
 
     const click = (event: MouseEvent) => {
-        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey) return;
-        const target = event.target;
-        const link = target instanceof Element ? target.closest('[data-type~="a"][data-href], a[href]') : null;
-        const href = link?.getAttribute("data-href") ?? link?.getAttribute("href");
-        if (!link || !href || !/^openui:/i.test(href)) return;
+        if (event.defaultPrevented || !(event.target instanceof Element)) return;
+        const anchor = event.target.closest('[data-type~="a"][data-href], a[href]');
+        if (!anchor) return;
+        const link = parseLink(anchor.getAttribute("data-href") ?? anchor.getAttribute("href") ?? "");
+        if (!link || link.kind === "web" || (link.kind !== "blocked" && link.url.protocol === "siyuan:")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (canInteract(link.closest(".protyle-wysiwyg"))) openInternalUri(href, link.textContent ?? undefined);
+        if (event.button === 0 && !event.ctrlKey && !event.shiftKey && !event.altKey && canInteract(anchor.closest(".protyle-wysiwyg"))) {
+            follow(link, anchor.textContent ?? undefined);
+        }
     };
     document.addEventListener("click", click, true);
 
     return {
-        host, openOpenUiUri: openInternalUri,
+        host, openLink: (href: string) => follow(parseLink(href)),
         openInTab(nodeId: string): void {
             if (!active) return;
             const requested = ++order;

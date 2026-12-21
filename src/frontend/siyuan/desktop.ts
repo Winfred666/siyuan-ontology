@@ -6,12 +6,17 @@ import type { HostCapabilities } from "../../contracts/host-capabilities";
 
 import type { PluginBackend } from "../../backend/siyuan/backend";
 
-type Shell = { openPath(path: string): Promise<string> };
+type Shell = { openPath(path: string): Promise<string>; openExternal(href: string): Promise<void> };
 
 function nativeModule<T>(name: string): T {
     const host = window as Window & { require?: (name: string) => unknown };
     if (!host.require) throw new Error("Local capabilities require the SiYuan desktop app.");
     return host.require(name) as T;
+}
+
+export async function openExternal(href: string) {
+    if (typeof window.require === "function") return nativeModule<{ shell: Shell }>("electron").shell.openExternal(href);
+    window.open(href, "_blank", "noopener,noreferrer");
 }
 
 export async function openInstallerInTerminal(path: string) {

@@ -3,7 +3,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { Check, ChevronDown, ChevronRight, FilePlus2, FolderInput, FolderMinus, Link, Minus, Pencil, Plus, Undo2 } from "lucide-react";
 import { fetchSyncPost, getFrontend, openMobileFileById, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 import type { PendingDecision } from "../../contracts/pending-batch";
-import { openAgentUri } from "./agent-blocks";
 import { deletedLabel } from "./agent-snapshot";
 import type { CharRange } from "./agent-text-diff";
 import { NativeDocumentIcon } from "./document-icon";
@@ -67,11 +66,11 @@ interface CardProps {
     batch: Awaited<ReturnType<typeof listPendingCards>>[number];
     plugin: Plugin;
     focus?: { batchId: string; blockId?: string };
-    openOpenUiUri: (uri: string) => boolean;
+    openLink: (uri: string) => void;
     refresh: () => void;
 }
 
-export function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: CardProps) {
+export function BatchCard({ batch, plugin, focus, openLink, refresh }: CardProps) {
     const [expanded, expand] = useState(false);
     const [jump, setJump] = useState<CardProps["focus"]>();
     const [changes, setChanges] = useState<Map<string, Change>>();
@@ -140,7 +139,7 @@ export function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: Card
             </button>
             <DecisionButtons all rejectable={items.some(canReject)} busy={busy} apply={apply} />
             <button className="ontology-pending-source" type="button" aria-label="Open agent source"
-                title={source ? `${source.title}\n${agent_uri}` : agent_uri} onClick={() => openAgentUri(agent_uri, openOpenUiUri)}>
+                title={source ? `${source.title}\n${agent_uri}` : agent_uri} onClick={() => openLink(agent_uri)}>
                 {source ? <NativeDocumentIcon icon={source.icon} size={15} /> : <Link size={15} />}
             </button>
         </header>
@@ -161,7 +160,7 @@ export function BatchCard({ batch, plugin, focus, openOpenUiUri, refresh }: Card
     </article>;
 }
 
-export function registerPendingDock(plugin: Plugin, openOpenUiUri: CardProps["openOpenUiUri"]) {
+export function registerPendingDock(plugin: Plugin, openLink: CardProps["openLink"]) {
     let active = true, request = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let focus: CardProps["focus"];
@@ -189,7 +188,7 @@ export function registerPendingDock(plugin: Plugin, openOpenUiUri: CardProps["op
                     const cards = filterPendingCards(batches, filter.value);
                     root.render(cards.length ? cards.map(batch =>
                         <BatchCard key={batch.batch_id} batch={batch} plugin={plugin} refresh={refresh}
-                            focus={batch.batch_id === focus?.batchId ? focus : undefined} openOpenUiUri={openOpenUiUri} />) : "No pending decisions");
+                            focus={batch.batch_id === focus?.batchId ? focus : undefined} openLink={openLink} />) : "No pending decisions");
                 };
                 filter.onchange = render;
                 render();

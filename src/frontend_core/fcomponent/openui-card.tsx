@@ -34,7 +34,7 @@ function PersistentContent({ node, mode, host, interactive = mode === "tab", wri
         {state.error && <ViewError error={state.error} />}
         {errors.map((error, index) => <ViewError key={index} error={error.message} />)}
         {state.initial ? <OpenUIRenderer key={session.key} host={host} toolProvider={toolProvider} response={source}
-            initialState={session.initial} onStateUpdate={enabled ? update : undefined} onError={onError} onAction={enabled ? onAction : undefined} />
+            initialState={session.initial} onStateUpdate={enabled ? update : undefined} onError={onError} onAction={interactive ? onAction : undefined} />
             : !state.error && <div role="status">Loading saved state…</div>}
     </div>;
 }
