@@ -57,10 +57,12 @@
   },
   "dependencies": {
     "@codemirror/lang-markdown": "6.5.2",
+    "@d2lang/d2": "0.4.0",
     "@openuidev/lang-core": "1.2.1",
     "@openuidev/react-lang": "1.2.1",
     "@openuidev/react-ui": "0.20.3",
     "@xyflow/react": "13.0.2",
+    "dompurify": "3.5.1",
     "lucide-react": "^1.87.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
