@@ -1,12 +1,14 @@
-export interface VaultNode {
+export type VaultNode = {
     id: string;
     label: string;
     icon?: string;
     nodeType?: string;
     hasDocument?: boolean;
     parentId?: string;
-    prefab?: { type: "openui"; source: string; blockId: string };
-}
+} & (
+    | { prefab?: { type: "openui"; source: string; blockId: string }; d2?: never }
+    | { prefab?: never; d2?: { blockId: string; source: string } }
+);
 
 export interface VaultEdge {
     id: string;
