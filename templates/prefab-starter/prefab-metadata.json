@@ -1,8 +1,7 @@
 {
     "catalog": {
-        "Diagram": { "description": "Render D2 source in code." },
         "Git": { "description": "Inspect changes and history for an absolute repository cwd on a named runtime." }
     },
-    "openuiUsageGuidance": "In an OpenUI block, call a catalog entry with positional arguments in params.properties order. Example:\n;;;ontology/openui\nroot = Diagram(\"a -> b\")\n;;;",
+    "openuiUsageGuidance": "In an OpenUI block, call a catalog entry with positional arguments in params.properties order.",
     "editGuidance": "In the repo at sourceUri, edit Name.schema.ts and Name.tsx together, keeping their props in sync. Update the description in prefab-metadata.json, then commit to rebuild and deploy."
 }
