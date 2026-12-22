@@ -5,6 +5,7 @@ import { createHttpProvider } from "./openui-http";
 import { loadOpenUI } from "./prefab-bundle";
 import { Plugin, showMessage } from "siyuan";
 import { registerOpenUIBlocks } from "./openui-block";
+import { registerD2Blocks } from "./d2-block";
 import { registerCanvasTab } from "./tab";
 import { registerDocumentMenu } from "./documents";
 import { registerDocumentDrag } from "./document-drag";
@@ -22,6 +23,7 @@ export default class OntologyCanvasPlugin extends Plugin {
     private canvas?: ReturnType<typeof registerCanvasTab>;
     private disposeMenu?: () => void;
     private disposeDrag?: () => void;
+    private disposeD2Blocks?: () => void;
     private disposeAgentBlocks?: () => void;
     private disposePending?: () => void;
 
@@ -51,6 +53,7 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.disposePending = pending.dispose;
         this.disposeAgentBlocks = registerAgentBlocks(this, openLink, pending);
         registerOpenUIBlocks(this, host, openInTab);
+        this.disposeD2Blocks = registerD2Blocks(this, { openLink, openInTab });
         this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));
     }
 
@@ -65,6 +68,8 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.disposePending = undefined;
         this.setup?.dispose();
         this.setup = undefined;
+        this.disposeD2Blocks?.();
+        this.disposeD2Blocks = undefined;
         this.disposeAgentBlocks?.();
         this.disposeAgentBlocks = undefined;
         this.disposeDrag?.();

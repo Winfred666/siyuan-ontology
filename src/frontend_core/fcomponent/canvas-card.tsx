@@ -2,7 +2,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { Minimize2 } from "lucide-react";
 import { Handle, NodeResizer, Position, type Node, type NodeProps, type OnResize, type OnResizeEnd, type OnResizeStart } from "@xyflow/react";
 import type { VaultNode, VaultNodeGeometry } from "../../contracts/vault-graph";
-import { canOpenPrefabView, prefabIconView, type PrefabActions, type PrefabProps } from "./prefab-registry";
+import { openuiIconView } from "./openui-library";
+import { canOpenCardView, type PrefabActions, type PrefabProps } from "./prefab-registry";
 import { CardHeader } from "./card-header";
 import { CanvasBody, useNodeVisible } from "./canvas-body";
 import { FrameSummary } from "./frame-summary";
@@ -50,13 +51,13 @@ function FrameResizer({ id, resize }: { id: string; resize: CanvasCardNode["data
 }
 
 export function CanvasCard({ id, data: { record, actions, DocumentEditor, resize, compactFrame, host, masked = false, contentsVisible = false, homeFrame }, selected, dragging, type, width, height }: NodeProps<CanvasCardNode>) {
-    const view = canOpenPrefabView(record);
+    const view = canOpenCardView(record);
     const documentCard = record.hasDocument !== false && !view;
     const detail = Math.max(0, Math.min(1, ((width ?? CARD_MIN.width) - (documentCard ? 160 : 120)) / 80,
         ((height ?? CARD_MIN.height) - (documentCard ? 100 : 60)) / 60));
     const compact = detail < 1;
     const visible = useNodeVisible(id);
-    const iconView = useMemo(() => compact && visible && !masked ? prefabIconView(record, host) : undefined, [compact, visible, masked, record, host]);
+    const iconView = useMemo(() => compact && visible && !masked ? openuiIconView(record, host) : undefined, [compact, visible, masked, record, host]);
     const [resizing, setResizing] = useState(false);
     const startResize = useCallback(() => setResizing(true), []);
     const endResize = useCallback<OnResizeEnd>((_, geometry) => {

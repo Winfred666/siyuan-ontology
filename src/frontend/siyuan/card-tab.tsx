@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Dialog, Menu, getAllTabs, getFrontend, openMobileFileById, openTab, showMessage, type Custom, type Plugin } from "siyuan";
 import type { VaultNode } from "../../contracts/vault-graph";
-import { Prefab, canOpenPrefabView, type PrefabProps } from "../../frontend_core/fcomponent/prefab-registry";
+import { Prefab, canOpenCardView, type PrefabProps } from "../../frontend_core/fcomponent/prefab-registry";
 import type { ActionEvent } from "@openuidev/react-lang";
 import { parseLink, parseOpenUiUri, createPrefabNameResolver, type OpenUiUri } from "../../frontend_core/fgeneral/openui-uri";
 import { OpenUIPrefab } from "../../frontend_core/fcomponent/openui-prefab";
@@ -28,7 +28,7 @@ function NativeCardTab({ nodeId, graph, close, host, DocumentEditor }: HostProps
             try {
                 const node = (await graph.readGraph()).nodes.find(node => node.id === nodeId);
                 if (!active || latest !== request) return;
-                if (!node || !canOpenPrefabView(node)) close();
+                if (!node || !canOpenCardView(node)) close();
                 else setNode(node);
             } catch { if (active && latest === request) close(); }
         };
@@ -46,8 +46,9 @@ type Entry = { target: Target; title: string; order: number; view?: View };
 
 const tabKey = (target: Target) => "nodeId" in target ? target.prefabName ?? target.nodeId : target.prefabName;
 
-export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: OpenUIHost, DocumentEditor: PrefabProps["DocumentEditor"], activateDocument: (id: string) => void) {
-    const host = Object.freeze({ ...runtime, onAction });
+export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: Omit<OpenUIHost, "openLink">, DocumentEditor: PrefabProps["DocumentEditor"], activateDocument: (id: string) => void) {
+    const openLink = (href: string) => follow(parseLink(href));
+    const host = Object.freeze({ ...runtime, onAction, openLink });
     const type = plugin.name + TAB_TYPE;
     const components = Object.values(host.library.components);
     const prefabName = createPrefabNameResolver(host.library);
@@ -204,7 +205,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
     }
 
     function onAction(event: ActionEvent) {
-        if (event.type === "open_url" && typeof event.params?.url === "string") follow(parseLink(event.params.url));
+        if (event.type === "open_url" && typeof event.params?.url === "string") openLink(event.params.url);
     }
 
     const click = (event: MouseEvent) => {
@@ -222,7 +223,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
     document.addEventListener("click", click, true);
 
     return {
-        host, openLink: (href: string) => follow(parseLink(href)),
+        host, openLink,
         openInTab(nodeId: string): void {
             if (!active) return;
             const requested = ++order;
@@ -230,14 +231,14 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
                 if (!active) return;
                 const node = nodes.find(node => node.id === nodeId);
                 if (!node) throw new Error("Node is no longer available.");
-                if (!canOpenPrefabView(node)) {
+                if (!canOpenCardView(node)) {
                     if (node.hasDocument !== false) {
                         if (mobile) openMobileFileById(plugin.app, nodeId);
                         else graph.openNode(nodeId);
                     }
                     return;
                 }
-                open({ nodeId, prefabName: prefabName(node.prefab.source) }, node.label, requested);
+                open({ nodeId, prefabName: node.prefab && prefabName(node.prefab.source) }, node.label, requested);
             }).catch(error);
         },
         dispose() {

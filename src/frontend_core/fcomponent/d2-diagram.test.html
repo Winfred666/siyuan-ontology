@@ -1,0 +1,29 @@
+<!doctype html>
+<title>D2 link dispatch</title>
+<script type="module">
+  import { diagramSvg } from "./d2-diagram";
+  import { parseLink } from "../fgeneral/openui-uri";
+
+  const opened = [];
+  const svg = diagramSvg(`<svg viewBox="0 0 200 100">
+    <a href="agentero://ui?path=a%2Fb"><g><rect/><title>Outer</title>
+      <a xlink:href="openui://Text?value=Inner"><g><text>Inner</text></g></a>
+    </g></a>
+    <a href="javascript:alert(1)"><circle/></a>
+    <a href="data:text/plain,bad"><ellipse/></a>
+    <path onclick="alert(1)"/><image href="bad"/><foreignObject>bad</foreignObject>
+  </svg>`, href => {
+    const link = parseLink(href);
+    if (link && link.kind !== "blocked") opened.push(link.href);
+  });
+  document.body.append(svg);
+  if (svg.querySelector("[href],[xlink\\:href],[onclick],image,foreignObject")) throw Error("Unsafe SVG");
+  if (svg.querySelector("title")?.textContent !== "Outer") throw Error("Missing tooltip");
+  for (const shape of ["rect", "text", "circle", "ellipse", "path"]) {
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    svg.querySelector(shape).dispatchEvent(click);
+    if (click.defaultPrevented !== (shape !== "path")) throw Error("Wrong click owner: " + shape);
+  }
+  if (opened.join() !== "agentero://ui?path=a%2Fb,openui://Text?value=Inner") throw Error("Wrong links: " + opened);
+  document.title = "Passed";
+</script>

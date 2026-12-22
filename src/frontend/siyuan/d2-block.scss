@@ -1,0 +1,10 @@
+.protyle-wysiwyg .code-block > .protyle-action:has(> .ontology-d2-inline) {
+    position: relative;
+    inset: auto;
+    height: auto;
+    flex-wrap: wrap;
+    opacity: 1;
+    .ontology-d2-inline { flex: 0 0 100%; min-width: 0; font: 14px/1.5 var(--b3-font-family); color: var(--canvas-foreground); }
+    .ontology-d2-actions { position: absolute; top: 0; right: 60px; display: flex; }
+    &:has(.ontology-d2-actions [aria-pressed="false"]) + .hljs { display: none !important; }
+}

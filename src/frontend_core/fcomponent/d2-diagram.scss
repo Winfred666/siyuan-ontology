@@ -1,0 +1,3 @@
+.ontology-d2 { flex: 1; min-height: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; cursor: default; }
+.ontology-d2::part(link) { cursor: pointer; text-decoration: underline; }
+.ontology-d2::part(error) { padding: 4px 8px; color: var(--canvas-error); border-left: 2px solid currentColor; }

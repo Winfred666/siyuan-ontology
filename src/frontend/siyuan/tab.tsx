@@ -22,7 +22,7 @@ import { createDocumentFocus } from "./document-focus";
 const TAB_TYPE = "ontology_canvas";
 const GRAPH_ID = "graph_base";
 
-export function registerCanvasTab(plugin: Plugin, runtime: OpenUIHost) {
+export function registerCanvasTab(plugin: Plugin, runtime: Omit<OpenUIHost, "openLink">) {
     const backend = pluginBackend(plugin);
     let active = true;
     const roots = new Map<Element, { root: Root; observer: MutationObserver; resize: ResizeObserver }>();
