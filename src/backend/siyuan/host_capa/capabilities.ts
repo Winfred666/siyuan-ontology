@@ -121,7 +121,9 @@ export function createAgentCapabilities(api: ISiyuan) {
         return { about: runtimeLimit + " " + bundleWarning, repo,
             openui: {
                 uri: "openui://Name?prop=value uses exact prop keys. Encode values with URLSearchParams, using JSON for non-strings.",
-                block: 'In write_batch, pass positional arguments in argumentOrder, not sorted params.properties order. Fence on separate lines, not backticks:\n;;;ontology/openui\nroot = Name("value")\n;;;',
+                block: 'For OpenUI widgets in write_batch, pass positional arguments in argumentOrder, not sorted params.properties order. Fence on separate lines, not backticks:\n;;;ontology/openui\nroot = Name("value")\n;;;'
+                    + "\n\nFor diagrams, use a raw D2 code block, not an OpenUI widget. Set link: on a nested container (Backend) and a shape (API):"
+                    + "\n```d2\nSystem: {\n  Backend: {\n    link: https://example.org/backend\n    API: {link: https://example.org/api}\n  }\n}\n```",
             },
             prefabHelp,
             endpoint: "/mcp", authentication: "Native SiYuan API token (Authorization: Token <token>); enable native access authentication for unauthenticated 401.",
