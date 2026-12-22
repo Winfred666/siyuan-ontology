@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { SiYuanProtocol } from '../../contracts/pending-batch.ts';
 
 import { registerHooks } from 'node:module';
 const hooks = registerHooks({ resolve(name, context, next) {
@@ -27,13 +28,14 @@ test('native Markdown links resolve block endpoints to documents and share refer
   for (const [id, root] of [[leftBlock, left], [rightBlock, right]]) insertBlock.run(id, root, 'p', '', 'box', '', '');
   db.prepare('INSERT INTO refs VALUES (?, ?)').run(left, right);
   const insertSpan = db.prepare('INSERT INTO spans VALUES (?, ?, ?, ?)');
+  const blockUri = id => `${SiYuanProtocol.value}//blocks/${id}`;
   for (const [block, root, target] of [[leftBlock, left, rightBlock], [leftBlock, left, right],
     [rightBlock, right, leftBlock], [outside, outside, rightBlock], [frame, frame, right]]) {
-    insertSpan.run(block, root, 'textmark a', `[native](siyuan://blocks/${target})`);
+    insertSpan.run(block, root, 'textmark a', `[native](${blockUri(target)})`);
   }
-  insertSpan.run(leftBlock, left, 'textmark a strong', `[bold](siyuan://blocks/${outside})`);
+  insertSpan.run(leftBlock, left, 'textmark a strong', `[bold](${blockUri(outside)})`);
   insertSpan.run(leftBlock, left, 'textmark a', '[external](https://example.org/)');
-  insertSpan.run(leftBlock, left, 'textmark code', `[example](siyuan://blocks/${frame})`);
+  insertSpan.run(leftBlock, left, 'textmark code', `[example](${blockUri(frame)})`);
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (route, options) => {
     calls.push(route);
@@ -54,7 +56,7 @@ test('failed native reads do not silently replace a prefab with empty content', 
   await assert.rejects(readVaultIndex(), /index unavailable/);
 });
 
-test('index forwards native OpenUI blocks in document order without parsing source or code fences', async t => {
+test('index forwards only the first native D2 or OpenUI block in document order, with its source unchanged', async t => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.prepare("CREATE TABLE blocks (id TEXT, root_id TEXT, type TEXT, content TEXT, box TEXT, path TEXT, markdown TEXT, tag TEXT DEFAULT '')").run();
@@ -62,14 +64,17 @@ test('index forwards native OpenUI blocks in document order without parsing sour
   db.prepare('CREATE TABLE spans (root_id TEXT, type TEXT, markdown TEXT)').run();
   const insert = db.prepare('INSERT INTO blocks (id, root_id, type, content, box, path, markdown) VALUES (?, ?, ?, ?, ?, ?, ?)');
   insert.run('doc', 'doc', 'd', 'Document', 'box', '/doc.sy', '');
+  const diagram = '  a -> b\n  b.link: https://example.org/\n';
   for (const [id, type, source, prefix] of [['native', 'custom', 'root = Text("native")', ';;;ontology/openui'],
     ['invalid', 'custom', 'broken source', ';;;ontology/openui'],
+    ['diagram', 'c', diagram, '```d2'],
+    ['similar', 'c', 'not D2\n', '```d2x'],
     ['other', 'custom', 'root = Text("other")', ';;;other/openui'],
-    ['code', 'c', 'root = Text("code")', '```openui'],
-    ['json', 'c', '{"type":"Text","text":"old"}', '```json'],
+    ['code', 'c', 'root = Text("code")\n', '```openui'],
+    ['json', 'c', '{"type":"Text","text":"old"}\n', '```json'],
     ['alias', 'custom', 'root = Text("alias")', ';;;openui'],
     ['old', 'custom', '{"surfaceUpdate":{}}', ';;;ontology/a2ui']]) {
-    insert.run(id, 'doc', type, source, 'box', '', prefix + '\n' + source + '\n;;;');
+    insert.run(id, 'doc', type, source, 'box', '', prefix + '\n' + source + (type === 'c' ? '```' : '\n;;;'));
   }
   db.prepare("UPDATE blocks SET tag = ? WHERE id = 'doc'").run('#research# #type/project# #favorite#');
   let first = 'native';
@@ -84,11 +89,18 @@ test('index forwards native OpenUI blocks in document order without parsing sour
   assert.equal(node.icon, '1f680');
   assert.equal(node.nodeType, 'project');
   assert.deepEqual(node.prefab, { type: 'openui', source: 'root = Text("native")', blockId: 'native' });
+  assert.equal(node.d2, undefined);
+  first = 'diagram';
+  node = (await readVaultIndex()).nodes[0];
+  assert.deepEqual(node.d2, { blockId: 'diagram', source: diagram });
+  assert.equal(node.prefab, undefined);
   first = 'invalid';
   assert.deepEqual((await readVaultIndex()).nodes[0].prefab, { type: 'openui', source: 'broken source', blockId: 'invalid' });
-  db.prepare("DELETE FROM blocks WHERE id IN ('native', 'invalid')").run();
-  assert.equal((await readVaultIndex()).nodes[0].prefab, undefined);
-  assert.equal(db.prepare("SELECT content FROM blocks WHERE id = 'code'").get().content, 'root = Text("code")');
+  db.prepare("DELETE FROM blocks WHERE id IN ('native', 'invalid', 'diagram')").run();
+  node = (await readVaultIndex()).nodes[0];
+  assert.equal(node.prefab, undefined);
+  assert.equal(node.d2, undefined);
+  assert.equal(db.prepare("SELECT content FROM blocks WHERE id = 'code'").get().content, 'root = Text("code")\n');
   db.prepare("UPDATE blocks SET tag = ? WHERE id = 'doc'").run('#topic/project# #prototype#');
   assert.equal((await readVaultIndex()).nodes[0].nodeType, undefined);
 });

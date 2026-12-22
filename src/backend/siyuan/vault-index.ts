@@ -1,10 +1,12 @@
 import type { VaultEdge, VaultGeometry, VaultNode } from "../../contracts/vault-graph";
+import { SiYuanProtocol } from "../../contracts/pending-batch";
 import { createNodeMetadata, readNodeType } from "./node-type";
 import type { createKernelRequest } from "./api";
 
 interface DocumentRow { id: string; content: string; box: string; path: string; tag: string }
 interface ReferenceRow { source: string; target: string }
-interface PayloadRow { id: string; root_id: string; content: string }
+interface PayloadRow { id: string; root_id: string; type: "custom" | "c"; content: string }
+const blockLink = `](${SiYuanProtocol.value}//blocks/`;
 
 export function createVaultIndex(request: ReturnType<typeof createKernelRequest>) {
     const { readNodeMetadata } = createNodeMetadata(request);
@@ -12,7 +14,7 @@ export function createVaultIndex(request: ReturnType<typeof createKernelRequest>
         if (blocks.length < 2) return blocks[0];
         const ordered = await Promise.all(blocks.map(async block => {
             const index = await request<number>("/api/block/getBlockIndex", { id: block.id });
-            if (typeof index !== "number") throw new Error("Could not read OpenUI block order.");
+            if (typeof index !== "number") throw new Error("Could not read display block order.");
             return { block, index };
         }));
         ordered.sort((a, b) => a.index - b.index);
@@ -26,11 +28,13 @@ export function createVaultIndex(request: ReturnType<typeof createKernelRequest>
     async function readVaultIndex(): Promise<{ nodes: VaultNode[]; edges: VaultEdge[]; geometry: VaultGeometry }> {
         const [documents, payloads, references, markdownLinks] = await Promise.all([
             query<DocumentRow>("SELECT id, content, box, path, tag FROM blocks WHERE type = 'd' ORDER BY box, path LIMIT -1"),
-            query<PayloadRow>("SELECT id, root_id, content FROM blocks WHERE type = 'custom' AND substr(markdown, 1, 19) = ';;;ontology/openui' || char(10) LIMIT -1"),
+            query<PayloadRow>(`SELECT id, root_id, type, content FROM blocks
+                WHERE (type = 'custom' AND substr(markdown, 1, 19) = ';;;ontology/openui' || char(10))
+                   OR (type = 'c' AND substr(markdown, 1, 6) = '\`\`\`d2' || char(10)) LIMIT -1`),
             query<ReferenceRow>("SELECT DISTINCT root_id AS source, def_block_root_id AS target FROM refs LIMIT -1"),
             query<ReferenceRow>(`SELECT DISTINCT s.root_id AS source, b.root_id AS target FROM spans s
-                JOIN blocks b ON b.id = substr(s.markdown, instr(s.markdown, '](siyuan://blocks/') + length('](siyuan://blocks/'), 22)
-                WHERE instr(' ' || s.type || ' ', ' a ') > 0 AND instr(s.markdown, '](siyuan://blocks/') > 0 LIMIT -1`),
+                JOIN blocks b ON b.id = substr(s.markdown, instr(s.markdown, '${blockLink}') + length('${blockLink}'), 22)
+                WHERE instr(' ' || s.type || ' ', ' a ') > 0 AND instr(s.markdown, '${blockLink}') > 0 LIMIT -1`),
         ]);
         const ids = new Set(documents.map(doc => doc.id));
         const paths = new Map(documents.map(doc => [doc.box + doc.path, doc.id]));
@@ -48,8 +52,10 @@ export function createVaultIndex(request: ReturnType<typeof createKernelRequest>
             const { geometry: saved, icon } = await readNodeMetadata(doc.id);
             if (saved) geometry[doc.id] = saved;
             const payload = await firstPayload(payloads.filter(block => block.root_id === doc.id));
-            return { id: doc.id, label: doc.content, parentId, icon, nodeType: readNodeType(doc.tag.split("#")),
-                prefab: payload === undefined ? undefined : { type: "openui", source: payload.content, blockId: payload.id } };
+            const node = { id: doc.id, label: doc.content, parentId, icon, nodeType: readNodeType(doc.tag.split("#")) };
+            if (!payload) return node;
+            const block = { blockId: payload.id, source: payload.content };
+            return payload.type === "c" ? { ...node, d2: block } : { ...node, prefab: { type: "openui", ...block } };
         }));
         for (const ref of [...references, ...markdownLinks]) add("reference", ref.source, ref.target);
     return { nodes, edges: [...edges.values()], geometry };
