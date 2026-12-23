@@ -64,6 +64,7 @@ export default defineConfig(buildTarget === "kernel" ? {
         },
     }
 } : {
+    base: `/plugins/${pluginManifest.name}/`,
     resolve: {
         alias: {
             "@": resolve(import.meta.dirname, "src"),
@@ -120,7 +121,10 @@ export default defineConfig(buildTarget === "kernel" ? {
             output: {
                 inlineDynamicImports: true,
                 entryFileNames: "[name].js",
-                assetFileNames: (assetInfo) => assetInfo.name ?? "asset",
+                assetFileNames: ({ name, originalFileNames }) =>
+                    originalFileNames.some(file => file.endsWith("/@d2lang/d2/dist/browser/index.js"))
+                        ? "asset/d2.js"
+                        : name ?? "asset",
             },
         },
     }
@@ -172,12 +176,6 @@ function watchExternalFiles(patterns: string[]): Plugin {
     };
 }
 
-/**
- * Clean up some dist files after compiled
- * @author frostime
- * @param options:
- * @returns
- */
 function cleanupDistFiles(options: { patterns: string[], distDir: string }): Plugin {
     const {
         patterns,
@@ -193,9 +191,7 @@ function cleanupDistFiles(options: { patterns: string[], distDir: string }): Plu
             async handler() {
                 const fg = await import("fast-glob");
                 const fs = await import("fs");
-                // const path = await import('path');
 
-                // Use glob syntax so nested translation files are included.
                 const distPatterns = patterns.map(pat => `${distDir}/${pat}`);
                 console.debug("Cleanup searching patterns:", distPatterns);
 
@@ -204,8 +200,6 @@ function cleanupDistFiles(options: { patterns: string[], distDir: string }): Plu
                     absolute: true,
                     onlyFiles: false
                 });
-
-                // console.info('Files to be cleaned up:', files);
 
                 for (const file of files) {
                     try {
