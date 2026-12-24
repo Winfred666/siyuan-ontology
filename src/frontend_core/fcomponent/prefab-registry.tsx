@@ -44,7 +44,7 @@ export function Prefab(props: PrefabProps) {
     const { node, mode, actions, homeFrame, host, interactive } = props;
     if (node.d2) return <div className="ontology-vault-card">
         {mode !== "tab" && <CardHeader node={node} mode={mode} actions={actions} homeFrame={homeFrame} view />}
-        <D2Diagram source={node.d2.source} openLink={host.openLink} interactive={interactive} />
+        <D2Diagram source={node.d2.source} host={host} interactive={interactive} />
     </div>;
     const Component = node.prefab ? OpenUICard : DefaultVaultCard;
     return <Component key={`${props.node.id}:${props.node.prefab?.type ?? "document"}`} {...props} />;

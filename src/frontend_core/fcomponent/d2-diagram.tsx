@@ -1,14 +1,7 @@
-import { D2 } from "@d2lang/d2";
 import DOMPurify from "dompurify";
 import { useCallback } from "react";
+import type { OpenUIHost } from "./runtime-host";
 import "./d2-diagram.scss";
-
-let renderer: D2 | undefined;
-
-export function disposeD2() {
-    void renderer?.dispose();
-    renderer = undefined;
-}
 
 export function diagramSvg(source: string, openLink: (href: string) => void) {
     const purifier = DOMPurify();
@@ -51,17 +44,16 @@ function errorMessage(error: unknown) {
     return message;
 }
 
-export function D2Diagram({ source, openLink, interactive }: {
-    source: string; openLink: (href: string) => void; interactive?: boolean;
+export function D2Diagram({ source, host, interactive }: {
+    source: string; host: Pick<OpenUIHost, "renderD2" | "openLink">; interactive?: boolean;
 }) {
     const mount = useCallback((element: HTMLDivElement | null) => {
         if (!element) return;
         const root = element.shadowRoot ?? element.attachShadow({ mode: "open" });
         let active = true;
         root.textContent = "Rendering D2…";
-        renderer ??= new D2();
-        renderer.renderSVG(source, { pad: 20 }).then(svg => {
-            if (active) root.replaceChildren(diagramSvg(svg, openLink));
+        host.renderD2(source).then(svg => {
+            if (active) root.replaceChildren(diagramSvg(svg, host.openLink));
         }).catch(error => {
             if (!active) return;
             const alert = document.createElement("div");
@@ -71,6 +63,6 @@ export function D2Diagram({ source, openLink, interactive }: {
             root.replaceChildren(alert);
         });
         return () => { active = false; root.replaceChildren(); };
-    }, [source, openLink]);
+    }, [source, host]);
     return <div className="ontology-d2 nodrag nopan nowheel" inert={!interactive} ref={mount} />;
 }

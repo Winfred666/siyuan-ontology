@@ -1,15 +1,31 @@
+import type { D2 } from "@d2lang/d2";
+import d2Url from "@d2lang/d2?url&no-inline";
 import { Eye, FileCode, SquareArrowOutUpRight } from "lucide-react";
 import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { getAllModels, type IProtyle, type Plugin } from "siyuan";
-import { D2Diagram, disposeD2 } from "../../frontend_core/fcomponent/d2-diagram";
+import type { OpenUIHost } from "../../frontend_core/fcomponent/runtime-host";
+import { D2Diagram } from "../../frontend_core/fcomponent/d2-diagram";
 import { IconButton } from "../../frontend_core/fcomponent/icon-button";
 import { canInteract } from "./openui-block";
 import "./d2-block.scss";
 
-type Navigation = { openLink: (href: string) => void; openInTab: (id: string) => void };
+export function createD2Renderer(signal: AbortSignal) {
+    let renderer: D2 | undefined;
+    signal.addEventListener("abort", () => { void renderer?.dispose(); });
+    return async (source: string) => {
+        if (!renderer) {
+            const { D2 } = await import(d2Url) as typeof import("@d2lang/d2");
+            signal.throwIfAborted();
+            renderer ??= new D2();
+        }
+        return renderer.renderSVG(source, { pad: 20 });
+    };
+}
 
-function InlineDiagram({ source, editing, interactive, nodeId, openLink, openInTab }: Navigation & {
+type Navigation = { host: OpenUIHost; openInTab: (id: string) => void };
+
+function InlineDiagram({ source, editing, interactive, nodeId, host, openInTab }: Navigation & {
     source: string; editing: boolean; interactive: boolean; nodeId?: string;
 }) {
     const [showSource, setShowSource] = useState(editing);
@@ -20,7 +36,7 @@ function InlineDiagram({ source, editing, interactive, nodeId, openLink, openInT
             {nodeId && <IconButton label="Open in tab" disabled={!interactive}
                 onClick={() => openInTab(nodeId)}><SquareArrowOutUpRight /></IconButton>}
         </div>
-        <D2Diagram source={source} interactive={interactive} openLink={openLink} />
+        <D2Diagram source={source} interactive={interactive} host={host} />
     </>;
 }
 
@@ -99,6 +115,5 @@ export function registerD2Blocks(plugin: Plugin, navigation: Navigation) {
         plugin.eventBus.off("destroy-protyle", destroy);
         for (const dispose of editors.values()) dispose();
         editors.clear();
-        disposeD2();
     };
 }

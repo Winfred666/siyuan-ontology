@@ -17,6 +17,7 @@ export function useRuntimeHost() {
 export interface OpenUIHost extends HostCapabilities {
     readonly library: RendererProps["library"];
     readonly toolsForSource?: (source: string) => RendererProps["toolProvider"];
+    readonly renderD2: (source: string) => Promise<string>;
     readonly openLink: (href: string) => void;
     readonly onAction?: RendererProps["onAction"];
 }

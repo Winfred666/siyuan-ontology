@@ -5,7 +5,7 @@ import { createHttpProvider } from "./openui-http";
 import { loadOpenUI } from "./prefab-bundle";
 import { Plugin, showMessage } from "siyuan";
 import { registerOpenUIBlocks } from "./openui-block";
-import { registerD2Blocks } from "./d2-block";
+import { createD2Renderer, registerD2Blocks } from "./d2-block";
 import { registerCanvasTab } from "./tab";
 import { registerDocumentMenu } from "./documents";
 import { registerDocumentDrag } from "./document-drag";
@@ -47,13 +47,15 @@ export default class OntologyCanvasPlugin extends Plugin {
         this.openuiStyle.textContent = `@scope (.ontology-root, body > [class^="openui-"], [data-radix-popper-content-wrapper] > [class^="openui-"]) { ${styles} }\n${frontCss}`;
         document.head.append(this.openuiStyle);
         const backend = pluginBackend(this);
-        this.canvas = registerCanvasTab(this, { ...createHostCapabilities(backend), library, toolsForSource: createHttpProvider(library) });
+        this.canvas = registerCanvasTab(this, {
+            ...createHostCapabilities(backend), library, toolsForSource: createHttpProvider(library), renderD2: createD2Renderer(signal),
+        });
         const { host, openLink, openInTab } = this.canvas;
         const pending = registerPendingDock(this, openLink);
         this.disposePending = pending.dispose;
         this.disposeAgentBlocks = registerAgentBlocks(this, openLink, pending);
         registerOpenUIBlocks(this, host, openInTab);
-        this.disposeD2Blocks = registerD2Blocks(this, { openLink, openInTab });
+        this.disposeD2Blocks = registerD2Blocks(this, { host, openInTab });
         this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));
     }
 
