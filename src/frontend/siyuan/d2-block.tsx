@@ -11,32 +11,59 @@ import { canInteract } from "./openui-block";
 import "./d2-block.scss";
 
 export function createD2Renderer(signal: AbortSignal) {
-    let ready: Promise<D2> | undefined;
+    let ready: Promise<{ renderer: D2; failed: boolean }> | undefined;
     async function startWorker() {
         const { D2 } = await import(d2Url) as typeof import("@d2lang/d2");
         signal.throwIfAborted();
         const renderer = new D2();
-        const dispose = () => { void renderer.dispose(); };
-        signal.addEventListener("abort", dispose, { once: true });
+        const dispose = () => {
+            signal.removeEventListener("abort", dispose);
+            return renderer.dispose();
+        };
+        signal.addEventListener("abort", dispose);
         try {
             await renderer.version();
-            return renderer;
         } catch (error) {
-            signal.removeEventListener("abort", dispose);
-            await renderer.dispose();
+            await dispose();
             throw error;
         }
+
+        signal.throwIfAborted();
+        const state = { renderer, failed: false };
+        const fail = () => {
+            if (state.failed) return;
+            state.failed = true;
+            ready = undefined;
+            void dispose();
+        };
+        const { worker } = renderer as D2 & { worker: Worker };
+        const { onerror, onmessage } = worker;
+        worker.onerror = event => {
+            onerror?.call(worker, event);
+            fail();
+        };
+        worker.onmessage = event => {
+            onmessage?.call(worker, event);
+            if (event.data.type === "error" && event.data.id === undefined) fail();
+        };
+        return state;
     }
 
-    return async (source: string) => {
+    async function render(source: string, retry: boolean): Promise<string> {
         signal.throwIfAborted();
         ready ??= startWorker().catch(startWorker).catch(error => {
             ready = undefined;
             throw error;
         });
-        const renderer = await ready;
-        return renderer.renderSVG(source, { pad: 20 });
-    };
+        const state = await ready;
+        try {
+            return await state.renderer.renderSVG(source, { pad: 20 });
+        } catch (error) {
+            if (!state.failed || !retry) throw error;
+            return render(source, false);
+        }
+    }
+    return (source: string) => render(source, true);
 }
 
 type Navigation = { host: OpenUIHost; openInTab: (id: string) => void };
