@@ -11,14 +11,30 @@ import { canInteract } from "./openui-block";
 import "./d2-block.scss";
 
 export function createD2Renderer(signal: AbortSignal) {
-    let renderer: D2 | undefined;
-    signal.addEventListener("abort", () => { void renderer?.dispose(); });
-    return async (source: string) => {
-        if (!renderer) {
-            const { D2 } = await import(d2Url) as typeof import("@d2lang/d2");
-            signal.throwIfAborted();
-            renderer ??= new D2();
+    let ready: Promise<D2> | undefined;
+    async function startWorker() {
+        const { D2 } = await import(d2Url) as typeof import("@d2lang/d2");
+        signal.throwIfAborted();
+        const renderer = new D2();
+        const dispose = () => { void renderer.dispose(); };
+        signal.addEventListener("abort", dispose, { once: true });
+        try {
+            await renderer.version();
+            return renderer;
+        } catch (error) {
+            signal.removeEventListener("abort", dispose);
+            await renderer.dispose();
+            throw error;
         }
+    }
+
+    return async (source: string) => {
+        signal.throwIfAborted();
+        ready ??= startWorker().catch(startWorker).catch(error => {
+            ready = undefined;
+            throw error;
+        });
+        const renderer = await ready;
         return renderer.renderSVG(source, { pad: 20 });
     };
 }
