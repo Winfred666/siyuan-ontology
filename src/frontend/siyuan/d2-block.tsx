@@ -1,69 +1,46 @@
 import type { D2 } from "@d2lang/d2";
 import d2Url from "@d2lang/d2?url&no-inline";
+import workerURL from "@d2lang/d2/worker?url&no-inline";
 import { Eye, FileCode, SquareArrowOutUpRight } from "lucide-react";
 import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { getAllModels, type IProtyle, type Plugin } from "siyuan";
 import type { OpenUIHost } from "../../frontend_core/fcomponent/runtime-host";
-import { D2Diagram } from "../../frontend_core/fcomponent/d2-diagram";
+import { D2Diagram, d2Diagnostics } from "../../frontend_core/fcomponent/d2-diagram";
 import { IconButton } from "../../frontend_core/fcomponent/icon-button";
 import { canInteract } from "./openui-block";
 import "./d2-block.scss";
 
 export function createD2Renderer(signal: AbortSignal) {
-    let ready: Promise<{ renderer: D2; failed: boolean }> | undefined;
-    async function startWorker() {
-        const { D2 } = await import(d2Url) as typeof import("@d2lang/d2");
+    let cached: D2 | undefined;
+    function dispose() {
+        void cached?.dispose();
+        cached = undefined;
+    }
+    signal.addEventListener("abort", dispose, { once: true });
+
+    return async (source: string) => {
         signal.throwIfAborted();
-        const renderer = new D2();
-        const dispose = () => {
-            signal.removeEventListener("abort", dispose);
-            return renderer.dispose();
-        };
-        signal.addEventListener("abort", dispose);
+        let renderer = cached;
         try {
-            await renderer.version();
+            if (!renderer) {
+                const { D2 } = await import(d2Url) as typeof import("@d2lang/d2");
+                signal.throwIfAborted();
+                renderer = cached ??= new D2({ workerURL });
+            }
+            return await renderer.renderSVG(source, { pad: 20 });
         } catch (error) {
-            await dispose();
+            if (!signal.aborted && d2Diagnostics(error) === undefined) {
+                if (renderer === cached) dispose();
+                if (import.meta.env.DEV) console.error("D2 render failed", {
+                    workerURL, error,
+                    cause: error instanceof Error && "cause" in error ? error.cause : undefined,
+                    stack: error instanceof Error ? error.stack : undefined,
+                });
+            }
             throw error;
         }
-
-        signal.throwIfAborted();
-        const state = { renderer, failed: false };
-        const fail = () => {
-            if (state.failed) return;
-            state.failed = true;
-            ready = undefined;
-            void dispose();
-        };
-        const { worker } = renderer as D2 & { worker: Worker };
-        const { onerror, onmessage } = worker;
-        worker.onerror = event => {
-            onerror?.call(worker, event);
-            fail();
-        };
-        worker.onmessage = event => {
-            onmessage?.call(worker, event);
-            if (event.data.type === "error" && event.data.id === undefined) fail();
-        };
-        return state;
-    }
-
-    async function render(source: string, retry: boolean): Promise<string> {
-        signal.throwIfAborted();
-        ready ??= startWorker().catch(startWorker).catch(error => {
-            ready = undefined;
-            throw error;
-        });
-        const state = await ready;
-        try {
-            return await state.renderer.renderSVG(source, { pad: 20 });
-        } catch (error) {
-            if (!state.failed || !retry) throw error;
-            return render(source, false);
-        }
-    }
-    return (source: string) => render(source, true);
+    };
 }
 
 type Navigation = { host: OpenUIHost; openInTab: (id: string) => void };

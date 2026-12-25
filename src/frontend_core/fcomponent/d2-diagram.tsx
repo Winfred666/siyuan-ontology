@@ -35,13 +35,14 @@ export function diagramSvg(source: string, openLink: (href: string) => void) {
     return svg;
 }
 
-function errorMessage(error: unknown) {
+export function d2Diagnostics(error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     try {
         const diagnostics: unknown = JSON.parse(message);
-        if (Array.isArray(diagnostics)) return diagnostics.map(item => String(item.errmsg)).join("\n");
-    } catch { return message; }
-    return message;
+        if (Array.isArray(diagnostics) && diagnostics.length && diagnostics.every(item => typeof item?.errmsg === "string")) {
+            return diagnostics.map(item => String(item.errmsg)).join("\n");
+        }
+    } catch { return undefined; }
 }
 
 export function D2Diagram({ source, host, interactive }: {
@@ -59,7 +60,7 @@ export function D2Diagram({ source, host, interactive }: {
             const alert = document.createElement("div");
             alert.part.add("error");
             alert.setAttribute("role", "alert");
-            alert.textContent = errorMessage(error);
+            alert.textContent = d2Diagnostics(error) ?? (error instanceof Error ? error.message : String(error));
             root.replaceChildren(alert);
         });
         return () => { active = false; root.replaceChildren(); };
