@@ -5,9 +5,9 @@ import { AGENT_URI, BEFORE_AGENT, NEW_BLOCK, nativeID, type createAgentNotes } f
 export const BATCH_ID = "custom-ontology-batch-id";
 export const PRIOR_URI = "custom-ontology-before-agent-uri";
 export const CLEAR_REVIEW = { [BEFORE_AGENT]: "", [BATCH_ID]: "", [PRIOR_URI]: "" };
-type Operation = WriteBatch["operations"][number];
+type BlockOperation = Exclude<WriteBatch["operations"][number], { action: "create_node" | "move_document" | "delete_document" }>;
 type Notes = ReturnType<typeof createAgentNotes>;
-interface Row { type: string; path: string; hpath: string; markdown: string }
+interface Row { id: string; type: string; path: string; hpath: string; markdown: string }
 
 export function validBaseline(target: PendingItem["target"], before: string) {
     return !!before && (target.action === "new_block") === (before === NEW_BLOCK);
@@ -24,8 +24,8 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
     const query = async (stmt: string) => await request<Row[]>("/api/query/sql", { stmt }) ?? [];
     const patch = (id: string, attrs: Record<string, string>) => request("/api/attr/setBlockAttrs", { id, attrs });
 
-    async function checkOverlap(op: Operation, items: PendingItem[]) {
-        if (!items.length || op.action === "create_node") return;
+    async function checkOverlap(op: BlockOperation, items: PendingItem[]) {
+        if (!items.length) return;
         const anchor = "parentID" in op ? op.parentID : "previousID" in op ? op.previousID : op.id;
         const ids = items.map(item => item.target.id).filter(id => id !== anchor || "parentID" in op);
         if (!ids.length) return;
@@ -48,6 +48,14 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
             if (!notebooks.some(box => box.id === destination && !box.closed)) throw new Error("Expected an open destination notebook or document.");
         }
         await request("/api/filetree/moveDocsByID", { fromIDs: [id], toID: destination });
+    }
+
+    async function inDocumentTree(id: string, items: PendingItem[]) {
+        if (!items.length) return new Set<string>();
+        const ids = items.map(item => `'${nativeID(item.target.id)}'`).join(",");
+        const rows = await query(`SELECT id FROM blocks WHERE id IN (${ids})
+            AND (root_id='${nativeID(id)}' OR instr(path,'/${id}/') > 0) LIMIT -1`);
+        return new Set(rows.map(row => row.id));
     }
 
     async function removeTree(id: string, document: boolean) {
@@ -93,5 +101,5 @@ export function createPendingTargets(request: ReturnType<typeof createKernelRequ
         else await resolveContent(id, attrs, accept, unchanged, row.markdown);
     }
 
-    return { move, removeTree, checkOverlap, leaf, patch, decide };
+    return { move, inDocumentTree, removeTree, checkOverlap, leaf, patch, decide };
 }

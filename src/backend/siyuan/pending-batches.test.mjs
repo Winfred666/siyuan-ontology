@@ -1,126 +1,18 @@
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { PendingBatch } from "../../contracts/pending-batch.ts";
+import { agent_ontology_doc_uri, agent_uri, blockUri, BOX, CHILD, CREATED, DEST, DOC, EXTRA, FIRST, fixture, reason, SECOND } from "./pending-fixture.mjs";
 
-const hooks = registerHooks({ resolve(name, context, next) {
-    return next(name.startsWith(".") && !/\.\w+$/.test(name) ? name + ".ts" : name, context);
-} });
-const { createPluginBackend } = await import("./backend.ts");
-const { pendingBatches } = await import("./pending-batches.ts");
-const { PendingBatch, WriteBatchResult } = await import("../../contracts/pending-batch.ts");
-hooks.deregister();
-
-const [BOX, DOC, CHILD, DEST, FIRST, SECOND, CREATED, EXTRA] = [..."abcdefgh"].map(c => "20261213000000-" + c.repeat(7));
 const BATCH = "custom-ontology-batch-id", BEFORE = "custom-ontology-before-agent", URI = "custom-agent-uri";
 const PRIOR = "custom-ontology-before-agent-uri";
-const agent_uri = "https://example.org/session/review", reason = "Archive experiments";
-const agent_ontology_doc_uri = "siyuan://blocks/" + DEST;
 const move = { action: "move_document", id: DOC, destination_id: DEST };
 const remove = { action: "delete_document", id: DOC };
 const edit = (id, markdown) => ({ action: "update", id, markdown });
 
-function fixture(t) {
-    const db = new DatabaseSync(":memory:");
-    t.after(() => db.close());
-    db.prepare("CREATE TABLE blocks(id TEXT PRIMARY KEY, root_id, parent_id, box, path, hpath, type, content, markdown, hash)").run();
-    db.prepare("CREATE TABLE attributes(block_id, name, value, PRIMARY KEY(block_id,name))").run();
-    const row = id => db.prepare("SELECT * FROM blocks WHERE id=?").get(id);
-    const attrs = id => Object.fromEntries(db.prepare("SELECT name,value FROM attributes WHERE block_id=?").all(id).map(a => [a.name, a.value]));
-    function add(id, root, path, content) {
-        db.prepare("INSERT INTO blocks VALUES(?,?,?,?,?,?,?,?,?,?)").run(id,root,root === id ? "" : root,BOX,path,"/"+content,root === id ? "d" : "p",content,content,1);
-    }
-    const document = (id, parent, title) => add(id, id, (parent ? row(parent).path.slice(0,-3) : "") + "/" + id + ".sy", title);
-    const paragraph = (id, parent, text) => add(id, parent, row(parent).path, text);
-    document(DOC, null, "Notes");
-    document(CHILD, DOC, "Child");
-    document(DEST, null, "Archive");
-    paragraph(FIRST, DOC, "Original");
-    paragraph(SECOND, CHILD, "Child text");
-    const files = new Map(), calls = [];
-    let updated = 0;
-    const storage = {
-        async put(key, value) { files.set(key, { value, updated: ++updated }); },
-        async remove(key) { assert(files.delete(key)); },
-        async get(key) {
-            if (!files.has(key)) throw Error("missing file");
-            return { json: async () => JSON.parse(files.get(key).value) };
-        },
-        async list(dir) {
-            const entries = new Map(), prefix = dir ? dir + "/" : "";
-            for (const [key, file] of files) if (key.startsWith(prefix)) {
-                const [name, child] = key.slice(prefix.length).split("/");
-                entries.set(name, { name, isDir: !!child, updated: file.updated });
-            }
-            return [...entries.values()];
-        },
-    };
-    function request(route, body) {
-        calls.push({ route, body });
-        const { id } = body;
-        switch (route) {
-            case "flushTransaction": return null;
-            case "sql": return db.prepare(body.stmt).all().map(row =>
-                storage.reverseKeys ? Object.fromEntries(Object.entries(row).reverse()) : row);
-            case "md2html": return { html: body.markdown };
-            case "html2BlockDOM": return `<div data-node-id="temp"><div contenteditable="true">${body.dom}</div></div>`;
-            case "checkBlockExist": return !!row(id);
-            case "getBlockInfo": return { rootID: row(id).root_id };
-            case "getBlockDOM": return { dom: db.prepare("SELECT * FROM blocks WHERE type!='d' AND (root_id=? OR id=?)").all(id,id)
-                .map(b => `<div data-node-id="${b.id}" data-type="${b.type === "h" ? "NodeHeading" : "NodeParagraph"}"><div contenteditable="true">${b.content}</div></div>`).join("") };
-            case "getBlockAttrs": return attrs(id);
-            case "setBlockAttrs":
-                if (id === CREATED && body.attrs["custom-canvas"] && storage.failGeometry) throw Error("geometry failed");
-                for (const [key, value] of Object.entries(body.attrs)) db.prepare("INSERT OR REPLACE INTO attributes VALUES(?,?,?)").run(id,key,value.replaceAll("_esc_newline_", "\n"));
-                db.prepare("UPDATE blocks SET hash=hash+1 WHERE id=?").run(id);
-                return null;
-            case "appendBlock":
-                paragraph(EXTRA, body.parentID, body.data);
-                return null;
-            case "updateBlock": {
-                assert.equal(body.dataType, "markdown");
-                const heading = body.data.startsWith("## ");
-                db.prepare("UPDATE blocks SET type=?,content=?,markdown=?,hash=hash+1 WHERE id=?")
-                    .run(heading ? "h" : "p", heading ? body.data.slice(3) : body.data, body.data, id);
-                db.prepare("DELETE FROM attributes WHERE block_id=?").run(id);
-                return null;
-            }
-            case "createDocWithMd":
-                document(CREATED, null, body.path.slice(1));
-                paragraph(EXTRA, CREATED, body.markdown);
-                return CREATED;
-            case "removeDocByID": return db.prepare("DELETE FROM blocks WHERE root_id=?").run(id);
-            case "deleteBlock": return db.prepare("DELETE FROM blocks WHERE id=?").run(id);
-            case "moveDocsByID": return null;
-            default: throw Error(route);
-        }
-    }
-    const client = { async fetch(path, options) {
-        return Response.json({ code: 0, data: request(path.split("/").pop(), JSON.parse(options.body)) });
-    } };
-    function load() {
-        const api = { client, storage };
-        const rpc = createPluginBackend(api);
-        assert(!("writeBatch" in rpc));
-        return {
-            ...rpc,
-            async write(operations, batch_id, overrides) {
-                const result = await pendingBatches(api).writeBatch({ agent_uri, agent_ontology_doc_uri, reason, operations, batch_id, ...overrides });
-                return WriteBatchResult.parse(result);
-            },
-            async decide(result, decision, item_ids = result.results.flatMap(r => r.item_ids)) {
-                return PendingBatch.parse(await rpc.decidePendingBatch({ batch_id: result.batch_id, decision, item_ids }));
-            },
-        };
-    }
-    const changes = () => calls.filter(c => ["removeDocByID","moveDocsByID","deleteBlock"].includes(c.route));
-    return { ...load(), load, db, files, storage, client, calls, row, document, request, attrs, changes };
-}
-
 test("a missing or non-document source stops the batch before deletion", async t => {
     const f = fixture(t);
     for (const id of [EXTRA, FIRST]) {
-        await assert.rejects(f.write([remove], undefined, { agent_ontology_doc_uri: "siyuan://blocks/" + id }), /existing SiYuan document/);
+        await assert.rejects(f.write([remove], undefined, { agent_ontology_doc_uri: blockUri(id) }), /existing SiYuan document/);
     }
     assert.deepEqual(f.changes(), []);
     assert.equal(f.files.size, 0);
@@ -169,7 +61,7 @@ test("repeat writes with and without a batch ID supersede the previous owner and
     const initial = await f.write([edit(FIRST, "One")]);
     assert.equal(f.attrs(FIRST)[BATCH], initial.batch_id);
     await assert.rejects(f.write([edit(FIRST, "Other session")], initial.batch_id, { agent_uri: agent_uri + "#other" }), /session/);
-    await assert.rejects(f.write([edit(FIRST, "Other source")], initial.batch_id, { agent_ontology_doc_uri: "siyuan://blocks/" + DOC }), /source document/);
+    await assert.rejects(f.write([edit(FIRST, "Other source")], initial.batch_id, { agent_ontology_doc_uri: blockUri(DOC) }), /source document/);
     const repeat = await f.write([edit(FIRST, "Two")], initial.batch_id);
     assert.equal(repeat.batch_uri, initial.batch_uri);
     assert.equal((await f.getPendingBatch(initial.batch_id)).items.length, 1);
@@ -237,6 +129,70 @@ test("document writes run once before review; only the deleted path survives as 
     assert.equal(f.files.size, 0);
 });
 
+test("multiple moves keep direct and nested edits reviewable across batches and reload", async t => {
+    const f = fixture(t);
+    f.request("setBlockAttrs", { id: FIRST, attrs: { [URI]: "https://example.org/prior" } });
+    const first = await f.write([edit(FIRST, "Proposed"), move]);
+    assert.deepEqual(first.results.map(r => r.status), ["applied", "applied"]);
+    assert.equal(f.row(FIRST).path, `/${DEST}/${DOC}.sy`);
+    const owned = f.attrs(FIRST);
+    const next = await f.load().write([edit(SECOND, "Nested"), { ...move, id: CHILD },
+        { ...move, destination_id: CHILD }], undefined, { agent_uri: agent_uri + "/other" });
+    assert.deepEqual(next.results.map(r => r.status), ["applied", "applied", "applied"]);
+    assert.equal(f.row(FIRST).path, `/${DEST}/${CHILD}/${DOC}.sy`);
+    assert.equal(f.row(SECOND).path, `/${DEST}/${CHILD}.sy`);
+    assert.deepEqual(f.attrs(FIRST), owned);
+    const reload = f.load();
+    assert.deepEqual(await reload.getPendingBaselines(first.batch_id), { [first.results[0].item_ids[0]]: "Original" });
+    assert.deepEqual(await reload.getPendingBaselines(next.batch_id), { [next.results[0].item_ids[0]]: "Child text" });
+    await reload.decide(first, "reject", first.results[0].item_ids);
+    await reload.decide(next, "accept", next.results[0].item_ids);
+    assert.equal(f.row(FIRST).markdown, "Original");
+    assert.equal(f.attrs(FIRST)[URI], "https://example.org/prior");
+    assert.equal(f.row(SECOND).markdown, "Nested");
+    assert.equal(f.attrs(SECOND)[URI], agent_uri + "/other");
+});
+
+test("continued batch prunes deleted subtrees immediately, not moved-out edits or notifications", async t => {
+    const f = fixture(t);
+    const start = await f.write([edit(FIRST, "Drop"), edit(SECOND, "Keep")]);
+    const result = await f.load().write([{ ...move, destination_id: CHILD }, { ...move, id: CHILD },
+        { action: "append", parentID: DOC, markdown: "Temporary" }, remove, remove], start.batch_id);
+    assert.deepEqual(result.results.map(r => r.status), ["failed", "applied", "applied", "applied", "failed"]);
+    assert.deepEqual(result.results[2].item_ids, []);
+    const keep = [start.results[1], result.results[1], result.results[3]].flatMap(r => r.item_ids);
+    const stored = JSON.parse([...f.files.values()][0].value);
+    assert.deepEqual(stored.items.map(item => item.item_id), keep);
+    assert.equal(f.row(SECOND).markdown, "Keep");
+    assert.equal(f.attrs(SECOND)[BATCH], start.batch_id);
+    const continued = await f.load().write([{ ...remove, id: CHILD }], start.batch_id);
+    const batch = await f.load().getPendingBatch(start.batch_id);
+    assert.deepEqual(batch.items.map(item => item.item_id), [...keep.slice(1), ...continued.results[0].item_ids]);
+    assert.deepEqual(batch.items.map(item => item.target.action), ["move_document", "delete_document", "delete_document"]);
+});
+
+test("only successful deletion clears affected pending files across sources and descendant documents", async t => {
+    const f = fixture(t);
+    await f.write([edit(FIRST, "Direct")]);
+    await f.write([edit(SECOND, "Descendant")], undefined, { agent_uri: agent_uri + "/other" });
+    const saved = [...f.files];
+    f.storage.failRemoval = true;
+    const failed = await f.write([remove]);
+    assert.match(failed.results[0].error, /removal failed/);
+    assert.deepEqual([...f.files], saved);
+    f.storage.failRemoval = false;
+    f.document(CREATED, null, "Other");
+    const deleted = await f.load().write([remove, { ...remove, id: SECOND },
+        { action: "append", parentID: CREATED, markdown: "Temporary" }, { ...remove, id: CREATED }]);
+    assert.deepEqual(deleted.results.map(r => r.status), ["applied", "failed", "applied", "applied"]);
+    assert.deepEqual(deleted.results[2].item_ids, []);
+    assert.deepEqual([...f.files.keys()], ["pending-batches/" + deleted.batch_id + ".json"]);
+    assert(!f.row(SECOND) && !f.row(EXTRA));
+    assert.deepEqual(await f.load().getPendingLabels(deleted.batch_id), {
+        [deleted.results[0].item_ids[0]]: "/Notes", [deleted.results[3].item_ids[0]]: "/Other",
+    });
+});
+
 function createNode(f) {
     for (const id of [DOC, DEST]) f.request("setBlockAttrs", { id, attrs: { "custom-canvas": "0,0,60,60" } });
     return f.write([{ action: "create_node", near: DOC, notebook: BOX, path: "/Created", type: "project", markdown: "New text" }]);
@@ -246,7 +202,8 @@ const removeCreated = { action: "delete_document", id: CREATED };
 
 test("deleting our unaccepted creation across batches leaves no notification or file", async t => {
     const f = fixture(t);
-    await createNode(f);
+    const created = await createNode(f);
+    await f.write([edit(EXTRA, "Temporary")], created.batch_id);
     const deleted = await f.load().write([removeCreated]);
     assert.deepEqual(deleted.results, [{ status: "applied", block_ids: [CREATED], item_ids: [] }]);
     assert(!f.row(CREATED));
@@ -319,7 +276,7 @@ test("read failure leaves Pending intact until the block is confirmed gone", asy
 
 test("accepted creations and other sources still produce deletion notifications", async t => {
     const f = fixture(t);
-    for (const other of [undefined, { agent_uri: agent_uri + "/other" }, { agent_ontology_doc_uri: "siyuan://blocks/" + DOC }]) {
+    for (const other of [undefined, { agent_uri: agent_uri + "/other" }, { agent_ontology_doc_uri: blockUri(DOC) }]) {
         const r = await createNode(f);
         if (!other) await f.decide(r, "accept");
         const deleted = await f.write([removeCreated], undefined, other);
