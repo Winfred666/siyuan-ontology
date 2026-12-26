@@ -10,7 +10,6 @@ import { diffText } from "./agent-text-diff";
 import { parseLink } from "../../frontend_core/fgeneral/openui-uri";
 import type { registerPendingDock } from "./pending";
 
-const { fetchSyncPost, getAllModels, getFrontend, showMessage } = siyuan;
 const linkLabel = (batch: string | null) => batch ? "Review Pending diff" : "Open agent source";
 const actionIcon = (Icon: typeof Link, key: string, label: string) => createElement(Icon, {
     key, className: `ontology-agent-${key}`, size: 16, role: "button", tabIndex: 0, "aria-label": label,
@@ -22,6 +21,7 @@ const uriFor = (block: Element, attrs?: Record<string, string>) => {
 };
 
 export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => void, pending: ReturnType<typeof registerPendingDock>) {
+    const { fetchSyncPost, getAllModels, getFrontend, showMessage } = siyuan;
     const mobileWeb = getFrontend() === "browser-mobile";
     let active = true;
     const editors = new Map<HTMLElement, { refresh: () => void; clearTitle: (ids: string[]) => void; dispose: () => void }>();
@@ -267,6 +267,8 @@ export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => v
     for (const event of events) plugin.eventBus.on(event, loaded);
     plugin.eventBus.on("destroy-protyle", destroyed);
     plugin.eventBus.on("click-blockicon", menu);
+    const current = globalThis.window?.siyuan?.mobile?.editor?.protyle;
+    if (current) mount(current);
     if (typeof getAllModels === "function") {
         for (const model of getAllModels().editor) mount(model.editor.protyle);
     }

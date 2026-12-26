@@ -8,7 +8,7 @@ import { Dialog, Menu, getAllTabs, getFrontend, openMobileFileById, openTab, sho
 import type { VaultNode } from "../../contracts/vault-graph";
 import { Prefab, canOpenCardView, type PrefabProps } from "../../frontend_core/fcomponent/prefab-registry";
 import type { ActionEvent } from "@openuidev/react-lang";
-import { parseLink, parseOpenUiUri, createPrefabNameResolver, type OpenUiUri } from "../../frontend_core/fgeneral/openui-uri";
+import { parseLink, parseOpenUiUri, type OpenUiUri } from "../../frontend_core/fgeneral/openui-uri";
 import { OpenUIPrefab } from "../../frontend_core/fcomponent/openui-prefab";
 import { observeDocumentTab } from "./document-focus";
 import { openExternal } from "./desktop";
@@ -50,8 +50,10 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
     const openLink = (href: string) => follow(parseLink(href));
     const host = Object.freeze({ ...runtime, onAction, openLink });
     const type = plugin.name + TAB_TYPE;
-    const components = Object.values(host.library.components);
-    const prefabName = createPrefabNameResolver(host.library);
+    const parsePrefab = async (link: ReturnType<typeof parseLink>) => {
+        const { library } = await host.openUI.get();
+        return parseOpenUiUri(link, Object.values(library.components));
+    };
     const frontend = getFrontend();
     const mobile = frontend === "browser-mobile" || frontend === "mobile";
     let viewer: { dialog: Dialog; root: Root } | undefined;
@@ -124,14 +126,15 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
 
     if (!mobile) plugin.addTab({
         type: TAB_TYPE,
-        init() {
+        async init() {
             if (!active) { this.tab.close(); return; }
             try {
                 const data: unknown = this.data;
                 if (!data || typeof data !== "object") throw new Error("Invalid OpenUI tab.");
                 const { uri, nodeId, prefabName } = data as Partial<OpenUiUri & { nodeId: string }>;
-                const target = typeof uri === "string" ? parseOpenUiUri(parseLink(uri), components)
+                const target = typeof uri === "string" ? await parsePrefab(parseLink(uri))
                     : typeof nodeId === "string" && nodeId ? { nodeId, prefabName } : null;
+                if (!active || !this.element.isConnected) return;
                 if (!target) throw new Error("Invalid OpenUI tab.");
                 destroy(this);
                 const key = tabKey(target);
@@ -190,8 +193,10 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
                     openMobileFileById(plugin.app, note[1], ["cb-get-context", "cb-get-focus"]);
                 } else void openTab({ app: plugin.app, doc: { id: note[1], action: ["cb-get-context", "cb-get-focus"] } }).catch(error);
             } else if (link.kind === "openui") {
-                const binding = parseOpenUiUri(link, components);
-                if (binding) open(binding, title || binding.prefabName);
+                const requested = ++order;
+                void parsePrefab(link).then(binding => {
+                    if (active && binding) open(binding, title || binding.prefabName, requested);
+                }).catch(error);
             } else if (navigator.userActivation?.isActive !== false) {
                 void openExternal(href).catch(() => {
                     if (!active) return;
@@ -227,7 +232,7 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
         openInTab(nodeId: string): void {
             if (!active) return;
             const requested = ++order;
-            void graph.readGraph().then(({ nodes }) => {
+            void graph.readGraph().then(async ({ nodes }) => {
                 if (!active) return;
                 const node = nodes.find(node => node.id === nodeId);
                 if (!node) throw new Error("Node is no longer available.");
@@ -238,7 +243,8 @@ export function registerCardTab(plugin: Plugin, graph: VaultGraphPort, runtime: 
                     }
                     return;
                 }
-                open({ nodeId, prefabName: node.prefab && prefabName(node.prefab.source) }, node.label, requested);
+                const prefabName = node.prefab && (await host.openUI.get()).prefabName(node.prefab.source);
+                if (active) open({ nodeId, prefabName }, node.label, requested);
             }).catch(error);
         },
         dispose() {

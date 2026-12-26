@@ -1,4 +1,3 @@
-import type { D2 } from "@d2lang/d2";
 import d2Url from "@d2lang/d2?url&no-inline";
 import workerURL from "@d2lang/d2/worker?url&no-inline";
 import { Eye, FileCode, SquareArrowOutUpRight } from "lucide-react";
@@ -7,40 +6,37 @@ import { createRoot, type Root } from "react-dom/client";
 import { getAllModels, type IProtyle, type Plugin } from "siyuan";
 import type { OpenUIHost } from "../../frontend_core/fcomponent/runtime-host";
 import { D2Diagram, d2Diagnostics } from "../../frontend_core/fcomponent/d2-diagram";
+import { createLoader } from "../../frontend_core/fcomponent/loader";
 import { IconButton } from "../../frontend_core/fcomponent/icon-button";
 import { canInteract } from "./openui-block";
 import "./d2-block.scss";
 
 export function createD2Renderer(signal: AbortSignal) {
-    let cached: D2 | undefined;
-    function dispose() {
-        void cached?.dispose();
-        cached = undefined;
-    }
-    signal.addEventListener("abort", dispose, { once: true });
-
-    return async (source: string) => {
+    const d2 = createLoader<(source: string) => Promise<string>>(async () => {
+        const { D2 } = await import(d2Url) as typeof import("@d2lang/d2");
         signal.throwIfAborted();
-        let renderer = cached;
-        try {
-            if (!renderer) {
-                const { D2 } = await import(d2Url) as typeof import("@d2lang/d2");
-                signal.throwIfAborted();
-                renderer = cached ??= new D2({ workerURL });
+        const renderer = new D2({ workerURL });
+        let active = true;
+        const dispose = () => {
+            active = false;
+            void renderer.dispose();
+        };
+        signal.addEventListener("abort", dispose, { once: true });
+        return async source => {
+            try {
+                return await renderer.renderSVG(source, { pad: 20 });
+            } catch (error) {
+                if (active && d2Diagnostics(error) === undefined) {
+                    signal.removeEventListener("abort", dispose);
+                    dispose();
+                    d2.reset();
+                    if (import.meta.env.DEV) console.error("D2 render failed", { workerURL, error });
+                }
+                throw error;
             }
-            return await renderer.renderSVG(source, { pad: 20 });
-        } catch (error) {
-            if (!signal.aborted && d2Diagnostics(error) === undefined) {
-                if (renderer === cached) dispose();
-                if (import.meta.env.DEV) console.error("D2 render failed", {
-                    workerURL, error,
-                    cause: error instanceof Error && "cause" in error ? error.cause : undefined,
-                    stack: error instanceof Error ? error.stack : undefined,
-                });
-            }
-            throw error;
-        }
-    };
+        };
+    });
+    return d2;
 }
 
 type Navigation = { host: OpenUIHost; openInTab: (id: string) => void };
@@ -127,6 +123,8 @@ export function registerD2Blocks(plugin: Plugin, navigation: Navigation) {
     const events = ["loaded-protyle-static", "loaded-protyle-dynamic", "switch-protyle"] as const;
     for (const event of events) plugin.eventBus.on(event, loaded);
     plugin.eventBus.on("destroy-protyle", destroy);
+    const current = globalThis.window?.siyuan?.mobile?.editor?.protyle;
+    if (current) load(current);
     if (typeof getAllModels === "function") {
         for (const model of getAllModels().editor) load(model.editor.protyle);
     }

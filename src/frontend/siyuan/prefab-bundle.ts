@@ -1,3 +1,6 @@
+import openuiStyles from "@openuidev/react-ui/components.css?raw";
+import { createHttpProvider } from "./openui-http";
+import { createPrefabNameResolver } from "../../frontend_core/fgeneral/prefab-name";
 import * as lang from "@openuidev/react-lang";
 import { openuiLibrary as official } from "@openuidev/react-ui/genui-lib";
 import * as react from "react";
@@ -13,7 +16,23 @@ const externals = {
     zod, "zod/v4": v4, "./runtime-host": runtime,
 };
 
-export async function loadOpenUI(signal: AbortSignal) {
+export async function loadOpenUI(signal: AbortSignal, error: (message: string) => void) {
+    signal.throwIfAborted();
+    const { library, frontCss } = await loadBundle(signal).catch(reason => {
+        if (!signal.aborted) error(`Could not load OpenUI bundle: ${String(reason)}`);
+        return { library: official, frontCss: "" };
+    });
+    signal.throwIfAborted();
+    const style = document.createElement("style");
+    const styles = openuiStyles.replace(/:root(?:\[data-openui-theme=dark\]|:not\(\[data-openui-theme=light\]\))/g, ":where([data-theme-mode=dark] :scope)")
+        .replace(/:root/g, ":where(:scope)");
+    style.textContent = `@scope (.ontology-root, body > [class^="openui-"], [data-radix-popper-content-wrapper] > [class^="openui-"]) { ${styles} }\n${frontCss}`;
+    document.head.append(style);
+    signal.addEventListener("abort", () => style.remove(), { once: true });
+    return { lang, library, toolsForSource: createHttpProvider(library), prefabName: createPrefabNameResolver(library) };
+}
+
+async function loadBundle(signal: AbortSignal) {
     const response = await fetch(`/plugin/private/ontology${PrefabBundlePath.value}`, { cache: "no-store", redirect: "error", signal });
     if (response.status === 404) return { library: official, frontCss: "" };
     if (!response.ok) throw new Error(`GET ${PrefabBundlePath.value}: HTTP ${response.status}`);

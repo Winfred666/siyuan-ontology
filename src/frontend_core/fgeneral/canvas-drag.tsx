@@ -1,8 +1,9 @@
-import { createContext, useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { CanvasDragEnabled } from "../fcomponent/document-link-drag";
 import { useOptionsStore, useReactFlow, useReactFlowStoreApi, type Node, type XYPosition } from "@xyflow/react";
 
 export type CanvasDragTransfer<NodeType extends Node> = (selection: readonly NodeType[], transfer: DataTransfer) => void;
-export const CanvasDragEnabled = createContext(false);
+export { CanvasDragEnabled };
 const HANDLE = "[data-canvas-drag-handle], .react-flow__nodesselection-rect";
 const CONTROL = "button, a, input, textarea, select, [contenteditable=true]";
 

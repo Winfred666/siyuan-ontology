@@ -6,7 +6,7 @@ import { dragDocumentLinks } from "./document-links";
 import { createRoot, type Root } from "react-dom/client";
 import { getActiveTab, getAllModels, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
 import type { OpenUIHost } from "../../frontend_core/fcomponent/runtime-host";
-import { Canvas } from "../../frontend_core/fgeneral/canvas";
+import { createLoader, Loader } from "../../frontend_core/fcomponent/loader";
 
 import { createVaultGraph } from "./vault-graph";
 import { registerCardTab } from "./card-tab";
@@ -21,6 +21,7 @@ import { createDocumentFocus } from "./document-focus";
 
 const TAB_TYPE = "ontology_canvas";
 const GRAPH_ID = "graph_base";
+const canvas = createLoader(() => import("../../frontend_core/fgeneral/canvas"));
 
 export function registerCanvasTab(plugin: Plugin, runtime: Omit<OpenUIHost, "openLink">) {
     const backend = pluginBackend(plugin);
@@ -58,9 +59,11 @@ export function registerCanvasTab(plugin: Plugin, runtime: Omit<OpenUIHost, "ope
                 if (menuActive()) showMessage(reason instanceof Error ? reason.message : String(reason), 5000, "error");
             });
         };
-        root.render(<DocumentIconRenderer value={NativeDocumentIcon}><DocumentLinkDrag value={dragDocumentLinks}><Canvas host={host} graph={graph} DocumentEditor={DocumentEditor}
-            onSelectionChange={ids => selections.set(container, ids)} subscribeFocus={focus.subscribe} revealNode={revealNode} visible={visible} openDocumentMenu={openDocumentMenu}
-            resolveNodeIdFromText={text => resolveNodeIdFromText(backend, text)} /></DocumentLinkDrag></DocumentIconRenderer>);
+        root.render(<Loader name="Canvas" resource={canvas}>{({ Canvas }) =>
+            <DocumentIconRenderer value={NativeDocumentIcon}><DocumentLinkDrag value={dragDocumentLinks}><Canvas host={host} graph={graph} DocumentEditor={DocumentEditor}
+                onSelectionChange={ids => selections.set(container, ids)} subscribeFocus={focus.subscribe} revealNode={revealNode} visible={visible} openDocumentMenu={openDocumentMenu}
+                resolveNodeIdFromText={text => resolveNodeIdFromText(backend, text)} /></DocumentLinkDrag></DocumentIconRenderer>
+        }</Loader>);
     };
     registerCanvasCopyCommand(plugin, () => {
         const target = document.activeElement;

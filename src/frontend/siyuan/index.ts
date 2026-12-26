@@ -1,9 +1,7 @@
-import openuiStyles from "@openuidev/react-ui/components.css?raw";
 import { pluginBackend } from "./backend";
-import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
-import { createHttpProvider } from "./openui-http";
-import { loadOpenUI } from "./prefab-bundle";
-import { Plugin, showMessage } from "siyuan";
+import { type Plugin, showMessage } from "siyuan";
+import { bindSDK } from "./sdk";
+import { createLoader } from "../../frontend_core/fcomponent/loader";
 import { registerOpenUIBlocks } from "./openui-block";
 import { createD2Renderer, registerD2Blocks } from "./d2-block";
 import { registerCanvasTab } from "./tab";
@@ -16,71 +14,42 @@ import { registerAgentBlocks } from "./agent-blocks";
 import { createSetup } from "./setup";
 import { registerPendingDock } from "./pending";
 
-export default class OntologyCanvasPlugin extends Plugin {
-    private bundle?: AbortController;
-    private readonly openuiStyle = document.createElement("style");
-    private setup?: ReturnType<typeof createSetup>;
-    private canvas?: ReturnType<typeof registerCanvasTab>;
-    private disposeMenu?: () => void;
-    private disposeDrag?: () => void;
-    private disposeD2Blocks?: () => void;
-    private disposeAgentBlocks?: () => void;
-    private disposePending?: () => void;
-
-    async onload() {
-        const error = (message: string) => showMessage(message, 5000, "error");
-        this.bundle = new AbortController();
-        const { signal } = this.bundle;
-        const { library, frontCss } = await loadOpenUI(signal).catch(reason => {
-            if (!signal.aborted) error(`Could not load OpenUI bundle: ${String(reason)}`);
-            return { library: openuiLibrary, frontCss: "" };
-        });
-        if (signal.aborted) return;
-        const debounceSettings = createDebounceSettings(this);
-        void debounceSettings.loaded.catch(reason => error(String(reason)));
-        this.setting = createNativeSettings(debounceSettings);
-        addAgentLintSetting(this);
-        this.setup = createSetup(this);
-        this.disposeDrag = registerDocumentDrag();
-        const styles = openuiStyles.replace(/:root(?:\[data-openui-theme=dark\]|:not\(\[data-openui-theme=light\]\))/g, ":where([data-theme-mode=dark] :scope)")
-            .replace(/:root/g, ":where(:scope)");
-        this.openuiStyle.textContent = `@scope (.ontology-root, body > [class^="openui-"], [data-radix-popper-content-wrapper] > [class^="openui-"]) { ${styles} }\n${frontCss}`;
-        document.head.append(this.openuiStyle);
-        const backend = pluginBackend(this);
-        this.canvas = registerCanvasTab(this, {
-            ...createHostCapabilities(backend), library, toolsForSource: createHttpProvider(library), renderD2: createD2Renderer(signal),
-        });
-        const { host, openLink, openInTab } = this.canvas;
-        const pending = registerPendingDock(this, openLink);
-        this.disposePending = pending.dispose;
-        this.disposeAgentBlocks = registerAgentBlocks(this, openLink, pending);
-        registerOpenUIBlocks(this, host, openInTab);
-        this.disposeD2Blocks = registerD2Blocks(this, { host, openInTab });
-        this.disposeMenu = registerDocumentMenu(this, () => error("Could not complete document action."));
-    }
-
-    async onLayoutReady() {
-        await this.setup?.firstRun();
-    }
-
-    onunload() {
-        this.bundle?.abort();
-        this.openuiStyle.remove();
-        this.disposePending?.();
-        this.disposePending = undefined;
-        this.setup?.dispose();
-        this.setup = undefined;
-        this.disposeD2Blocks?.();
-        this.disposeD2Blocks = undefined;
-        this.disposeAgentBlocks?.();
-        this.disposeAgentBlocks = undefined;
-        this.disposeDrag?.();
-        this.disposeDrag = undefined;
-        this.disposeMenu?.();
-        this.disposeMenu = undefined;
-        this.canvas?.dispose();
-        this.canvas = undefined;
-    }
-}
-
 import "./theme.scss";
+
+export function activate(plugin: Plugin, sdk: typeof import("siyuan")) {
+    bindSDK(sdk);
+    const error = (message: string) => showMessage(message, 5000, "error");
+    const controller = new AbortController();
+    const { signal } = controller;
+    const openUI = createLoader(() => import("./prefab-bundle").then(module => module.loadOpenUI(signal, error)));
+
+    const debounceSettings = createDebounceSettings(plugin);
+    void debounceSettings.loaded.catch(reason => error(String(reason)));
+    plugin.setting = createNativeSettings(debounceSettings);
+    addAgentLintSetting(plugin);
+    const setup = createSetup(plugin);
+    const disposeDrag = registerDocumentDrag();
+    const canvas = registerCanvasTab(plugin, {
+        ...createHostCapabilities(pluginBackend(plugin)), openUI, d2: createD2Renderer(signal),
+    });
+    const { host, openLink, openInTab } = canvas;
+    const pending = registerPendingDock(plugin, openLink);
+    const disposeAgentBlocks = registerAgentBlocks(plugin, openLink, pending);
+    registerOpenUIBlocks(plugin, host, openInTab);
+    const disposeD2Blocks = registerD2Blocks(plugin, { host, openInTab });
+    const disposeMenu = registerDocumentMenu(plugin, () => error("Could not complete document action."));
+
+    return {
+        firstRun: setup.firstRun,
+        dispose() {
+            controller.abort();
+            pending.dispose();
+            setup.dispose();
+            disposeD2Blocks();
+            disposeAgentBlocks();
+            disposeDrag();
+            disposeMenu();
+            canvas.dispose();
+        },
+    };
+}

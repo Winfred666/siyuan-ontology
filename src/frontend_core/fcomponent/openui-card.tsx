@@ -1,5 +1,7 @@
 import type { OpenUIError } from "@openuidev/react-lang";
 import { OpenUIRenderer } from "./openui-library";
+import { Loader } from "./loader";
+import type { OpenUIRuntime } from "./runtime-host";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { PrefabProps } from "./prefab-registry";
 import { CardHeader } from "./card-header";
@@ -10,11 +12,14 @@ import "./openui.scss";
 type ContentProps = Pick<PrefabProps, "node" | "mode" | "interactive" | "host"> & { writable?: boolean };
 
 export function OpenUIContent(props: ContentProps) {
-    return <PersistentContent key={props.node.prefab?.blockId ?? props.node.id} {...props} />;
+    return <Loader name="OpenUI" resource={props.host.openUI}>
+        {runtime => <PersistentContent key={props.node.prefab?.blockId ?? props.node.id} {...props} runtime={runtime} />}
+    </Loader>;
 }
 
-function PersistentContent({ node, mode, host, interactive = mode === "tab", writable = true }: ContentProps) {
-    const { onAction, toolsForSource } = host;
+function PersistentContent({ node, mode, host, interactive = mode === "tab", writable = true, runtime }: ContentProps & { runtime: OpenUIRuntime }) {
+    const { toolsForSource } = runtime;
+    const { onAction } = host;
     const enabled = interactive && writable;
     const source = node.prefab?.source ?? "";
     const toolProvider = useMemo(() => enabled ? toolsForSource?.(source) : undefined, [enabled, toolsForSource, source]);
@@ -33,7 +38,7 @@ function PersistentContent({ node, mode, host, interactive = mode === "tab", wri
     return <div className="ontology-openui-content nodrag nopan nowheel" inert={!interactive}>
         {state.error && <ViewError error={state.error} />}
         {errors.map((error, index) => <ViewError key={index} error={error.message} />)}
-        {state.initial ? <OpenUIRenderer key={session.key} host={host} toolProvider={toolProvider} response={source}
+        {state.initial ? <OpenUIRenderer key={session.key} host={host} runtime={runtime} toolProvider={toolProvider} response={source}
             initialState={session.initial} onStateUpdate={enabled ? update : undefined} onError={onError} onAction={interactive ? onAction : undefined} />
             : !state.error && <div role="status">Loading saved state…</div>}
     </div>;

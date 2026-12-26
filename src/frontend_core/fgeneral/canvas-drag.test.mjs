@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const code = ts.transpileModule(readFileSync(new URL('./canvas-drag.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX },
-}).outputText.replace(/from "([^"]+)"/g, (_, name) => 'from ' + JSON.stringify(import.meta.resolve(name)));
+}).outputText.replace(/from "([^"]+)"/g, (_, name) => 'from ' + JSON.stringify(import.meta.resolve(name.startsWith(".") ? name + ".ts" : name)));
 const { canvasSelection, dragRoots, edgePan, translateSelection } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 
 test('a selected member and the group handle resolve the same selection; an unselected member resolves itself', () => {

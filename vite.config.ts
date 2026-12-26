@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "path";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, normalizePath, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import zipPack from "vite-plugin-zip-pack";
 import fg from "fast-glob";
@@ -14,6 +14,7 @@ const isDev = env.NODE_ENV === "development";
 const buildTarget = env.VITE_BUILD_TARGET === "kernel" ? "kernel" : "app";
 
 const outputDir = isDev ? "dev" : "dist";
+const kernelEntry = normalizePath(resolve(import.meta.dirname, "src/backend/siyuan/index.ts"));
 const pluginManifest = JSON.parse(readFileSync(resolve(import.meta.dirname, "plugin.json"), "utf8"));
 const packageImageTargets = [
     ["icon", "icon.png"],
@@ -36,10 +37,9 @@ export default defineConfig(buildTarget === "kernel" ? {
         sourcemap: isSrcmap ? "inline" : false,
 
         lib: {
-            entry: resolve(import.meta.dirname, "src/backend/siyuan/index.ts"),
-            name: "OntologyKernel",
+            entry: kernelEntry,
             fileName: () => "kernel.js",
-            formats: ["iife"],
+            formats: ["cjs"],
         },
         rollupOptions: {
             plugins: isDev ? [
@@ -60,6 +60,8 @@ export default defineConfig(buildTarget === "kernel" ? {
 
             output: {
                 entryFileNames: "kernel.js",
+                chunkFileNames: "asset/[name]-[hash].js",
+                codeSplitting: { groups: [{ name: "kernel", test: id => id !== kernelEntry }] },
             },
         },
     }
@@ -68,10 +70,21 @@ export default defineConfig(buildTarget === "kernel" ? {
     resolve: {
         alias: {
             "@": resolve(import.meta.dirname, "src"),
+            "siyuan": resolve(import.meta.dirname, "src/frontend/siyuan/sdk.ts"),
         }
     },
 
     plugins: [
+        {
+            name: "siyuan-entry",
+            generateBundle(_options, output) {
+                const ui = Object.values(output).find(file => file.type === "chunk" && file.isEntry)!;
+                const bootstrap = resolve(import.meta.dirname, "src/frontend/siyuan/bootstrap.cjs");
+                this.addWatchFile(bootstrap);
+                this.emitFile({ type: "asset", fileName: "index.js",
+                    source: `const uiURL = "/plugins/${pluginManifest.name}/${ui.fileName}";\n` + readFileSync(bootstrap, "utf8") });
+            },
+        },
         vitePluginYamlI18n({
             inDir: "public/i18n",
             outDir: `${outputDir}/i18n`
@@ -101,11 +114,11 @@ export default defineConfig(buildTarget === "kernel" ? {
 
         lib: {
             entry: resolve(import.meta.dirname, "src/frontend/siyuan/index.ts"),
-            fileName: () => "index.js",
             cssFileName: "index",
-            formats: ["cjs"],
+            formats: ["es"],
         },
         rollupOptions: {
+            preserveEntrySignatures: "allow-extension",
             plugins: isDev ? [
                 useLiveReload({ outputDir }),
                 watchExternalFiles([
@@ -116,15 +129,21 @@ export default defineConfig(buildTarget === "kernel" ? {
                 ])
             ] : [],
 
-            external: ["siyuan", "process"],
-
             output: {
-                inlineDynamicImports: true,
-                entryFileNames: "[name].js",
-                assetFileNames: ({ name, originalFileNames }) =>
-                    originalFileNames.some(file => file.endsWith("/@d2lang/d2/dist/browser/index.js"))
-                        ? "asset/d2.js"
-                        : name ?? "asset",
+                minify: true,
+                entryFileNames: "asset/ui-[hash].js",
+                chunkFileNames: "asset/[name]-[hash].js",
+                assetFileNames: ({ name, originalFileNames }) => {
+                    if (name === "index.css") return name;
+                    const d2 = originalFileNames.some(file => file.endsWith("/@d2lang/d2/dist/browser/index.js"));
+                    return d2 ? "asset/d2-[hash].js" : "asset/[name]-[hash][extname]";
+                },
+                codeSplitting: { groups: [
+                    { name: "ui", tags: ["$initial"], includeDependenciesRecursively: false, priority: 30 },
+                    { name: "shared", minShareCount: 2, includeDependenciesRecursively: false, priority: 20 },
+                    { name: "openui", test: /prefab-bundle\.ts$|lucide-react\/dist\/esm\/icons\/.*\.js$|katex|ci-info/, priority: 10 },
+                    { name: "canvas", test: /.*/ },
+                ] },
             },
         },
     }

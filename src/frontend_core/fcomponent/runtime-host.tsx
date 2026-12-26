@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { RendererProps } from "@openuidev/react-lang";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
+import type { Resource } from "./loader";
 
 const RuntimeHost = createContext<HostCapabilities | null>(null);
 
@@ -14,10 +15,16 @@ export function useRuntimeHost() {
   return host;
 }
 
-export interface OpenUIHost extends HostCapabilities {
+export interface OpenUIRuntime {
+    readonly lang: typeof import("@openuidev/react-lang");
     readonly library: RendererProps["library"];
+    readonly prefabName: (source: string) => string | undefined;
     readonly toolsForSource?: (source: string) => RendererProps["toolProvider"];
-    readonly renderD2: (source: string) => Promise<string>;
+}
+
+export interface OpenUIHost extends HostCapabilities {
+    readonly openUI: Resource<OpenUIRuntime>;
+    readonly d2: Resource<(source: string) => Promise<string>>;
     readonly openLink: (href: string) => void;
     readonly onAction?: RendererProps["onAction"];
 }

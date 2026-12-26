@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo } from "react";
 import type { VaultNode } from "../../contracts/vault-graph";
 
+export const CanvasDragEnabled = createContext(false);
 export const DocumentLinkDrag = createContext<((documents: readonly Pick<VaultNode, "id" | "label">[], transfer: DataTransfer) => void) | undefined>(undefined);
 
 export function selectedDocumentIds(nodes: readonly {

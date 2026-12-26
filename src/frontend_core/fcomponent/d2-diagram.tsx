@@ -1,6 +1,7 @@
 import DOMPurify from "dompurify";
 import { useCallback } from "react";
 import type { OpenUIHost } from "./runtime-host";
+import { Loader } from "./loader";
 import "./d2-diagram.scss";
 
 export function diagramSvg(source: string, openLink: (href: string) => void) {
@@ -46,15 +47,23 @@ export function d2Diagnostics(error: unknown) {
 }
 
 export function D2Diagram({ source, host, interactive }: {
-    source: string; host: Pick<OpenUIHost, "renderD2" | "openLink">; interactive?: boolean;
+    source: string; host: Pick<OpenUIHost, "d2" | "openLink">; interactive?: boolean;
+}) {
+    return <Loader name="D2" resource={host.d2}>{renderD2 =>
+        <Diagram source={source} renderD2={renderD2} openLink={host.openLink} interactive={interactive} />
+    }</Loader>;
+}
+
+function Diagram({ source, renderD2, openLink, interactive }: {
+    source: string; renderD2: (source: string) => Promise<string>; openLink: (href: string) => void; interactive?: boolean;
 }) {
     const mount = useCallback((element: HTMLDivElement | null) => {
         if (!element) return;
         const root = element.shadowRoot ?? element.attachShadow({ mode: "open" });
         let active = true;
         root.textContent = "Rendering D2…";
-        host.renderD2(source).then(svg => {
-            if (active) root.replaceChildren(diagramSvg(svg, host.openLink));
+        renderD2(source).then(svg => {
+            if (active) root.replaceChildren(diagramSvg(svg, openLink));
         }).catch(error => {
             if (!active) return;
             const alert = document.createElement("div");
@@ -64,6 +73,6 @@ export function D2Diagram({ source, host, interactive }: {
             root.replaceChildren(alert);
         });
         return () => { active = false; root.replaceChildren(); };
-    }, [source, host]);
+    }, [source, renderD2, openLink]);
     return <div className="ontology-d2 nodrag nopan nowheel" inert={!interactive} ref={mount} />;
 }

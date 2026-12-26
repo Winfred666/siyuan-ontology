@@ -3,7 +3,7 @@ import type { PrefabProps } from "./prefab-registry";
 import { FileCode, SquareArrowOutUpRight } from "lucide-react";
 import { NodeSearchTitle } from "./canvas-search-text";
 import { DocumentIconRenderer } from "./document-icon";
-import { CanvasDragEnabled } from "../fgeneral/canvas-drag";
+import { CanvasDragEnabled } from "./document-link-drag";
 export function CardHeader({ node, mode, actions, view = node.prefab?.type === "openui", compact = false, homeFrame, iconView }: Pick<PrefabProps, "node" | "mode" | "actions"> & { view?: boolean; compact?: boolean; homeFrame?: string; iconView?: ReactNode }) {
     const DocumentIcon = useContext(DocumentIconRenderer);
     const [error, setError] = useState("");

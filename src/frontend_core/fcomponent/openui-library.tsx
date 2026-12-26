@@ -1,12 +1,12 @@
-import { Renderer, type RendererProps } from "@openuidev/react-lang";
-import { RuntimeHostProvider, type HostProps } from "./runtime-host";
+import type { RendererProps } from "@openuidev/react-lang";
+import { RuntimeHostProvider, type HostProps, type OpenUIRuntime } from "./runtime-host";
 import type { HostCapabilities } from "../../contracts/host-capabilities";
 import type { VaultNode } from "../../contracts/vault-graph";
 import { DocumentIconRenderer } from "./document-icon";
 
-export function OpenUIRenderer({ host, ...props }: HostProps & Omit<RendererProps, "library">) {
+export function OpenUIRenderer({ host, runtime: { lang: { Renderer }, library }, ...props }: HostProps & { runtime: OpenUIRuntime } & Omit<RendererProps, "library">) {
     return <RuntimeHostProvider host={host}>
-        <Renderer library={host.library} {...props} />
+        <Renderer library={library} {...props} />
     </RuntimeHostProvider>;
 }
 

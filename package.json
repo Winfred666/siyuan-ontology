@@ -27,6 +27,7 @@
     "make-install": "pnpm run build && node --no-warnings ./scripts/make_install.js",
     "lint": "eslint . --max-warnings=0 && node scripts/lint-domain.mjs",
     "test": "pnpm run check && node --test tests/*.test.mjs",
+    "test:mobile-entry": "node ~/.local/share/featssship/siyuan-dev-resources/review.mjs . tests/mobile-entry.mjs $(git rev-parse HEAD) --direct",
     "build:runtime": "node scripts/build_runtime.mjs",
     "check:runtime": "uv run --project scripts/runtime --locked ruff check src/exec_provider",
     "runtime:dev": "uv run --project scripts/runtime --frozen --no-dev python -B -m uvicorn --app-dir src exec_provider.command_runtime:app --host 127.0.0.1",
