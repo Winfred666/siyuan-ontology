@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { resolve } from "path";
-import { defineConfig, type Plugin } from "vite";
+import { build, defineConfig, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import zipPack from "vite-plugin-zip-pack";
 import fg from "fast-glob";
@@ -72,6 +73,7 @@ export default defineConfig(buildTarget === "kernel" ? {
     },
 
     plugins: [
+        optionalOpenUI(),
         vitePluginYamlI18n({
             inDir: "public/i18n",
             outDir: `${outputDir}/i18n`
@@ -119,16 +121,73 @@ export default defineConfig(buildTarget === "kernel" ? {
             external: ["siyuan", "process"],
 
             output: {
-                inlineDynamicImports: true,
+                codeSplitting: false,
                 entryFileNames: "[name].js",
                 assetFileNames: ({ name, originalFileNames }) =>
                     originalFileNames.some(file => file.endsWith("/@d2lang/d2/dist/browser/index.js"))
                         ? "asset/d2.js"
-                        : name ?? "asset",
+                        : name?.startsWith("optional-") ? "asset/[name]-[hash][extname]" : name ?? "asset",
             },
         },
     }
 });
+
+function optionalOpenUI(): Plugin {
+    return {
+        name: "openui-extras",
+        async transform(code, id) {
+            const iconMap = id.endsWith("/lucide-react/dynamicIconImports.mjs");
+            const library = id.endsWith("/@openuidev/react-ui/dist/genui-lib/index.mjs");
+            if (!iconMap && !library && !id.endsWith("/react-syntax-highlighter/dist/esm/prism.js")) return;
+
+            const asset = (name: string, source: string) => {
+                const ref = this.emitFile({ type: "asset", name: `optional-${name}.js`, source });
+                return `
+                    const url = import.meta.env.BASE_URL + "${this.getFileName(ref)}";
+                    let loading;
+                    const loadExtra = () => loading ??= import(url);
+                `;
+            };
+            if (iconMap) {
+                const icons = (await import(pathToFileURL(id).href)).default;
+                const names = Object.keys(icons);
+                const nodes = await Promise.all(names.map(async name => (await icons[name]()).__iconNode));
+                if (nodes.some(node => !node)) this.error("Missing Lucide icon data");
+                return asset("icons", `export default ${JSON.stringify(nodes)}`) + `
+                    import { createLucideIcon } from "lucide-react";
+                    export default Object.fromEntries(${JSON.stringify(names)}.map((name, i) => [name, async () => ({
+                        default: createLucideIcon(name, (await loadExtra()).default[i])
+                    })]));
+                `;
+            }
+
+            const dependency = library ? "rehype-katex" : "refractor/all";
+            const entry = await this.resolve(dependency, id);
+            if (!entry) this.error(`Cannot find ${dependency}`);
+            const result = await build({
+                configFile: false,
+                logLevel: "error",
+                build: {
+                    write: false,
+                    lib: { entry: entry.id, formats: ["es"] },
+                    rolldownOptions: { output: { codeSplitting: false } },
+                },
+            });
+            if (!Array.isArray(result)) this.error("Expected a Vite library build");
+            const [chunk] = result[0].output;
+            if (library) return asset("katex", chunk.code) + code
+                .replace("/dist/cjs/styles/prism/", "/dist/esm/styles/prism/")
+                .replace('import("rehype-katex")', 'loadExtra().catch(() => ({}))');
+            return asset("prism", chunk.code) + `
+                import asyncHighlighter from "./async-syntax-highlighter.js";
+                export default asyncHighlighter({
+                    loader: () => loadExtra().then(m => m.refractor, () => null),
+                    noAsyncLoadingLanguages: true,
+                });
+            `;
+        },
+    };
+}
 
 function kernelOpenUI(): Plugin {
     return {
