@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Check, ChevronDown, ChevronRight, FilePlus2, FolderInput, FolderMinus, Link, Minus, Pencil, Plus, Undo2 } from "lucide-react";
 import { fetchSyncPost, getFrontend, openMobileFileById, openTab, showMessage, type IEventBusMap, type Plugin } from "siyuan";
-import type { PendingDecision } from "../../contracts/pending-batch";
+import type { PendingDecision, PendingItem } from "../../contracts/pending-batch";
+import { registerAgentBlocks } from "./agent-blocks";
 import { deletedLabel } from "./agent-snapshot";
 import type { CharRange } from "./agent-text-diff";
 import { NativeDocumentIcon } from "./document-icon";
 import { registerPendingCapabilities } from "./pending-capabilities";
-import { canReject, decide, filterPendingCards, inlineReview, listPendingCards, reviewChanges, type Change } from "./pending-review";
+import { canReject, decideVisible, filterPendingCards, inlineItems, listActive, listPendingCards, reviewChanges, type Change } from "./pending-review";
 
 const localDate = new Intl.DateTimeFormat();
 const localTime = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
@@ -111,11 +112,12 @@ export function BatchCard({ batch, plugin, focus, openLink, refresh }: CardProps
         await openTab({ app: plugin.app, doc: { id, action: ["cb-get-context", "cb-get-focus"] } });
     }
 
-    async function apply(decision: PendingDecision["decision"], item_ids = items.map(item => item.item_id)) {
+    async function apply(decision: PendingDecision["decision"], item?: PendingItem) {
         setBusy(true);
         setError("");
         try {
-            await decide(plugin, { batch_id, decision, item_ids });
+            const selection = item && canReject(item) ? item.target.id : { batch_id, items: item ? [item] : items };
+            await decideVisible(plugin, selection, decision, batch_id);
             expand(true);
         } catch (reason) {
             setError(String(reason));
@@ -153,7 +155,7 @@ export function BatchCard({ batch, plugin, focus, openLink, refresh }: CardProps
                 ref={change && item.target.id === jump?.blockId ? reveal : undefined}>
                 {change && <Preview change={change} open={() => void inspect(item.target.id)} />}
                 {change && <DecisionButtons rejectable={canReject(item)} busy={busy}
-                    apply={decision => apply(decision, [item.item_id])} />}
+                    apply={decision => apply(decision, item)} />}
                 {item.decision.status === "pending" && item.decision.error && <div role="alert">{item.decision.error}</div>}
             </section>;
         })}
@@ -161,8 +163,7 @@ export function BatchCard({ batch, plugin, focus, openLink, refresh }: CardProps
 }
 
 export function registerPendingDock(plugin: Plugin, openLink: CardProps["openLink"]) {
-    let active = true, request = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let active = true, request = 0, loading = false, queued = false;
     let focus: CardProps["focus"];
     const views = new Map<Element, Root>();
     const destroy = (element: Element) => {
@@ -171,12 +172,24 @@ export function registerPendingDock(plugin: Plugin, openLink: CardProps["openLin
         element.querySelector(".ontology-pending")?.remove();
     };
 
+    let inline = inlineItems([]);
     const refresh = async () => {
-        if (!active || !views.size) return;
+        if (!active || (!views.size && !blocks.needed())) return;
         const version = ++request;
+        loading = true;
+        queued = false;
         try {
-            const batches = await listPendingCards(plugin);
+            const current = await listActive(plugin);
             if (!active || version !== request) return;
+            inline = inlineItems(current);
+            blocks.sync();
+            if (!views.size) return;
+            const batches = await listPendingCards(plugin, current);
+            if (!active || version !== request) return;
+            if (focus?.blockId) {
+                const owner = inline.get(focus.blockId);
+                focus = owner && { batchId: owner.batch, blockId: focus.blockId };
+            }
             if (focus && !batches.some(batch => batch.batch_id === focus?.batchId)) showMessage("This batch is no longer pending.");
             const folders = [...new Set(batches.flatMap(batch => batch.items.map(item => item.folder)))].filter(Boolean).sort();
             for (const [element, root] of views) {
@@ -199,11 +212,16 @@ export function registerPendingDock(plugin: Plugin, openLink: CardProps["openLin
                 element.querySelector("select")!.disabled = true;
                 root.render(<div role="alert">{String(reason)}</div>);
             }
+        } finally {
+            if (version === request) {
+                loading = false;
+                if (queued) void refresh();
+            }
         }
     };
     const schedule = () => {
-        clearTimeout(timer);
-        timer = setTimeout(refresh, 200);
+        if (loading) queued = true;
+        else void refresh();
     };
     const changed = ({ detail }: CustomEvent<IEventBusMap["ws-main"]>) => {
         if (detail.cmd === "databaseIndexCommit" || detail.cmd === "transactions") schedule();
@@ -225,6 +243,7 @@ export function registerPendingDock(plugin: Plugin, openLink: CardProps["openLin
         const id = /^siyuan:\/\/plugins\/ontology\/pending\?batch=([\w-]+)$/.exec(event.detail.url)?.[1];
         if (id) { event.preventDefault(); open(id); }
     };
+    const blocks = registerAgentBlocks(plugin, openLink, { open, get inline() { return inline; }, refresh, schedule });
     registerPendingCapabilities(plugin, refresh);
     plugin.eventBus.on("open-siyuan-url-plugin", link);
     plugin.eventBus.on("ws-main", changed);
@@ -253,10 +272,9 @@ export function registerPendingDock(plugin: Plugin, openLink: CardProps["openLin
         },
         destroy() { destroy(this.element); },
     });
-    const inline = (batch: string, id: string) => inlineReview(plugin, batch, id, refresh);
-    return { open, inline, dispose() {
+    return { dispose() {
+        blocks.dispose();
         active = false;
-        clearTimeout(timer);
         plugin.eventBus.off("open-siyuan-url-plugin", link);
         plugin.eventBus.off("ws-main", changed);
         plugin.eventBus.off("sync-end", schedule);

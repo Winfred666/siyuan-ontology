@@ -37,8 +37,9 @@ const hooks = registerHooks({
 });
 const { BatchCard, Preview, DecisionButtons } = await import("./pending.tsx");
 const { registerAgentBlocks } = await import("./agent-blocks.ts");
-const { canReject, filterPendingCards, listActive, listPendingCards, reviewChanges, decide, inlineReview } = await import("./pending-review.ts");
+const { canReject, filterPendingCards, listActive, listPendingCards, reviewChanges, decide, inlineItems, decideVisible } = await import("./pending-review.ts");
 const { registerPendingCapabilities } = await import("./pending-capabilities.ts");
+const { SiYuanProtocol } = await import("../../contracts/pending-batch.ts");
 hooks.deregister();
 
 const [a, b, c, root, child, dest] = [..."abcdef"].map(ch => "20261213000000-" + ch.repeat(7));
@@ -50,17 +51,17 @@ const notice = { item_id: "tree-created", target: { id: child, action: "new_docu
 const removed = { item_id: "tree-removed", target: { id: dest, action: "delete_document", descendant_ids: [] }, decision: { status: "pending" } };
 const subtree = { ...add, item_id: "tree-subtree" };
 const removedTree = { ...drop, item_id: "tree-drop" };
-const batch = { batch_id: "batch", batch_uri: "siyuan://plugins/ontology/pending?batch=batch", reason: "Plan", agent_uri: "https://example.org/test", items: [edit, add, drop, move] };
+const batch = { batch_id: "batch", batch_uri: SiYuanProtocol.value + "//plugins/ontology/pending?batch=batch", reason: "Plan", agent_uri: "https://example.org/test", items: [edit, add, drop, move] };
 const render = change => renderToStaticMarkup(createElement(Preview, { change }));
 
 test("mobile agent blocks still open Pending from the block menu without desktop models", () => {
     const listeners = new Map(), opened = [];
     const eventBus = { on: (name, fn) => listeners.set(name, fn), off: name => listeners.delete(name) };
-    const dispose = registerAgentBlocks({ eventBus }, () => false, { open: (...args) => opened.push(args) });
+    const blocks = registerAgentBlocks({ eventBus }, () => false, { inline: new Map([[a, { batch: batch.batch_id }]]), open: (...args) => opened.push(args) });
     const block = { dataset: { nodeId: a }, getAttribute: key => key === "custom-ontology-batch-id" ? batch.batch_id : null };
     listeners.get("click-blockicon")({ detail: { blockElements: [block], menu: { addItem: item => item.click() } } });
     assert.deepEqual(opened, [[batch.batch_id, a]]);
-    dispose();
+    blocks.dispose();
     assert.equal(listeners.size, 0);
 });
 
@@ -97,7 +98,7 @@ test("source buttons use live document attributes, never the session URL or a sa
     const previous = globalThis.window;
     globalThis.window = { siyuan: {} };
     t.after(() => { if (previous) globalThis.window = previous; else delete globalThis.window; });
-    const sourced = { ...batch, batch_id: "sourced", agent_ontology_doc_uri: "siyuan://blocks/" + child };
+    const sourced = { ...batch, batch_id: "sourced", agent_ontology_doc_uri: SiYuanProtocol.value + "//blocks/" + child };
     const call = { listPendingBatches: async () => [batch, sourced] };
     const cards = async () => (await listPendingCards({ kernel: { rpc: { call } } }))
         .map(batch => renderToStaticMarkup(createElement(BatchCard, { batch })));
@@ -266,22 +267,21 @@ test("Reject all leaves live notifications pending and Accept all includes them"
     await apply("accept", ids);
     for (const item of notices) {
         await assert.rejects(apply("reject", [item.item_id]), /Accept to dismiss/);
-        await assert.rejects(inlineReview(plugin, "batch", item.target.id, () => {}).apply("accept"), /Selection changed/);
+        assert(!inlineItems([mixed]).has(item.target.id));
     }
     assert.deepEqual(requests.map(row => row.item_ids), [[removed.item_id], ["edit"], ids]);
 });
 
-test("inline controls pin the reviewed item even if another edit replaces it in the same batch", async () => {
+test("inline controls resolve the live edit when another edit replaces it in the same batch", async () => {
     const requests = [];
-    let current = batch;
+    const current = { ...batch, items: [{ ...edit, item_id: "replacement" }, add] };
     const plugin = { kernel: { rpc: { call: {
+        listPendingBatches: async () => [current],
         getPendingBatch: async () => current,
         decidePendingBatch: async request => { requests.push(request); return current; },
     } } } };
-    const inline = () => inlineReview(plugin, batch.batch_id, a, () => {});
-    const stale = inline();
-    current = { ...batch, items: [{ ...edit, item_id: "replacement" }, add] };
-    await assert.rejects(stale.apply("accept"), /Selection changed/);
-    await inline().apply("reject");
+    const shown = inlineItems([batch]).get(a);
+    await assert.rejects(decide(plugin, { batch_id: shown.batch, item_ids: [shown.item.item_id], decision: "accept" }), /Selection changed/);
+    await decideVisible(plugin, shown.item.target.id, "reject");
     assert.deepEqual(requests, [{ batch_id: "batch", item_ids: ["replacement"], decision: "reject" }]);
 });

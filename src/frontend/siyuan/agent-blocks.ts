@@ -4,33 +4,57 @@ import { Check, Link, Undo2 } from "lucide-react";
 import * as siyuan from "siyuan";
 import type { IEventBusMap, IProtyle, Plugin } from "siyuan";
 
-import { clearDeletionHint, collectEditableText, highlightChanges, MODIFIED_BLOCKS, PENDING_BLOCKS, placeInContent, renderOldPreview, syncHighlights } from "./agent-native-diff";
-import { BATCH_ID, BEFORE_AGENT, NEW_BLOCK, acceptAgentBlock, revertAgentBlock } from "./agent-snapshot";
+import { clearDeletionHint, collectEditableText, highlightChanges, placeInContent, renderOldPreview, syncHighlights } from "./agent-native-diff";
+import { BATCH_ID, BEFORE_AGENT, NEW_BLOCK, REVIEW_ATTRIBUTES } from "./agent-snapshot";
 import { diffText } from "./agent-text-diff";
 import { parseLink } from "../../frontend_core/fgeneral/openui-uri";
-import type { registerPendingDock } from "./pending";
+import { decideVisible, type inlineItems } from "./pending-review";
 
-const linkLabel = (batch: string | null) => batch ? "Review Pending diff" : "Open agent source";
-const actionIcon = (Icon: typeof Link, key: string, label: string) => createElement(Icon, {
-    key, className: `ontology-agent-${key}`, size: 16, role: "button", tabIndex: 0, "aria-label": label,
-}, createElement("title", null, label));
+interface Pending {
+    inline: ReturnType<typeof inlineItems>;
+    open(batch: string, id?: string): void;
+    refresh(): void;
+    schedule(): void;
+}
+
+const markers = REVIEW_ATTRIBUTES.map(key => `[${key}]`).join(",");
+const candidates = `[data-node-id]:is(${markers}):not(.protyle-wysiwyg__embed *),[data-ontology-pending],[data-ontology-deleted-label]`;
+
+const linkLabel = (batch?: string) => batch ? "Review Pending diff" : "Open agent source";
+function actionIcon(Icon: typeof Link, key: string, label: string, id: string, item: string) {
+    const props = {
+        key: key + id, "data-block": id, "data-item": item, className: `ontology-agent-${key}`,
+        size: 16, role: "button", tabIndex: 0, "aria-label": label,
+    };
+    return createElement(Icon, props, createElement("title", null, label));
+}
 
 const uriFor = (block: Element, attrs?: Record<string, string>) => {
     const link = parseLink((attrs ? attrs["custom-agent-uri"] : block.getAttribute("custom-agent-uri")) ?? "");
     return link && link.kind !== "blocked" ? link.href : "";
 };
 
-export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => void, pending: ReturnType<typeof registerPendingDock>) {
+export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => void, pending: Pending) {
     const { fetchSyncPost, getAllModels, getFrontend, showMessage } = siyuan;
     const mobileWeb = getFrontend() === "browser-mobile";
     let active = true;
-    const editors = new Map<HTMLElement, { refresh: () => void; clearTitle: (ids: string[]) => void; dispose: () => void }>();
+    const editors = new Map<HTMLElement, { refresh: () => void; sync: () => void; dispose: () => void }>();
     const editorHighlights = new Map<HTMLElement, Range[]>();
 
-    const openSource = (batch: string | null, id: string | undefined, uri: string) => {
+    const openSource = (batch: string | undefined, id: string | undefined, uri: string) => {
         if (!active) return;
         if (batch) pending.open(batch, id);
         else if (uri) openLink(uri);
+    };
+    const decideBlock = async (id: string, decision: "accept" | "reject", batch?: string) => {
+        if (!active) return;
+        try {
+            await decideVisible(plugin, id, decision, batch);
+        } catch (reason) {
+            if (active) showMessage(String(reason), 5000, "error");
+        } finally {
+            pending.refresh();
+        }
     };
     let hideCurrent: (() => void) | undefined;
     const mount = (protyle: IProtyle) => {
@@ -51,19 +75,14 @@ export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => v
         const actions = doc.createElement("div");
         actions.className = "ontology-agent-actions";
         const icons = createRoot(actions);
-        const acceptIcon = actionIcon(Check, "accept", "Accept changes");
-        const revertIcon = actionIcon(Undo2, "revert", "Revert changes");
         controls.hidden = actions.hidden = true;
         content.append(controls, actions);
 
-        let alive = true, frame = 0, busy = false, signature = "", label = "";
+        let alive = true, frame = 0, busy = false, signature = "", rendered: string | undefined;
         let point: { x: number; y: number } | undefined, target: HTMLElement | undefined;
 
-        let inline: ReturnType<typeof pending.inline> | undefined;
         let titleAttrs: Record<string, string> = {};
         const idFor = (block: HTMLElement) => block === protyle.title?.element ? protyle.block.rootID : block.dataset.nodeId;
-        const beforeFor = (block: HTMLElement) => block === protyle.title?.element ? titleAttrs[BEFORE_AGENT] : block.getAttribute(BEFORE_AGENT);
-        const batchFor = (block: HTMLElement) => block === protyle.title?.element ? titleAttrs[BATCH_ID] : block.getAttribute(BATCH_ID);
         const sourceFor = (block: HTMLElement) => uriFor(block, block === protyle.title?.element ? titleAttrs : undefined);
         const loadTitle = async () => {
             const id = protyle.block.rootID;
@@ -77,27 +96,25 @@ export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => v
         const find = (node: Node | null): HTMLElement | undefined => {
             const element = node instanceof Element ? node : node?.parentElement;
             const title = protyle.title?.element;
-            if (element && title?.contains(element)) return batchFor(title) || beforeFor(title) || sourceFor(title) ? title : undefined;
-            const owned = element?.closest<HTMLElement>(`[data-node-id][${BATCH_ID}]:not([${BATCH_ID}=""]):not(.protyle-wysiwyg__embed *)`);
-            if (owned?.closest(".protyle-wysiwyg") === editor) return owned;
-            let block = element?.closest<HTMLElement>(PENDING_BLOCKS);
-            let ancestor = block;
-            while (ancestor?.closest(".protyle-wysiwyg") === editor) {
-                if (!ancestor.querySelector(MODIFIED_BLOCKS)) block = ancestor;
-                ancestor = ancestor.parentElement?.closest<HTMLElement>(PENDING_BLOCKS);
-            }
-            block ??= element?.closest<HTMLElement>('[data-node-id][custom-agent-uri]:not([custom-agent-uri=""]):not(.protyle-wysiwyg__embed *)');
-            return block?.closest(".protyle-wysiwyg") === editor && (block.getAttribute(BEFORE_AGENT) || uriFor(block)) ? block : undefined;
+            if (element && title?.contains(element)) return sourceFor(title) ? title : undefined;
+            const block = element?.closest<HTMLElement>('[data-ontology-pending]:not([data-ontology-pending=""]),[data-node-id][custom-agent-uri]:not([custom-agent-uri=""]):not(.protyle-wysiwyg__embed *)');
+            return block?.closest(".protyle-wysiwyg") === editor ? block : undefined;
         };
 
-        const hide = () => { controls.hidden = actions.hidden = true; preview.remove(); };
+        const hide = () => {
+            if (!actions.hidden) icons.render(null);
+            rendered = undefined;
+            controls.hidden = actions.hidden = true;
+            preview.remove();
+        };
         const render = () => {
             cancelAnimationFrame(frame);
             frame = 0;
             if (!alive) return;
             const viewport = content.getBoundingClientRect();
             if (titleAttrs.id !== protyle.block.rootID) titleAttrs = {};
-            editorHighlights.set(editor, highlightChanges(editor, protyle.title?.element, titleAttrs[BEFORE_AGENT]));
+            const titleBefore = pending.inline.has(protyle.block.rootID!) ? titleAttrs[BEFORE_AGENT] : undefined;
+            editorHighlights.set(editor, highlightChanges(editor, protyle.title?.element, titleBefore));
             syncHighlights(editorHighlights);
 
             const underPointer = point ? doc.elementFromPoint(point.x, point.y) : null;
@@ -115,19 +132,24 @@ export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => v
             if (rect.bottom <= viewport.top || rect.top >= viewport.bottom || !rect.width || !rect.height) { hide(); return; }
             if (hideCurrent !== hide) hideCurrent?.();
             hideCurrent = hide;
-            actions.hidden = false;
-            const before = beforeFor(target) ?? "";
-            const uri = sourceFor(target);
-            const batch = batchFor(target);
             const id = idFor(target);
-            if (inline?.id !== id) inline = batch && id ? pending.inline(batch, id) : undefined;
-            if (label !== linkLabel(batch)) {
-                label = linkLabel(batch);
-                icons.render([acceptIcon, revertIcon, actionIcon(Link, "source", label)]);
+            if (!id) { hide(); return; }
+            const inline = pending.inline.get(id);
+            const uri = sourceFor(target);
+            if (!inline && !uri) { hide(); return; }
+            actions.hidden = false;
+            const before = inline && target.getAttribute(BEFORE_AGENT);
+            const item = inline?.item.item_id ?? "";
+            const label = linkLabel(inline?.batch);
+            if (rendered !== (item || id)) {
+                rendered = item || id;
+                icons.render([
+                    inline && actionIcon(Check, "accept", "Accept changes", id, item),
+                    inline && actionIcon(Undo2, "revert", "Revert changes", id, item),
+                    actionIcon(Link, "source", label, id, item),
+                ]);
             }
-            actions.toggleAttribute("data-pending", !!batch || !!before);
-            actions.toggleAttribute("data-source", !!batch || !!uri);
-            actions.title = batch ? label : uri;
+            actions.title = inline ? label : uri;
             const modified = !!before && before !== NEW_BLOCK;
             controls.hidden = !modified;
             if (!modified) preview.remove();
@@ -156,59 +178,25 @@ export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => v
         const leave = () => { point = undefined; refresh(); };
         const preserveSelection = (event: Event) => { event.preventDefault(); event.stopPropagation(); };
 
-        const reflect = (ids: string[], value: string) => {
-            for (const view of editors.values()) view.clearTitle(ids);
-            for (const id of ids) {
-                for (const root of editors.keys()) {
-                    for (const block of root.querySelectorAll(`[data-node-id="${id}"]`)) block.setAttribute(BEFORE_AGENT, value);
-                }
-            }
-            refresh();
-        };
-
-        const pendingAncestorsToClear = (block: HTMLElement) => {
-            const ids: string[] = [];
-            for (let parent = block.parentElement?.closest<HTMLElement>(PENDING_BLOCKS);
-                parent?.closest(".protyle-wysiwyg") === editor;
-                parent = parent.parentElement?.closest<HTMLElement>(PENDING_BLOCKS)) {
-                const other = [...parent.querySelectorAll<HTMLElement>(PENDING_BLOCKS)].some(
-                    child => !block.contains(child) && !child.contains(block) && !ids.includes(child.dataset.nodeId!),
-                );
-                if (!other) ids.push(parent.dataset.nodeId!);
-            }
-            return ids;
-        };
-
         const onAction = async (event: MouseEvent | KeyboardEvent) => {
             if ("key" in event && event.key !== "Enter" && event.key !== " ") return;
             const icon = (event.target as Element).closest(".ontology-agent-accept, .ontology-agent-revert, .ontology-agent-source");
             if (!icon || !target || !active) return;
             preserveSelection(event);
-            const batch = batchFor(target);
             const id = idFor(target);
-            if (icon.classList.contains("ontology-agent-source")) return openSource(batch, id, sourceFor(target));
-            if (!id || busy || (!batch && !beforeFor(target))) return;
+            if (!id || busy || icon.getAttribute("data-block") !== id) return;
+            const inline = pending.inline.get(id);
+            if (icon.classList.contains("ontology-agent-source")) return openSource(inline?.batch, id, sourceFor(target));
             busy = true;
-            try {
-                const accept = icon.classList.contains("ontology-agent-accept");
-                if (batch || inline) {
-                    if (!inline || inline.batch !== batch || inline.id !== id) throw new Error("Selection changed. Review the remaining items.");
-                    await inline.apply(accept ? "accept" : "reject");
-                    if (alive && active) void loadTitle();
-                    return;
-                }
-                const extra = pendingAncestorsToClear(target);
-                const cleared = [id, ...extra];
-                if (accept) {
-                    for (const child of target.querySelectorAll<HTMLElement>(PENDING_BLOCKS)) if (child.dataset.nodeId) cleared.push(child.dataset.nodeId);
-                    await acceptAgentBlock(id, cleared.filter(blockId => blockId !== id));
-                } else await revertAgentBlock(id, extra, target === protyle.title?.element ? protyle.title : undefined);
-                if (alive && active) reflect(cleared, "");
-            } catch (reason) { if (alive) showMessage(String(reason), 5000, "error"); }
-            finally { inline = undefined; busy = false; refresh(); }
+            await decideBlock(id, icon.classList.contains("ontology-agent-accept") ? "accept" : "reject", inline?.batch);
+            busy = false;
         };
-        const observer = new MutationObserver(refresh);
-        observer.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [BATCH_ID, BEFORE_AGENT, "custom-agent-uri"] });
+        const observer = new MutationObserver(records => {
+            refresh();
+            if (records.some(record => record.type === "attributes" || [...record.addedNodes].some(node =>
+                node instanceof Element && (node.matches(candidates) || node.querySelector(candidates))))) pending.schedule();
+        });
+        observer.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...REVIEW_ATTRIBUTES, "custom-agent-uri"] });
         if (protyle.title) observer.observe(protyle.title.element, { subtree: true, childList: true, characterData: true });
         const listeners = new AbortController();
         const options = { signal: listeners.signal };
@@ -224,13 +212,23 @@ export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => v
         actions.addEventListener("click", onAction, options);
         actions.addEventListener("keydown", onAction, options);
         editors.set(editor, {
-            refresh() { void loadTitle(); refresh(); },
-            clearTitle(ids) { if (ids.includes(protyle.block.rootID!)) { titleAttrs[BEFORE_AGENT] = ""; refresh(); } },
+            refresh() {
+                void loadTitle();
+                if (editor.querySelector(candidates)) queueMicrotask(pending.schedule);
+                refresh();
+            },
+            sync() {
+                for (const block of editor.querySelectorAll<HTMLElement>(candidates)) {
+                    block.dataset.ontologyPending = pending.inline.get(block.dataset.nodeId!)?.item.target.action ?? "";
+                }
+                refresh();
+            },
             dispose() {
                 alive = false;
                 cancelAnimationFrame(frame);
                 observer.disconnect();
                 editor.querySelectorAll<HTMLElement>("[data-ontology-deleted-label]").forEach(clearDeletionHint);
+                editor.querySelectorAll("[data-ontology-pending]").forEach(block => block.removeAttribute("data-ontology-pending"));
                 listeners.abort();
                 icons.unmount();
                 editorHighlights.delete(editor);
@@ -241,8 +239,7 @@ export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => v
                 target = undefined;
             },
         });
-        void loadTitle();
-        refresh();
+        editors.get(editor)!.refresh();
     };
 
     const loaded = ({ detail }: CustomEvent<IEventBusMap["loaded-protyle-static"]>) => {
@@ -258,9 +255,15 @@ export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => v
     const menu = ({ detail }: CustomEvent<IEventBusMap["click-blockicon"]>) => {
         if (detail.blockElements.length !== 1) return;
         const [block] = detail.blockElements;
-        const batch = block.getAttribute(BATCH_ID), uri = uriFor(block);
+        const id = block.dataset.nodeId;
+        if (!id) return;
+        const batch = pending.inline.get(id)?.batch, uri = uriFor(block);
+        if (!batch && block.dataset.ontologyPending === "" && REVIEW_ATTRIBUTES.some(key => block.getAttribute(key))) {
+            const owner = block.getAttribute(BATCH_ID) || undefined;
+            detail.menu.addItem({ icon: "iconCheck", label: "Accept changes", click: () => void decideBlock(id, "accept", owner) });
+        }
         if (batch || uri) detail.menu.addItem({
-            icon: "iconLink", label: linkLabel(batch), click: () => openSource(batch, block.dataset.nodeId, uri),
+            icon: "iconLink", label: linkLabel(batch), click: () => openSource(batch, id, uri),
         });
     };
     const events = ["loaded-protyle-static", "loaded-protyle-dynamic", "switch-protyle"] as const;
@@ -272,14 +275,18 @@ export function registerAgentBlocks(plugin: Plugin, openLink: (uri: string) => v
     if (typeof getAllModels === "function") {
         for (const model of getAllModels().editor) mount(model.editor.protyle);
     }
-    return () => {
-        active = false;
-        for (const event of events) plugin.eventBus.off(event, loaded);
-        plugin.eventBus.off("destroy-protyle", destroyed);
-        plugin.eventBus.off("click-blockicon", menu);
-        for (const view of editors.values()) view.dispose();
-        editors.clear();
-        editorHighlights.clear();
-        syncHighlights(editorHighlights);
+    return {
+        needed: () => [...editors.keys()].some(editor => editor.querySelector(candidates)),
+        sync: () => { for (const view of editors.values()) view.sync(); },
+        dispose() {
+            active = false;
+            for (const event of events) plugin.eventBus.off(event, loaded);
+            plugin.eventBus.off("destroy-protyle", destroyed);
+            plugin.eventBus.off("click-blockicon", menu);
+            for (const view of editors.values()) view.dispose();
+            editors.clear();
+            editorHighlights.clear();
+            syncHighlights(editorHighlights);
+        },
     };
 }

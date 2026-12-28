@@ -123,8 +123,9 @@ export function highlightChanges(editor: HTMLElement, title?: HTMLElement, title
     };
     if (title && titleBefore) add(title, titleBefore);
     for (const block of editor.querySelectorAll<HTMLElement>(`${MODIFIED_BLOCKS},[data-ontology-deleted-label]`)) {
+        const action = block.getAttribute("data-ontology-pending");
         const before = block.getAttribute(BEFORE_AGENT) ?? "";
-        const deleted = deletedEditable(block, before);
+        const deleted = (action == null || action === "delete_block") && deletedEditable(block, before);
         if (deleted) {
             block.setAttribute("data-ontology-deleted-label", deletedLabel(before));
             block.setAttribute("contenteditable", "false");
@@ -132,7 +133,7 @@ export function highlightChanges(editor: HTMLElement, title?: HTMLElement, title
             continue;
         }
         if (block.hasAttribute("data-ontology-deleted-label")) clearDeletionHint(block);
-        if (before && before !== NEW_BLOCK && !block.querySelector(MODIFIED_BLOCKS)) add(block, before);
+        if (action && before && before !== NEW_BLOCK && !block.querySelector(MODIFIED_BLOCKS)) add(block, before);
     }
     return ranges;
 }

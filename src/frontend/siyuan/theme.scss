@@ -7,7 +7,6 @@
         padding: 4px 0;
         border-bottom: 1px solid var(--b3-border-color);
         header, section { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-        // Reserve both 23px decision slots even when Reject is absent.
         header { grid-template-columns: minmax(0, 1fr) 46px auto; align-items: start; }
         [role="alert"] { grid-column: 1 / -1; }
         button {
@@ -125,7 +124,7 @@
     --openui-danger-background: color-mix(in srgb, var(--openui-text-danger-primary) 18%, transparent);
 }
 
-$agent-pending: '[data-node-id][custom-ontology-before-agent]:not([custom-ontology-before-agent=""]):not(.protyle-wysiwyg__embed *)';
+$agent-pending: '[data-node-id][data-ontology-pending]:not([data-ontology-pending=""]):not(.protyle-wysiwyg__embed *)';
 $agent-modified: '#{$agent-pending}:not([custom-ontology-before-agent="__NEW__"])';
 .protyle-wysiwyg #{$agent-pending}:not(:has(#{$agent-modified})) {
     background-color: var(--b3-card-success-background);
@@ -171,8 +170,6 @@ $agent-modified: '#{$agent-pending}:not([custom-ontology-before-agent="__NEW__"]
     transform: translateX(-100%);
     display: flex;
     gap: 4px;
-    &:not([data-batch]) .ontology-agent-batch,
-    &:not([data-pending]) .ontology-agent-accept, &:not([data-pending]) .ontology-agent-revert, &:not([data-source]) .ontology-agent-source { display: none; }
     svg.lucide { fill: none; stroke: currentColor; color: var(--b3-theme-on-surface); cursor: pointer; }
 }
 

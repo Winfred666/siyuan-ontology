@@ -10,7 +10,6 @@ import { registerDocumentDrag } from "./document-drag";
 import { createDebounceSettings } from "./debounce-settings";
 import { addAgentLintSetting, createNativeSettings } from "./settings";
 import { createHostCapabilities } from "./desktop";
-import { registerAgentBlocks } from "./agent-blocks";
 import { createSetup } from "./setup";
 import { registerPendingDock } from "./pending";
 
@@ -34,7 +33,6 @@ export function activate(plugin: Plugin, sdk: typeof import("siyuan")) {
     });
     const { host, openLink, openInTab } = canvas;
     const pending = registerPendingDock(plugin, openLink);
-    const disposeAgentBlocks = registerAgentBlocks(plugin, openLink, pending);
     registerOpenUIBlocks(plugin, host, openInTab);
     const disposeD2Blocks = registerD2Blocks(plugin, { host, openInTab });
     const disposeMenu = registerDocumentMenu(plugin, () => error("Could not complete document action."));
@@ -46,7 +44,6 @@ export function activate(plugin: Plugin, sdk: typeof import("siyuan")) {
             pending.dispose();
             setup.dispose();
             disposeD2Blocks();
-            disposeAgentBlocks();
             disposeDrag();
             disposeMenu();
             canvas.dispose();

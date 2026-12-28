@@ -1,5 +1,6 @@
 import { fetchSyncPost, type Plugin } from "siyuan";
 import { PendingDecision, PendingId, TargetId, type PendingBatch, type PendingItem } from "../../contracts/pending-batch";
+import { BATCH_ID, CLEAR_REVIEW, REVIEW_ATTRIBUTES } from "./agent-snapshot";
 import { diffText } from "./agent-text-diff";
 import { pluginBackend } from "./backend";
 
@@ -24,10 +25,10 @@ function deletedLabels(plugin: Plugin, batch: PendingBatch) {
     if (batch.items.some(deleted)) return pluginBackend(plugin).getPendingLabels(batch.batch_id);
 }
 
-export async function listPendingCards(plugin: Plugin) {
-    const batches = await listActive(plugin);
+export async function listPendingCards(plugin: Plugin, active?: PendingBatch[]) {
+    const batches = active ?? await listActive(plugin);
     const ids = targetIds(batches.flatMap(batch => batch.items).filter(item => !deleted(item)));
-    const sourceIds = batches.map(batch => batch.agent_ontology_doc_uri?.slice("siyuan://blocks/".length));
+    const sourceIds = batches.map(batch => batch.agent_ontology_doc_uri?.split("/").at(-1));
     const documents = [...new Set(sourceIds.filter(id => id !== undefined))];
     const attrs = documents.length ? fetchSyncPost("/api/attr/batchGetBlockAttrs", { ids: documents }).catch(() => undefined) : undefined;
     const paths = new Map<string, string>();
@@ -112,16 +113,67 @@ export async function decide(plugin: Plugin, input: PendingDecision) {
     return pluginBackend(plugin).decidePendingBatch(request);
 }
 
-export function inlineReview(plugin: Plugin, batch: string, id: string, refresh: () => void) {
-    const selected = listActive(plugin, batch).then(([current]) =>
-        current?.items.find(item => item.target.id === id && canReject(item))?.item_id).catch(() => undefined);
-    return { batch, id, async apply(decision: PendingDecision["decision"]) {
-        try {
-            const item_id = await selected;
-            if (!item_id) throw new Error("Selection changed. Review the remaining items.");
-            const result = await decide(plugin, { batch_id: batch, item_ids: [item_id], decision });
-            const outcome = result.items.find(item => item.item_id === item_id)?.decision;
-            if (outcome?.status === "pending" && outcome.error) throw new Error(outcome.error);
-        } finally { refresh(); }
-    } };
+export function inlineItems(batches: PendingBatch[]) {
+    const blocks = new Map<string, { batch: string; item: PendingItem }>();
+    for (const batch of batches) for (const item of batch.items) {
+        if (canReject(item)) blocks.set(item.target.id, { batch: batch.batch_id, item });
+    }
+    return blocks;
+}
+
+type Selection = string | Pick<PendingBatch, "batch_id" | "items">;
+
+function selectCurrent(batches: PendingBatch[], selection: Selection, decision: PendingDecision["decision"]) {
+    if (typeof selection === "string") {
+        const current = inlineItems(batches).get(selection);
+        if (current) return { batch_id: current.batch, item_ids: [current.item.item_id], decision };
+        return;
+    }
+    const { batch_id, items } = selection;
+    const batch = batches.find(batch => batch.batch_id === batch_id);
+    const shown = new Set(items.map(item => canReject(item) ? item.target.id : item.item_id));
+    const item_ids = batch?.items.filter(item => canReject(item)
+        ? shown.has(item.target.id)
+        : decision === "accept" && shown.has(item.item_id)).map(item => item.item_id);
+    if (item_ids?.length) return { batch_id, item_ids, decision };
+}
+
+async function clearOrphanedReview(plugin: Plugin, selection: Selection, shownBatch?: string) {
+    const owner = typeof selection === "string" ? shownBatch : selection.batch_id;
+    const ids = typeof selection === "string" ? [selection] : selection.items.filter(canReject).map(item => item.target.id);
+    if (!ids.length) return;
+    const result = await fetchSyncPost("/api/attr/batchGetBlockAttrs", { ids });
+    if (result.code !== 0 || !result.data) throw new Error(result.msg || "Could not read block attributes.");
+    const marked = ids.filter(id => {
+        const attrs = result.data[id];
+        return attrs && (!attrs[BATCH_ID] || attrs[BATCH_ID] === owner) && REVIEW_ATTRIBUTES.some(key => attrs[key]);
+    });
+    if (!marked.length) return;
+    const batches = await listActive(plugin);
+    if (batches.some(batch => batch.batch_id === owner)) return;
+    const live = inlineItems(batches);
+    await Promise.all(marked.map(async id => {
+        if (live.has(id)) return;
+        const cleared = await fetchSyncPost("/api/attr/setBlockAttrs", { id, attrs: CLEAR_REVIEW });
+        if (cleared.code !== 0) throw new Error(cleared.msg || "Could not clear review attributes.");
+    }));
+}
+
+export async function decideVisible(plugin: Plugin, selection: Selection, decision: PendingDecision["decision"], shownBatch?: string) {
+    const resolve = async () => {
+        const batches = await listActive(plugin);
+        const request = selectCurrent(batches, selection, decision);
+        if (!request && decision === "accept") await clearOrphanedReview(plugin, selection, shownBatch);
+        return request;
+    };
+    const request = await resolve();
+    if (!request) return;
+    const result = await pluginBackend(plugin).decidePendingBatch(request).catch(async reason => {
+        const current = await resolve();
+        if (current?.item_ids.some(id => request.item_ids.includes(id))) throw reason;
+    });
+    if (typeof selection === "string") {
+        const outcome = result?.items.find(item => item.item_id === request.item_ids[0])?.decision;
+        if (outcome?.status === "pending" && outcome.error) throw new Error(outcome.error);
+    }
 }
